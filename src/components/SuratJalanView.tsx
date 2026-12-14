@@ -137,17 +137,38 @@ const SuratJalanA5Copy: React.FC<{
             </div>
           </div>
 
-          <div className="col-span-5 border border-slate-300 rounded p-2 bg-slate-50/50 text-[9.5px]">
-            <div className="font-bold text-slate-800 uppercase text-[8.5px] mb-0.5">
-              Alamat Tujuan Bongkar
+          <div className="col-span-5 space-y-2">
+            <div className="border border-slate-300 rounded p-2 bg-slate-50/50 text-[9.5px]">
+              <div className="font-bold text-slate-800 uppercase text-[8.5px] mb-0.5">
+                Alamat Tujuan Bongkar
+              </div>
+              <div className="font-semibold text-slate-900">{data.tujuanBongkarNama || '-'}</div>
+              <div className="text-slate-700 leading-snug mt-0.5">
+                {data.tujuanBongkarAlamat || '-'}
+              </div>
+              {data.tujuanBongkarPic && (
+                <div className="text-slate-600 mt-0.5">PIC: {data.tujuanBongkarPic}</div>
+              )}
             </div>
-            <div className="font-semibold text-slate-900">{data.tujuanBongkarNama || '-'}</div>
-            <div className="text-slate-700 leading-snug mt-0.5">
-              {data.tujuanBongkarAlamat || '-'}
+            <div className="border border-slate-300 rounded p-2 text-[9.5px]">
+              <div className="font-bold text-slate-800 uppercase text-[8.5px] mb-0.5">
+                Detail Container
+              </div>
+              <div className="space-y-0.5">
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">PKGS:</span>
+                  <span className="font-semibold text-right">{data.pkgsSummary || '-'}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">GW:</span>
+                  <span className="font-semibold text-right">{data.gwSummary || '-'}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-500">CBM:</span>
+                  <span className="font-semibold text-right">{data.cbmSummary || '-'}</span>
+                </div>
+              </div>
             </div>
-            {data.tujuanBongkarPic && (
-              <div className="text-slate-600 mt-0.5">PIC: {data.tujuanBongkarPic}</div>
-            )}
           </div>
         </div>
 
