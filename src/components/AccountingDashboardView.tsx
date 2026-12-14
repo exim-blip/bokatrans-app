@@ -390,34 +390,35 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
   return (
     <div className="space-y-7">
       {/* Executive Accounting Header Band */}
-      <div className="bg-slate-900 text-white rounded-2xl p-6 lg:p-7 border border-slate-800 flex flex-col xl:flex-row xl:items-center justify-between gap-5">
-        <div className="space-y-1.5">
-          <div className="text-xs font-medium text-slate-400">
+      <div className="relative isolate overflow-hidden bg-gradient-to-br from-emerald-950 via-teal-900 to-blue-950 text-white rounded-2xl p-6 lg:p-7 border border-emerald-900/70 shadow-lg shadow-emerald-950/10 flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+        <div aria-hidden="true" className="absolute -right-12 -top-24 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
+        <div aria-hidden="true" className="absolute right-1/3 -bottom-28 h-56 w-56 rounded-full bg-blue-400/10 blur-3xl" />
+        <div className="relative z-10 space-y-1.5">
+          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-200/80">
             Ringkasan Keuangan, Kas &amp; Bank, Piutang, dan Laba Rugi Operasional
           </div>
           <h1 className="font-display text-2xl lg:text-3xl font-bold tracking-tight text-white">
             Dashboard Pembukuan
           </h1>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300 pt-0.5">
-            <span>Periode {periodLabel}</span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className="font-mono">{filteredEntries.length} Transaksi</span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className="font-mono text-emerald-300">
-              Saldo Kas &amp; Bank {formatCurrency(totalSaldoKasBank, 'IDR')}
+          <div className="flex flex-wrap items-center gap-2 text-[11px] pt-1.5">
+            <span className="rounded-full border border-white/10 bg-white/10 px-2.5 py-1 text-slate-100">
+              Periode {periodLabel}
+            </span>
+            <span className="rounded-full border border-teal-300/20 bg-teal-400/10 px-2.5 py-1 font-mono text-teal-100">
+              {filteredEntries.length} Transaksi
+            </span>
+            <span className="rounded-full border border-emerald-300/20 bg-emerald-400/10 px-2.5 py-1 font-mono text-emerald-100">
+              Saldo {formatCurrency(totalSaldoKasBank, 'IDR')}
             </span>
             {isSuperAdmin && (
-              <>
-                <span aria-hidden="true" className="text-slate-600">·</span>
-                <span className="text-blue-300 font-medium">
-                  Akses Pembukuan: {authorizedUserCount} user terpilih + Super Admin
-                </span>
-              </>
+              <span className="rounded-full border border-blue-300/20 bg-blue-400/10 px-2.5 py-1 font-medium text-blue-100">
+                Akses Pembukuan: {authorizedUserCount} user terpilih + Super Admin
+              </span>
             )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="relative z-10 flex flex-wrap items-center gap-2.5 shrink-0">
           <select
             aria-label="Filter Bulan Pembukuan"
             value={selectedMonth}
@@ -475,7 +476,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
       {/* Primary Financial KPI Row */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         {/* Total Pemasukan */}
-        <div className="bg-white border border-slate-200/90 rounded-xl p-5 flex flex-col justify-between">
+        <div className="bg-gradient-to-br from-emerald-50 via-white to-white border border-emerald-200/70 border-t-4 border-t-emerald-500 rounded-xl p-5 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-600">Total Pemasukan</span>
             <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
@@ -483,7 +484,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             </div>
           </div>
           <div className="mt-4">
-            <div className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
+            <div className="font-mono text-3xl font-bold tracking-tight text-emerald-950 tabular-nums">
               {formatCurrency(kpis.pemasukanTotal, 'IDR')}
             </div>
             <div className="mt-2 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between gap-2">
@@ -496,7 +497,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
         </div>
 
         {/* Total Pengeluaran */}
-        <div className="bg-white border border-slate-200/90 rounded-xl p-5 flex flex-col justify-between">
+        <div className="bg-gradient-to-br from-rose-50 via-white to-white border border-rose-200/70 border-t-4 border-t-rose-500 rounded-xl p-5 shadow-sm flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-600">Total Pengeluaran</span>
             <div className="w-9 h-9 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
@@ -504,7 +505,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             </div>
           </div>
           <div className="mt-4">
-            <div className="font-mono text-2xl font-bold text-slate-900 tabular-nums">
+            <div className="font-mono text-3xl font-bold tracking-tight text-rose-950 tabular-nums">
               {formatCurrency(kpis.pengeluaranTotal, 'IDR')}
             </div>
             <div className="mt-2 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between gap-2">
@@ -517,7 +518,10 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
         </div>
 
         {/* Laba / Rugi Bersih */}
-        <div className="bg-white border border-slate-200/90 rounded-xl p-5 flex flex-col justify-between">
+        <div
+          style={{ borderTopColor: kpis.labaBersih >= 0 ? '#10b981' : '#f43f5e' }}
+          className="bg-gradient-to-br from-blue-50 via-white to-white border border-blue-200/70 border-t-4 rounded-xl p-5 shadow-sm flex flex-col justify-between"
+        >
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-600">Laba / Rugi Bersih</span>
             <div
@@ -532,7 +536,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
           </div>
           <div className="mt-4">
             <div
-              className={`font-mono text-2xl font-bold tabular-nums ${
+              className={`font-mono text-3xl font-bold tracking-tight tabular-nums ${
                 kpis.labaBersih >= 0 ? 'text-emerald-700' : 'text-rose-700'
               }`}
             >
@@ -548,7 +552,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
         </div>
 
         {/* Saldo Kas & Bank */}
-        <div className="bg-slate-900 text-white border border-slate-800 rounded-xl p-5 flex flex-col justify-between">
+        <div className="bg-gradient-to-br from-slate-950 via-teal-950 to-emerald-950 text-white border border-teal-900/70 border-t-4 border-t-amber-400 rounded-xl p-5 shadow-md shadow-teal-950/10 flex flex-col justify-between">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-semibold text-slate-300">Saldo Kas &amp; Bank</span>
             <div className="w-9 h-9 rounded-lg bg-slate-800 text-amber-300 flex items-center justify-center shrink-0">
@@ -556,7 +560,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             </div>
           </div>
           <div className="mt-4">
-            <div className="font-mono text-2xl font-bold text-white tabular-nums">
+            <div className="font-mono text-3xl font-bold tracking-tight text-white tabular-nums">
               {formatCurrency(totalSaldoKasBank, 'IDR')}
             </div>
             <div className="mt-2 pt-2.5 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between gap-2">
@@ -572,7 +576,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
 
       {/* Piutang Usaha & Hutang Operasional */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white border border-slate-200/90 rounded-xl p-6 flex items-center justify-between gap-4">
+        <div className="bg-gradient-to-r from-blue-50 via-white to-indigo-50/60 border border-blue-200/70 border-l-4 border-l-blue-500 rounded-xl p-6 shadow-sm flex items-center justify-between gap-4">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2 text-xs font-semibold text-blue-800">
               <Receipt className="w-4 h-4 shrink-0" />
@@ -603,7 +607,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
           )}
         </div>
 
-        <div className="bg-white border border-slate-200/90 rounded-xl p-6 flex items-center justify-between gap-4">
+        <div className="bg-gradient-to-r from-amber-50 via-white to-orange-50/60 border border-amber-200/70 border-l-4 border-l-amber-500 rounded-xl p-6 shadow-sm flex items-center justify-between gap-4">
           <div className="space-y-1 min-w-0">
             <div className="flex items-center gap-2 text-xs font-semibold text-amber-700">
               <Building2 className="w-4 h-4 shrink-0" />
@@ -631,8 +635,8 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
       {/* Saldo Per Akun Kas/Bank & Ringkasan Laba Rugi Bulanan */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Saldo Akun Kas & Bank */}
-        <div className="xl:col-span-5 bg-white border border-slate-200/90 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div className="xl:col-span-5 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
+          <div className="px-6 py-4 border-b border-emerald-100 bg-gradient-to-r from-emerald-50/80 via-white to-white flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900">
                 Posisi Saldo Akun Kas &amp; Bank
@@ -664,7 +668,9 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                 return (
                   <div
                     key={acc.id}
-                    className="px-6 py-4 flex items-center justify-between gap-4 hover:bg-slate-50/70"
+                    className={`px-6 py-4 flex items-center justify-between gap-4 hover:bg-slate-50/70 border-l-2 ${
+                      acc.tipe === 'KAS' ? 'border-l-emerald-400' : 'border-l-blue-500'
+                    }`}
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 text-xs">
@@ -698,8 +704,8 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
         </div>
 
         {/* Laba Rugi Bulanan */}
-        <div className="xl:col-span-7 bg-white border border-slate-200/90 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="xl:col-span-7 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
+          <div className="px-6 py-4 border-b border-teal-100 bg-gradient-to-r from-teal-50/80 via-white to-white flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900">
                 Rekap Arus Kas &amp; Laba Rugi Bulanan (
@@ -709,11 +715,21 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                 Perbandingan pemasukan, pengeluaran, dan laba/rugi bersih tiap bulan
               </p>
             </div>
+            <div className="hidden sm:flex items-center gap-3 text-[10px] font-medium text-slate-500 shrink-0">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                Masuk
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-rose-500" />
+                Keluar
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto flex-1">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold">
+              <thead className="bg-teal-50/60 border-b border-teal-100 text-slate-600 font-semibold">
                 <tr>
                   <th className="px-5 py-2.5">Bulan</th>
                   <th className="px-4 py-2.5 text-right">Pemasukan</th>
@@ -727,7 +743,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                   const inPct = Math.round((row.pemasukan / maxMonthlyVolume) * 100);
                   const outPct = Math.round((row.pengeluaran / maxMonthlyVolume) * 100);
                   return (
-                    <tr key={row.month} className="hover:bg-slate-50/80 transition-colors">
+                    <tr key={row.month} className="hover:bg-teal-50/40 transition-colors">
                       <td className="px-5 py-2 font-medium text-slate-800">{row.month}</td>
                       <td className="px-4 py-2 text-right font-mono text-emerald-700 tabular-nums">
                         {formatCurrency(row.pemasukan, 'IDR')}
@@ -750,13 +766,13 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                         <div className="space-y-1">
                           <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-emerald-600 rounded-full"
+                              className="h-full bg-gradient-to-r from-emerald-400 to-emerald-600 rounded-full"
                               style={{ width: `${inPct}%` }}
                             />
                           </div>
                           <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                             <div
-                              className="h-full bg-rose-500 rounded-full"
+                              className="h-full bg-gradient-to-r from-rose-400 to-rose-600 rounded-full"
                               style={{ width: `${outPct}%` }}
                             />
                           </div>
@@ -774,8 +790,8 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
       {/* Profitabilitas Per Shipment & Transaksi Terbaru */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Job Costing per No. Order */}
-        <div className="xl:col-span-6 bg-white border border-slate-200/90 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="xl:col-span-6 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
+          <div className="px-6 py-4 border-b border-violet-100 bg-gradient-to-r from-violet-50/80 via-white to-white flex items-center justify-between">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900">
                 Profitabilitas per Order Shipment
@@ -788,7 +804,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
 
           <div className="overflow-x-auto max-h-80 overflow-y-auto flex-1">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50/90 border-b border-slate-200 text-slate-600 font-semibold sticky top-0">
+              <thead className="bg-violet-50/70 border-b border-violet-100 text-slate-600 font-semibold sticky top-0">
                 <tr>
                   <th className="px-5 py-2.5">Order &amp; Importir</th>
                   <th className="px-4 py-2.5 text-right">Pemasukan</th>
@@ -835,8 +851,8 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
         </div>
 
         {/* Transaksi Pembukuan Terbaru */}
-        <div className="xl:col-span-6 bg-white border border-slate-200/90 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="xl:col-span-6 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
+          <div className="px-6 py-4 border-b border-blue-100 bg-gradient-to-r from-blue-50/80 via-white to-white flex items-center justify-between">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900">
                 Transaksi Buku Kas &amp; Jurnal Terbaru
