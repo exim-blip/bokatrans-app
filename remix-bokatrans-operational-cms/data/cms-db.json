@@ -1,0 +1,1063 @@
+{
+  "settings": {
+    "appTitle": "BOKATRANS CMS",
+    "appLogoUrl": "/assets/aistudio/BOKA_TRANS_icon_animated_e1566d79.gif",
+    "companyName": "PT. BOKA TRANS MARITIM",
+    "companyAddress": "Jl. Yos Sudarso Kav. 88, Sunter Jaya, Tanjung Priok, Jakarta Utara 14350",
+    "companyPhone": "(021) 6530-8841",
+    "companyEmail": "exim@bokatrans.com",
+    "companyNpwp": "02.845.192.4-043.000",
+    "kopLogoUrl": "/assets/aistudio/Logo_BOKA_TRANS_f495ddaa.png",
+    "bankCompanyName": "PT. BOKA TRANS MARITIM",
+    "bankName": "Bank Mandiri KCP Sunter",
+    "bankAddress": "Jl. Yos Sudarso Kav. 88, Sunter Jaya, Jakarta Utara 14350",
+    "bankAccountNumber": "120-00-8841299-1",
+    "companyStampUrl": "",
+    "defaultSignatureUrl": "",
+    "gasWebAppUrl": "",
+    "autoSyncGoogleSheet": true,
+    "invoiceTaxOptions": {
+      "ppnOptions": [
+        {
+          "id": "ppn-0",
+          "rate": 0,
+          "label": "0% (Non PPN)"
+        },
+        {
+          "id": "ppn-1_1",
+          "rate": 1.1,
+          "label": "1.1% (Freight/Jasa)"
+        },
+        {
+          "id": "ppn-11",
+          "rate": 11,
+          "label": "11% (PPN Umum)"
+        }
+      ],
+      "pph23Options": [
+        {
+          "id": "pph-0",
+          "rate": 0,
+          "label": "0% (Tanpa PPh 23)"
+        },
+        {
+          "id": "pph-2",
+          "rate": 2,
+          "label": "2% (Jasa Non-Reimburse)"
+        }
+      ]
+    },
+    "customShipmentColumns": [
+      {
+        "id": "col-1",
+        "key": "no_aju_asuransi",
+        "label": "No. Polis Asuransi",
+        "type": "text"
+      }
+    ],
+    "shipmentFieldOptions": {
+      "users": [
+        "Bpk. Darmawan (SCM)",
+        "Ibu Clarissa (Import)",
+        "Ibu Novi (Exim)"
+      ],
+      "ppjk": [
+        "PT. BOKA TRANS MARITIM"
+      ],
+      "pods": [
+        "JAKARTA",
+        "SEMARANG",
+        "SURABAYA"
+      ],
+      "workTypes": [
+        "Customs Clearance",
+        "Trucking",
+        "Undername / QQ",
+        "All-In Import Door to Door",
+        "Customs Clearance (Jalur Merah)",
+        "Customs Clearance + Trucking"
+      ],
+      "vendors": [
+        "PT. ARTHA LOGISTIK PRIMA",
+        "CV. SURYA TRANS NUSANTARA",
+        "PT. SEMARANG PORT TRANS"
+      ]
+    }
+  },
+  "alamatGudang": [
+    {
+      "id": "wh-1",
+      "noUrut": 1,
+      "namaGudang": "Gudang Utama Cikarang (Cikarang Dry Port)",
+      "alamatLengkap": "Kawasan Industri Jababeka Tahap III, Jl. Tekno Boulevard Blok B2 No. 14, Cikarang, Bekasi 17530",
+      "pic": "Bpk. Hendra Kusuma",
+      "noTlp": "0812-8840-1122"
+    },
+    {
+      "id": "wh-2",
+      "noUrut": 2,
+      "namaGudang": "Gudang Marunda Center Blok E",
+      "alamatLengkap": "Jl. Marunda Makmur Blok E-09, Tarumajaya, Kab. Bekasi, Jawa Barat 17214",
+      "pic": "Ibu Ratna Sari",
+      "noTlp": "0813-9021-4455"
+    },
+    {
+      "id": "wh-3",
+      "noUrut": 3,
+      "namaGudang": "Gudang Kendal Industrial Park",
+      "alamatLengkap": "Kawasan Industri Kendal Jl. Arteri Utama Kav. 18, Brangsong, Kendal, Jawa Tengah 51371",
+      "pic": "Bpk. Agung Wibowo",
+      "noTlp": "0856-4112-7788"
+    }
+  ],
+  "alamatPenagihan": [
+    {
+      "id": "bill-1",
+      "noUrut": 1,
+      "cnee": "PT. NUSANTARA ELEKTRONIK MAJU",
+      "npwp": "01.432.891.2-054.000",
+      "alamatCnee": "Jl. Jenderal Sudirman Kav. 52-53, SCBD Lot 10, Jakarta Selatan 12190"
+    },
+    {
+      "id": "bill-2",
+      "noUrut": 2,
+      "cnee": "PT. SINAR TEKSTIL MANDIRI",
+      "npwp": "02.119.540.8-503.000",
+      "alamatCnee": "Jl. Raya Solo-Sragen Km 11, Kebakkramat, Karanganyar, Jawa Tengah 57762"
+    },
+    {
+      "id": "bill-3",
+      "noUrut": 3,
+      "cnee": "PT. JAVA MESIN INDUSTRI",
+      "npwp": "03.671.228.5-614.000",
+      "alamatCnee": "Kawasan Industri SIER, Jl. Rungkut Industri III No. 27, Surabaya 60293"
+    }
+  ],
+  "planShipments": [
+    {
+      "id": "plan-1",
+      "noUrut": 1,
+      "tglEmailDiterima": "2026-12-04",
+      "namaImportir": "PT. NUSANTARA ELEKTRONIK MAJU",
+      "noInvoice": "INV-SH-2026/881",
+      "tglInvoice": "2026-12-02",
+      "party": "2x40ft",
+      "noBl": "COSU6391827410",
+      "tglBl": "2026-12-03",
+      "pod": "JAKARTA",
+      "eta": "2026-12-14",
+      "docChecked": true,
+      "docDate": "2026-12-04",
+      "pabeanChecked": true,
+      "pabeanDate": "2026-12-06",
+      "reqPibChecked": true,
+      "reqPibDate": "2026-12-07",
+      "pengirimanChecked": true,
+      "pengirimanDate": "2026-12-08",
+      "createdAt": "2026-12-04T09:15:00Z"
+    },
+    {
+      "id": "plan-2",
+      "noUrut": 2,
+      "tglEmailDiterima": "2026-12-06",
+      "namaImportir": "PT. SINAR TEKSTIL MANDIRI",
+      "noInvoice": "INV-NS-2026/409",
+      "tglInvoice": "2026-12-05",
+      "party": "1x40ft",
+      "noBl": "OOLU2719044120",
+      "tglBl": "2026-12-05",
+      "pod": "SEMARANG",
+      "eta": "2026-12-15",
+      "docChecked": true,
+      "docDate": "2026-12-07",
+      "pabeanChecked": true,
+      "pabeanDate": "2026-12-09",
+      "reqPibChecked": true,
+      "reqPibDate": "2026-12-10",
+      "pengirimanChecked": false,
+      "pengirimanDate": "",
+      "createdAt": "2026-12-06T11:20:00Z"
+    },
+    {
+      "id": "plan-3",
+      "noUrut": 3,
+      "tglEmailDiterima": "2026-12-08",
+      "namaImportir": "PT. JAVA MESIN INDUSTRI",
+      "noInvoice": "INV-NB-2026/552",
+      "tglInvoice": "2026-12-07",
+      "party": "1x20ft",
+      "noBl": "MAEU912837461",
+      "tglBl": "2026-12-07",
+      "pod": "SURABAYA",
+      "eta": "2026-12-16",
+      "docChecked": true,
+      "docDate": "2026-12-09",
+      "pabeanChecked": true,
+      "pabeanDate": "2026-12-11",
+      "reqPibChecked": false,
+      "reqPibDate": "",
+      "pengirimanChecked": false,
+      "pengirimanDate": "",
+      "createdAt": "2026-12-08T14:00:00Z"
+    },
+    {
+      "id": "plan-4",
+      "noUrut": 4,
+      "tglEmailDiterima": "2026-12-10",
+      "namaImportir": "PT. NUSANTARA ELEKTRONIK MAJU",
+      "noInvoice": "INV-GZ-2026/918",
+      "tglInvoice": "2026-12-09",
+      "party": "LCL",
+      "noBl": "SITU261209881",
+      "tglBl": "2026-12-09",
+      "pod": "JAKARTA",
+      "eta": "2026-12-19",
+      "docChecked": true,
+      "docDate": "2026-12-11",
+      "pabeanChecked": false,
+      "pabeanDate": "",
+      "reqPibChecked": false,
+      "reqPibDate": "",
+      "pengirimanChecked": false,
+      "pengirimanDate": "",
+      "createdAt": "2026-12-10T08:40:00Z"
+    }
+  ],
+  "shipments": [
+    {
+      "id": "shp-1",
+      "noOrder": "26001",
+      "tahun": 2026,
+      "bulan": "Oktober",
+      "userPemberiKerja": "Bpk. Darmawan (SCM)",
+      "cnee": "PT. NUSANTARA ELEKTRONIK MAJU",
+      "noInv": "INV-SH-2026/710",
+      "noBl": "COSU6391002211",
+      "tglBl": "2026-10-02",
+      "eta": "2026-10-12",
+      "status": "SELESAI",
+      "noAju": "000020-010293-20261009-001102",
+      "doStatus": "Release",
+      "ppjk": "PT. BOKA TRANS MARITIM",
+      "vessel": "MV. WAN HAI 512 / V.084S",
+      "pol": "SHANGHAI, CHINA",
+      "pod": "JAKARTA",
+      "acceptDocDate": "2026-10-05",
+      "receivedDocDate": "2026-10-06",
+      "deliveryDate": "2026-10-15",
+      "workType": "Customs Clearance + Trucking",
+      "vendor": "PT. ARTHA LOGISTIK PRIMA",
+      "containers": [
+        {
+          "id": "cnt-101",
+          "shipmentId": "shp-1",
+          "noContainer": "CSNU7182930",
+          "ukuran": "40ft",
+          "noSeal": "CN884120",
+          "pkgsCount": 420,
+          "pkgsUnit": "Cartons",
+          "kgs": 14200,
+          "cbm": 54.5,
+          "qty": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "itm-101",
+          "shipmentId": "shp-1",
+          "urutan": 1,
+          "description": "LED Display Panel Module 24 Inch",
+          "hsCode": "8528.59.10",
+          "pkgs": "420 Cartons",
+          "grossWeight": 14200,
+          "cbm": 54.5,
+          "keterangan": "Fragile / Palletized"
+        }
+      ],
+      "customFields": {
+        "no_aju_asuransi": "POL-2026-9910"
+      },
+      "createdAt": "2026-10-05T09:00:00Z",
+      "updatedAt": "2026-10-16T10:30:00Z"
+    },
+    {
+      "id": "shp-2",
+      "noOrder": "26002",
+      "tahun": 2026,
+      "bulan": "November",
+      "userPemberiKerja": "Ibu Clarissa (Import)",
+      "cnee": "PT. JAVA MESIN INDUSTRI",
+      "noInv": "INV-NB-2026/312",
+      "noBl": "MAEU908172635",
+      "tglBl": "2026-11-04",
+      "eta": "2026-11-16",
+      "status": "INVOICE",
+      "noAju": "000020-010293-20261112-004418",
+      "doStatus": "Release",
+      "ppjk": "PT. BOKA TRANS MARITIM",
+      "vessel": "MV. MAERSK SENTOSA / V.644E",
+      "pol": "NINGBO, CHINA",
+      "pod": "SURABAYA",
+      "acceptDocDate": "2026-11-08",
+      "receivedDocDate": "2026-11-09",
+      "deliveryDate": "2026-11-20",
+      "workType": "All-In Import Door to Door",
+      "vendor": "CV. SURYA TRANS NUSANTARA",
+      "containers": [
+        {
+          "id": "cnt-201",
+          "shipmentId": "shp-2",
+          "noContainer": "MSKU4419082",
+          "ukuran": "20ft",
+          "noSeal": "MK552019",
+          "pkgsCount": 18,
+          "pkgsUnit": "Crates",
+          "kgs": 11800,
+          "cbm": 26.4,
+          "qty": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "itm-201",
+          "shipmentId": "shp-2",
+          "urutan": 1,
+          "description": "CNC Milling Machine Components & Servo Motor",
+          "hsCode": "8459.61.00",
+          "pkgs": "18 Crates",
+          "grossWeight": 11800,
+          "cbm": 26.4,
+          "keterangan": "Wooden Case ISPM-15"
+        }
+      ],
+      "customFields": {
+        "no_aju_asuransi": "POL-2026-1044"
+      },
+      "createdAt": "2026-11-08T10:15:00Z",
+      "updatedAt": "2026-11-22T16:10:00Z"
+    },
+    {
+      "id": "shp-3",
+      "noOrder": "26003",
+      "tahun": 2026,
+      "bulan": "",
+      "userPemberiKerja": "Bpk. Darmawan (SCM)",
+      "cnee": "PT. NUSANTARA ELEKTRONIK MAJU",
+      "noInv": "INV-SH-2026/881",
+      "noBl": "COSU6391827410",
+      "tglBl": "2026-12-03",
+      "eta": "2026-12-14",
+      "status": "SPPB",
+      "noAju": "000020-010293-20261208-008812",
+      "doStatus": "Release",
+      "ppjk": "PT. BOKA TRANS MARITIM",
+      "vessel": "MV. COSCO JAKARTA / V.119W",
+      "pol": "NANSHA, CHINA",
+      "pod": "JAKARTA",
+      "acceptDocDate": "2026-12-04",
+      "receivedDocDate": "2026-12-05",
+      "deliveryDate": "",
+      "workType": "Customs Clearance + Trucking",
+      "vendor": "PT. ARTHA LOGISTIK PRIMA",
+      "containers": [
+        {
+          "id": "cnt-301",
+          "shipmentId": "shp-3",
+          "noContainer": "CBHU8819204",
+          "ukuran": "40ft",
+          "noSeal": "CS991021",
+          "pkgsCount": 310,
+          "pkgsUnit": "Cartons",
+          "kgs": 12400,
+          "cbm": 58,
+          "qty": 1
+        },
+        {
+          "id": "cnt-302",
+          "shipmentId": "shp-3",
+          "noContainer": "CBHU8819205",
+          "ukuran": "40ft",
+          "noSeal": "CS991022",
+          "pkgsCount": 280,
+          "pkgsUnit": "Cartons",
+          "kgs": 11100,
+          "cbm": 52.2,
+          "qty": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "itm-301",
+          "shipmentId": "shp-3",
+          "urutan": 1,
+          "description": "Smart Inverter Power Board PCB Assembly",
+          "hsCode": "8537.10.99",
+          "pkgs": "350 Cartons",
+          "grossWeight": 13200,
+          "cbm": 62,
+          "keterangan": "Anti-static packaging"
+        },
+        {
+          "id": "itm-302",
+          "shipmentId": "shp-3",
+          "urutan": 2,
+          "description": "Aluminum Heat Sink Extrusion Profile",
+          "hsCode": "7604.29.90",
+          "pkgs": "240 Cartons",
+          "grossWeight": 10300,
+          "cbm": 48.2,
+          "keterangan": "Strapped on pallets"
+        }
+      ],
+      "customFields": {
+        "no_aju_asuransi": "POL-2026-1188"
+      },
+      "createdAt": "2026-12-07T11:00:00Z",
+      "updatedAt": "2026-12-11T14:20:00Z"
+    },
+    {
+      "id": "shp-4",
+      "noOrder": "26004",
+      "tahun": 2026,
+      "bulan": "",
+      "userPemberiKerja": "Ibu Novi (Exim)",
+      "cnee": "PT. SINAR TEKSTIL MANDIRI",
+      "noInv": "INV-NS-2026/409",
+      "noBl": "OOLU2719044120",
+      "tglBl": "2026-12-05",
+      "eta": "2026-12-15",
+      "status": "SPJM",
+      "noAju": "000020-010293-20261210-009105",
+      "doStatus": "On Proses",
+      "ppjk": "PT. BOKA TRANS MARITIM",
+      "vessel": "MV. OOCL INDONESIA / V.042S",
+      "pol": "QINGDAO, CHINA",
+      "pod": "SEMARANG",
+      "acceptDocDate": "2026-12-06",
+      "receivedDocDate": "2026-12-07",
+      "deliveryDate": "",
+      "workType": "Customs Clearance (Jalur Merah)",
+      "vendor": "PT. SEMARANG PORT TRANS",
+      "containers": [
+        {
+          "id": "cnt-401",
+          "shipmentId": "shp-4",
+          "noContainer": "OOLU7712093",
+          "ukuran": "40ft",
+          "noSeal": "OL441982",
+          "pkgsCount": 195,
+          "pkgsUnit": "Roll",
+          "kgs": 16500,
+          "cbm": 61.5,
+          "qty": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "itm-401",
+          "shipmentId": "shp-4",
+          "urutan": 1,
+          "description": "Polyester Filament Woven Fabric Dyed",
+          "hsCode": "5407.52.00",
+          "pkgs": "195 Roll",
+          "grossWeight": 16500,
+          "cbm": 61.5,
+          "keterangan": "Moisture barrier wrap"
+        }
+      ],
+      "customFields": {
+        "no_aju_asuransi": "POL-2026-1204"
+      },
+      "createdAt": "2026-12-10T08:30:00Z",
+      "updatedAt": "2026-12-11T17:00:00Z"
+    },
+    {
+      "id": "shp-5",
+      "noOrder": "25089",
+      "tahun": 2025,
+      "bulan": "Desember",
+      "userPemberiKerja": "Ibu Clarissa (Import)",
+      "cnee": "PT. JAVA MESIN INDUSTRI",
+      "noInv": "INV-NB-2025/991",
+      "noBl": "MAEU881002914",
+      "tglBl": "2025-12-01",
+      "eta": "2025-12-12",
+      "status": "SELESAI",
+      "noAju": "000020-010293-20251209-009812",
+      "doStatus": "Release",
+      "ppjk": "PT. BOKA TRANS MARITIM",
+      "vessel": "MV. MAERSK KOBE / V.550E",
+      "pol": "BUSAN, KOREA",
+      "pod": "SURABAYA",
+      "acceptDocDate": "2025-12-03",
+      "receivedDocDate": "2025-12-04",
+      "deliveryDate": "2025-12-16",
+      "workType": "Customs Clearance + Trucking",
+      "vendor": "CV. SURYA TRANS NUSANTARA",
+      "containers": [
+        {
+          "id": "cnt-501",
+          "shipmentId": "shp-5",
+          "noContainer": "MSKU9901234",
+          "ukuran": "20ft",
+          "noSeal": "MK102938",
+          "pkgsCount": 12,
+          "pkgsUnit": "Pallet",
+          "kgs": 9800,
+          "cbm": 22,
+          "qty": 1
+        }
+      ],
+      "items": [
+        {
+          "id": "itm-501",
+          "shipmentId": "shp-5",
+          "urutan": 1,
+          "description": "Industrial Hydraulic Press Valve Assembly",
+          "hsCode": "8481.20.90",
+          "pkgs": "12 Pallet",
+          "grossWeight": 9800,
+          "cbm": 22,
+          "keterangan": "Heavy machinery parts"
+        }
+      ],
+      "customFields": {
+        "no_aju_asuransi": "POL-2025-8812"
+      },
+      "createdAt": "2025-12-03T10:00:00Z",
+      "updatedAt": "2025-12-18T12:00:00Z"
+    }
+  ],
+  "kepabeanan": [
+    {
+      "id": "pib-1",
+      "shipmentId": "shp-1",
+      "noOrder": "26001",
+      "cnee": "PT. NUSANTARA ELEKTRONIK MAJU",
+      "noAju": "000020-010293-20261009-001102",
+      "respon": "SPPB",
+      "nopenPib": "412091",
+      "tglPib": "2026-10-09",
+      "tglResponPib": "2026-10-10",
+      "tglPemeriksaan": "",
+      "tglNpdDnp": "",
+      "tglSubmitNpdDnp": "",
+      "tglSptnp": "",
+      "tglSppb": "2026-10-11",
+      "updatedAt": "2026-10-11T15:00:00Z"
+    },
+    {
+      "id": "pib-2",
+      "shipmentId": "shp-2",
+      "noOrder": "26002",
+      "cnee": "PT. JAVA MESIN INDUSTRI",
+      "noAju": "000020-010293-20261112-004418",
+      "respon": "SPJK",
+      "nopenPib": "509182",
+      "tglPib": "2026-11-12",
+      "tglResponPib": "2026-11-13",
+      "tglPemeriksaan": "",
+      "tglNpdDnp": "2026-11-14",
+      "tglSubmitNpdDnp": "2026-11-15",
+      "tglSptnp": "",
+      "tglSppb": "2026-11-17",
+      "updatedAt": "2026-11-17T14:20:00Z"
+    },
+    {
+      "id": "pib-3",
+      "shipmentId": "shp-3",
+      "noOrder": "26003",
+      "cnee": "PT. NUSANTARA ELEKTRONIK MAJU",
+      "noAju": "000020-010293-20261208-008812",
+      "respon": "SPPB",
+      "nopenPib": "618902",
+      "tglPib": "2026-12-08",
+      "tglResponPib": "2026-12-09",
+      "tglPemeriksaan": "",
+      "tglNpdDnp": "",
+      "tglSubmitNpdDnp": "",
+      "tglSptnp": "",
+      "tglSppb": "2026-12-10",
+      "updatedAt": "2026-12-10T11:30:00Z"
+    },
+    {
+      "id": "pib-4",
+      "shipmentId": "shp-4",
+      "noOrder": "26004",
+      "cnee": "PT. SINAR TEKSTIL MANDIRI",
+      "noAju": "000020-010293-20261210-009105",
+      "respon": "SPJM",
+      "nopenPib": "620114",
+      "tglPib": "2026-12-10",
+      "tglResponPib": "2026-12-11",
+      "tglPemeriksaan": "2026-12-12",
+      "tglNpdDnp": "",
+      "tglSubmitNpdDnp": "",
+      "tglSptnp": "",
+      "tglSppb": "",
+      "updatedAt": "2026-12-11T17:00:00Z"
+    }
+  ],
+  "suratJalanList": [
+    {
+      "id": "sj-1",
+      "noSurat": "SJ/26003-A/BOKAMT/XII/2026",
+      "tanggalSurat": "2026-12-13",
+      "shipmentId": "shp-3",
+      "noOrder": "26003",
+      "containerId": "cnt-301",
+      "importir": "PT. NUSANTARA ELEKTRONIK MAJU",
+      "pol": "NANSHA, CHINA",
+      "vessel": "MV. COSCO JAKARTA / V.119W",
+      "eta": "2026-12-14",
+      "noPolisiTruck": "B 9412 UXZ",
+      "noContainer": "CBHU8819204",
+      "noSeal": "CS991021",
+      "noBl": "COSU6391827410",
+      "party": "1x40ft",
+      "pkgsSummary": "310 Cartons",
+      "gwSummary": "12400 KGS",
+      "cbmSummary": "58.0 CBM",
+      "warehouseId": "wh-1",
+      "tujuanBongkarNama": "Gudang Utama Cikarang (Cikarang Dry Port)",
+      "tujuanBongkarAlamat": "Kawasan Industri Jababeka Tahap III, Jl. Tekno Boulevard Blok B2 No. 14, Cikarang, Bekasi 17530",
+      "tujuanBongkarPic": "Bpk. Hendra Kusuma (0812-8840-1122)",
+      "items": [
+        {
+          "description": "Smart Inverter Power Board PCB Assembly",
+          "hsCode": "8537.10.99",
+          "pkgs": "200 Cartons",
+          "grossWeight": "7200",
+          "cbm": "33.0",
+          "keterangan": "Container 1/2"
+        },
+        {
+          "description": "Aluminum Heat Sink Extrusion Profile",
+          "hsCode": "7604.29.90",
+          "pkgs": "110 Cartons",
+          "grossWeight": "5200",
+          "cbm": "25.0",
+          "keterangan": "Palletized"
+        },
+        {
+          "description": "",
+          "hsCode": "",
+          "pkgs": "",
+          "grossWeight": "",
+          "cbm": "",
+          "keterangan": ""
+        },
+        {
+          "description": "",
+          "hsCode": "",
+          "pkgs": "",
+          "grossWeight": "",
+          "cbm": "",
+          "keterangan": ""
+        },
+        {
+          "description": "",
+          "hsCode": "",
+          "pkgs": "",
+          "grossWeight": "",
+          "cbm": "",
+          "keterangan": ""
+        }
+      ],
+      "pengirim": "PT. BOKA TRANS MARITIM",
+      "supirTruck": "Suherman",
+      "penerima": "Bpk. Hendra Kusuma",
+      "createdBy": "System",
+      "createdAt": "2026-12-11T14:45:00Z"
+    }
+  ],
+  "invoices": [
+    {
+      "id": "inv-1",
+      "noInvoice": "INV/BKM/XI/2026/002",
+      "tanggalInvoice": "2026-11-22",
+      "jatuhTempo": "2026-12-06",
+      "shipmentId": "shp-2",
+      "noOrder": "26002",
+      "noBl": "MAEU908172635",
+      "noAju": "000020-010293-20261112-004418",
+      "vessel": "MV. MAERSK SENTOSA / V.644E",
+      "party": "1x20ft",
+      "billingId": "bill-3",
+      "cnee": "PT. JAVA MESIN INDUSTRI",
+      "npwp": "03.671.228.5-614.000",
+      "alamatCnee": "Kawasan Industri SIER, Jl. Rungkut Industri III No. 27, Surabaya 60293",
+      "currency": "IDR",
+      "items": [
+        {
+          "id": "inv-itm-1",
+          "deskripsi": "Jasa Customs Clearance Import (PPJK) 1x20ft",
+          "kategori": "Jasa Import / Clearance",
+          "qty": 1,
+          "satuan": "Job",
+          "hargaSatuan": 3500000,
+          "jumlah": 3500000
+        },
+        {
+          "id": "inv-itm-2",
+          "deskripsi": "Trucking Trailer Surabaya Port - SIER Rungkut",
+          "kategori": "Trucking & Handling",
+          "qty": 1,
+          "satuan": "Rit",
+          "hargaSatuan": 2750000,
+          "jumlah": 2750000
+        },
+        {
+          "id": "inv-itm-3",
+          "deskripsi": "Biaya Penebusan DO & Admin Pelayaran (Reimbursement)",
+          "kategori": "Reimbursement",
+          "qty": 1,
+          "satuan": "Doc",
+          "hargaSatuan": 1850000,
+          "jumlah": 1850000
+        }
+      ],
+      "subtotal": 8100000,
+      "ppnRate": 1.1,
+      "ppnAmount": 89100,
+      "pph23Rate": 2,
+      "pph23Amount": 125000,
+      "grandTotal": 8064100,
+      "status": "UNPAID",
+      "catatan": "Pembayaran via Transfer Bank Mandiri KCP Sunter a/n PT. Boka Trans Maritim.",
+      "createdBy": "System",
+      "createdAt": "2026-11-22T16:15:00Z"
+    }
+  ],
+  "activityLogs": [
+    {
+      "id": "log-4606287e-d8e5-4bdb-bb5d-b341498d94a1",
+      "timestamp": "2026-12-13T08:27:00.708Z",
+      "dateStr": "2026-12-13",
+      "timeStr": "08:27:00",
+      "username": "superadmin",
+      "userName": "Super Administrator",
+      "role": "super_admin",
+      "module": "Autentikasi",
+      "action": "LOGIN",
+      "details": "Login berhasil sebagai super_admin"
+    },
+    {
+      "id": "log-28fb50c3-0a2e-4c32-9ae2-f65fb4b7f27b",
+      "timestamp": "2026-12-13T08:26:06.863Z",
+      "dateStr": "2026-12-13",
+      "timeStr": "08:26:06",
+      "username": "superadmin",
+      "userName": "Super Administrator",
+      "role": "super_admin",
+      "module": "Autentikasi",
+      "action": "LOGIN",
+      "details": "Login berhasil sebagai super_admin"
+    },
+    {
+      "id": "log-991d6a32-36f1-424b-9598-edcfc6fb4539",
+      "timestamp": "2026-12-13T08:13:27.922Z",
+      "dateStr": "2026-12-13",
+      "timeStr": "08:13:27",
+      "username": "superadmin",
+      "userName": "Super Administrator",
+      "role": "super_admin",
+      "module": "Autentikasi",
+      "action": "LOGIN",
+      "details": "Login berhasil sebagai super_admin"
+    },
+    {
+      "id": "log-dabeb23c-b1f0-421e-981d-dc1ed42e7dc4",
+      "timestamp": "2026-12-13T08:02:13.215Z",
+      "dateStr": "2026-12-13",
+      "timeStr": "08:02:13",
+      "username": "superadmin",
+      "userName": "Super Administrator",
+      "role": "super_admin",
+      "module": "Autentikasi",
+      "action": "LOGIN",
+      "details": "Login berhasil sebagai super_admin"
+    },
+    {
+      "id": "log-1",
+      "timestamp": "2026-12-11T17:00:00Z",
+      "dateStr": "2026-12-11",
+      "timeStr": "17:00:00",
+      "username": "system",
+      "userName": "Inisialisasi Sistem",
+      "role": "super_admin",
+      "module": "Kepabeanan (PIB)",
+      "action": "UPDATE",
+      "details": "Update respon PIB No. Order 26004 menjadi SPJM (Pemeriksaan 12 Des 2026)"
+    },
+    {
+      "id": "log-2",
+      "timestamp": "2026-12-11T14:45:00Z",
+      "dateStr": "2026-12-11",
+      "timeStr": "14:45:00",
+      "username": "system",
+      "userName": "Inisialisasi Sistem",
+      "role": "super_admin",
+      "module": "Surat Jalan",
+      "action": "CREATE",
+      "details": "Terbitkan Surat Jalan SJ/26003-A/BOKAMT/XII/2026 untuk CBHU8819204"
+    }
+  ],
+  "accountingAccounts": [
+    {
+      "id": "acc-kas-1",
+      "kodeAkun": "1101",
+      "namaAkun": "Kas Kecil Operasional",
+      "tipe": "KAS",
+      "nomorRekening": "-",
+      "saldoAwal": 25000000,
+      "mataUang": "IDR",
+      "aktif": true,
+      "catatan": "Kas tunai operasional pelabuhan & lapangan",
+      "updatedAt": "2026-10-01T08:00:00Z"
+    },
+    {
+      "id": "acc-bank-1",
+      "kodeAkun": "1102",
+      "namaAkun": "Bank Mandiri KCP Sunter",
+      "tipe": "BANK",
+      "nomorRekening": "120-00-8841299-1",
+      "saldoAwal": 185000000,
+      "mataUang": "IDR",
+      "aktif": true,
+      "catatan": "Rekening giro utama penerimaan invoice & pembayaran vendor",
+      "updatedAt": "2026-10-01T08:00:00Z"
+    },
+    {
+      "id": "acc-bank-2",
+      "kodeAkun": "1103",
+      "namaAkun": "Bank BCA Operasional",
+      "tipe": "BANK",
+      "nomorRekening": "419-301-8890",
+      "saldoAwal": 64500000,
+      "mataUang": "IDR",
+      "aktif": true,
+      "catatan": "Rekening cadangan & pembayaran pajak/DO pelayaran",
+      "updatedAt": "2026-10-01T08:00:00Z"
+    }
+  ],
+  "accountingEntries": [
+    {
+      "id": "acc-ent-1",
+      "noBukti": "BKM-202610-0001",
+      "tanggal": "2026-10-18",
+      "tipe": "PEMASUKAN",
+      "kategori": "Pendapatan Jasa Import / PPJK",
+      "akunId": "acc-bank-1",
+      "akunNama": "Bank Mandiri KCP Sunter",
+      "nominal": 16850000,
+      "statusPembayaran": "LUNAS",
+      "tanggalLunas": "2026-10-18",
+      "shipmentId": "shp-1",
+      "noOrder": "26001",
+      "pihakTerkait": "PT. NUSANTARA ELEKTRONIK MAJU",
+      "metodePembayaran": "Transfer Bank",
+      "referensi": "TRF-20261018-991",
+      "uraian": "Pelunasan jasa customs clearance & trucking 1x40ft Order 26001",
+      "catatan": "Pembayaran diterima penuh setelah SPPB & delivery",
+      "createdBy": "System",
+      "createdAt": "2026-10-18T10:00:00Z",
+      "updatedAt": "2026-10-18T10:00:00Z"
+    },
+    {
+      "id": "acc-ent-2",
+      "noBukti": "BKK-202610-0001",
+      "tanggal": "2026-10-15",
+      "tipe": "PENGELUARAN",
+      "kategori": "Biaya Trucking & Armada",
+      "akunId": "acc-bank-1",
+      "akunNama": "Bank Mandiri KCP Sunter",
+      "nominal": 4200000,
+      "statusPembayaran": "LUNAS",
+      "tanggalLunas": "2026-10-15",
+      "shipmentId": "shp-1",
+      "noOrder": "26001",
+      "pihakTerkait": "PT. ARTHA LOGISTIK PRIMA",
+      "metodePembayaran": "Transfer Bank",
+      "referensi": "VP-202610-102",
+      "uraian": "Biaya sewa trailer 40ft Tanjung Priok - Cikarang Order 26001",
+      "createdBy": "System",
+      "createdAt": "2026-10-15T14:20:00Z",
+      "updatedAt": "2026-10-15T14:20:00Z"
+    },
+    {
+      "id": "acc-ent-3",
+      "noBukti": "BKK-202610-0002",
+      "tanggal": "2026-10-11",
+      "tipe": "PENGELUARAN",
+      "kategori": "Biaya Pelayaran, DO & Port Charges",
+      "akunId": "acc-bank-2",
+      "akunNama": "Bank BCA Operasional",
+      "nominal": 3150000,
+      "statusPembayaran": "LUNAS",
+      "tanggalLunas": "2026-10-11",
+      "shipmentId": "shp-1",
+      "noOrder": "26001",
+      "pihakTerkait": "COSCO SHIPPING LINES INDONESIA",
+      "metodePembayaran": "Virtual Account",
+      "referensi": "DO-COSU-8812",
+      "uraian": "Penebusan DO, administrasi THC & container deposit Order 26001",
+      "createdBy": "System",
+      "createdAt": "2026-10-11T11:30:00Z",
+      "updatedAt": "2026-10-11T11:30:00Z"
+    },
+    {
+      "id": "acc-ent-4",
+      "noBukti": "BKK-202611-0001",
+      "tanggal": "2026-11-18",
+      "tipe": "PENGELUARAN",
+      "kategori": "Biaya Trucking & Armada",
+      "akunId": "acc-bank-1",
+      "akunNama": "Bank Mandiri KCP Sunter",
+      "nominal": 2350000,
+      "statusPembayaran": "HUTANG",
+      "tanggalJatuhTempo": "2026-12-20",
+      "shipmentId": "shp-2",
+      "noOrder": "26002",
+      "pihakTerkait": "CV. SURYA TRANS NUSANTARA",
+      "metodePembayaran": "Transfer Bank",
+      "referensi": "TAG-STN-2611",
+      "uraian": "Tagihan vendor trucking 1x20ft Tanjung Perak - SIER Rungkut Order 26002",
+      "catatan": "Menunggu pelunasan termin 30 hari vendor",
+      "createdBy": "System",
+      "createdAt": "2026-11-18T09:45:00Z",
+      "updatedAt": "2026-11-18T09:45:00Z"
+    },
+    {
+      "id": "acc-ent-5",
+      "noBukti": "BKK-202611-0002",
+      "tanggal": "2026-11-15",
+      "tipe": "PENGELUARAN",
+      "kategori": "Biaya Pelayaran, DO & Port Charges",
+      "akunId": "acc-bank-2",
+      "akunNama": "Bank BCA Operasional",
+      "nominal": 1850000,
+      "statusPembayaran": "LUNAS",
+      "tanggalLunas": "2026-11-15",
+      "shipmentId": "shp-2",
+      "noOrder": "26002",
+      "pihakTerkait": "MAERSK INDONESIA",
+      "metodePembayaran": "Virtual Account",
+      "referensi": "DO-MAEU-9081",
+      "uraian": "Penebusan DO & admin pelayaran 1x20ft Order 26002",
+      "createdBy": "System",
+      "createdAt": "2026-11-15T13:10:00Z",
+      "updatedAt": "2026-11-15T13:10:00Z"
+    },
+    {
+      "id": "acc-ent-6",
+      "noBukti": "BKK-202612-0001",
+      "tanggal": "2026-12-05",
+      "tipe": "PENGELUARAN",
+      "kategori": "Gaji & Tunjangan Karyawan",
+      "akunId": "acc-bank-1",
+      "akunNama": "Bank Mandiri KCP Sunter",
+      "nominal": 28500000,
+      "statusPembayaran": "LUNAS",
+      "tanggalLunas": "2026-12-05",
+      "pihakTerkait": "Payroll Tim Operasional & PPJK",
+      "metodePembayaran": "Transfer Bank",
+      "referensi": "PAY-202612",
+      "uraian": "Pembayaran gaji & uang makan tim operasional Desember 2026",
+      "createdBy": "System",
+      "createdAt": "2026-12-05T09:00:00Z",
+      "updatedAt": "2026-12-05T09:00:00Z"
+    },
+    {
+      "id": "acc-ent-7",
+      "noBukti": "BKK-202612-0002",
+      "tanggal": "2026-12-09",
+      "tipe": "PENGELUARAN",
+      "kategori": "Biaya Operasional Lapangan / Handling",
+      "akunId": "acc-kas-1",
+      "akunNama": "Kas Kecil Operasional",
+      "nominal": 1450000,
+      "statusPembayaran": "LUNAS",
+      "tanggalLunas": "2026-12-09",
+      "shipmentId": "shp-3",
+      "noOrder": "26003",
+      "pihakTerkait": "Petugas Lapangan Priok",
+      "metodePembayaran": "Tunai / Kas",
+      "referensi": "KAS-202612-09",
+      "uraian": "Biaya koordinasi gate pass, buruh & dokumen SPPB Order 26003",
+      "createdBy": "System",
+      "createdAt": "2026-12-09T15:30:00Z",
+      "updatedAt": "2026-12-09T15:30:00Z"
+    },
+    {
+      "id": "acc-ent-8",
+      "noBukti": "BKM-202612-0001",
+      "tanggal": "2026-12-10",
+      "tipe": "PEMASUKAN",
+      "kategori": "Uang Muka / DP Customer",
+      "akunId": "acc-bank-1",
+      "akunNama": "Bank Mandiri KCP Sunter",
+      "nominal": 12000000,
+      "statusPembayaran": "LUNAS",
+      "tanggalLunas": "2026-12-10",
+      "shipmentId": "shp-3",
+      "noOrder": "26003",
+      "pihakTerkait": "PT. NUSANTARA ELEKTRONIK MAJU",
+      "metodePembayaran": "Transfer Bank",
+      "referensi": "DP-26003-NEM",
+      "uraian": "Down payment biaya clearance & trucking 2x40ft Order 26003",
+      "createdBy": "System",
+      "createdAt": "2026-12-10T11:00:00Z",
+      "updatedAt": "2026-12-10T11:00:00Z"
+    },
+    {
+      "id": "acc-ent-9",
+      "noBukti": "BMT-202612-0001",
+      "tanggal": "2026-12-11",
+      "tipe": "MUTASI",
+      "kategori": "Tarik Tunai / Pengisian Kas Kecil",
+      "akunId": "acc-bank-2",
+      "akunNama": "Bank BCA Operasional",
+      "akunTujuanId": "acc-kas-1",
+      "akunTujuanNama": "Kas Kecil Operasional",
+      "nominal": 5000000,
+      "statusPembayaran": "LUNAS",
+      "tanggalLunas": "2026-12-11",
+      "pihakTerkait": "Internal PT. BOKA TRANS MARITIM",
+      "metodePembayaran": "Transfer Bank",
+      "referensi": "TOPUP-KAS-1211",
+      "uraian": "Pengisian saldo kas kecil operasional pelabuhan periode Desember",
+      "createdBy": "System",
+      "createdAt": "2026-12-11T10:15:00Z",
+      "updatedAt": "2026-12-11T10:15:00Z"
+    }
+  ],
+  "users": [
+    {
+      "id": "usr-superadmin",
+      "name": "Super Administrator",
+      "username": "superadmin",
+      "role": "super_admin",
+      "active": true,
+      "permissions": [
+        "dashboard",
+        "plan_shipment",
+        "data_shipment",
+        "kepabeanan",
+        "generator_invoice",
+        "list_invoice",
+        "generator_surat_jalan",
+        "list_surat_jalan",
+        "alamat_gudang",
+        "alamat_penagihan",
+        "dashboard_pembukuan",
+        "pembukuan",
+        "manajemen_user",
+        "pengaturan_cms"
+      ],
+      "createdAt": "2026-12-13T07:16:55.450Z",
+      "passwordHash": "31844fc159cf4ddb7f923fdd93063dbc35bbfa81cfcfa7a7087ef528ca0d6216a9727179e66e024ec0e178262a515f3389b6aed14302ce2b26e0e0d9757ff2d5",
+      "salt": "b8dc3ea24b05f1826c041a4d9b476d7e"
+    }
+  ]
+}

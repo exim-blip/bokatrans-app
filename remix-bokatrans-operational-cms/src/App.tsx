@@ -1,0 +1,1122 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Anchor,
+  ChevronDown,
+  ChevronRight,
+  Database,
+  FileSpreadsheet,
+  LayoutDashboard,
+  LogOut,
+  MapPin,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Receipt,
+  RefreshCw,
+  Settings,
+  ShieldCheck,
+  Truck,
+  Users,
+  Wallet,
+} from 'lucide-react';
+import { AccountingDashboardView } from './components/AccountingDashboardView.tsx';
+import { AlamatGudangView, AlamatPenagihanView } from './components/AlamatView.tsx';
+import { CmsSettingsView } from './components/CmsSettingsView.tsx';
+import { DashboardOperational } from './components/DashboardOperational.tsx';
+import { DataShipmentView } from './components/DataShipmentView.tsx';
+import { FinanceInvoiceView } from './components/FinanceInvoiceView.tsx';
+import { KepabeananView } from './components/KepabeananView.tsx';
+import { LoginScreen } from './components/LoginScreen.tsx';
+import { PembukuanView } from './components/PembukuanView.tsx';
+import { PlanShipmentView } from './components/PlanShipmentView.tsx';
+import { SuratJalanView } from './components/SuratJalanView.tsx';
+import { UserManagementView } from './components/UserManagementView.tsx';
+import type {
+  AccountingAccount,
+  AccountingEntry,
+  AlamatGudang,
+  AlamatPenagihan,
+  CmsDatabaseSnapshot,
+  CmsSettings,
+  InvoiceRecord,
+  InvoiceTaxOptions,
+  KepabeananPib,
+  ModulePermission,
+  PlanShipment,
+  Shipment,
+  ShipmentFieldOptions,
+  ShipmentStatus,
+  SuratJalan,
+  UserAccount,
+} from './types.ts';
+import { formatDateId, getDaysUntilEta } from './utils/formatters.ts';
+import { getModuleCrud, OPERATIONAL_MODULE_DEFS } from './utils/permissions.ts';
+import { createInitialSnapshot } from './utils/seedData.ts';
+
+type MenuGroupKey = 'job_control' | 'finance' | 'pembukuan' | 'surat_jalan' | 'alamat' | 'admin';
+
+export default function App() {
+  const [authChecked, setAuthChecked] = useState(false);
+  const [needsBootstrap, setNeedsBootstrap] = useState(false);
+  const [serverReachable, setServerReachable] = useState(true);
+  const [authToken, setAuthToken] = useState<string>('');
+  const [currentUser, setCurrentUser] = useState<UserAccount | null>(null);
+  const [authNotice, setAuthNotice] = useState<string | null>(null);
+
+  const [snapshot, setSnapshot] = useState<CmsDatabaseSnapshot>(createInitialSnapshot);
+  const [users, setUsers] = useState<UserAccount[]>([]);
+  const [loadingData, setLoadingData] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [syncingSheet, setSyncingSheet] = useState(false);
+  const [syncSuccess, setSyncSuccess] = useState<string | null>(null);
+
+  const [activePage, setActivePage] = useState<ModulePermission>('dashboard');
+  const [shipmentStatusShortcut, setShipmentStatusShortcut] = useState<ShipmentStatus | 'ALL'>('ALL');
+  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [openGroups, setOpenGroups] = useState<Record<MenuGroupKey, boolean>>({
+    job_control: true,
+    finance: true,
+    pembukuan: true,
+    surat_jalan: true,
+    alamat: true,
+    admin: true,
+  });
+
+  const checkAuthStatus = useCallback(async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        const res = await fetch('/api/auth/status', { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          setNeedsBootstrap(Boolean(data.needsBootstrap));
+          setServerReachable(true);
+          setAuthChecked(true);
+          return;
+        }
+      } catch {
+        // retry after short delay
+      }
+      if (attempt < 2) {
+        await new Promise((r) => setTimeout(r, 800));
+      }
+    }
+    setServerReachable(false);
+    setAuthChecked(true);
+  }, []);
+
+  // Check initial bootstrap status on mount
+  useEffect(() => {
+    checkAuthStatus();
+  }, [checkAuthStatus]);
+
+  const handleSessionExpired = useCallback((message?: string) => {
+    setAuthToken('');
+    setCurrentUser(null);
+    setUsers([]);
+    setActionError(null);
+    setSyncSuccess(null);
+    setAuthNotice(
+      message || 'Sesi login telah berakhir atau server baru diperbarui. Silakan masuk kembali.'
+    );
+  }, []);
+
+  const refreshUsers = useCallback(async () => {
+    if (!authToken || currentUser?.role !== 'super_admin') return;
+    try {
+      const uRes = await fetch('/api/users', {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (uRes.status === 401) {
+        handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
+        return;
+      }
+      if (uRes.ok) {
+        const uData = await uRes.json();
+        setUsers(uData.users || []);
+      }
+    } catch {
+      // ignore transient network errors on background refresh
+    }
+  }, [authToken, currentUser?.role, handleSessionExpired]);
+
+  const loadSnapshot = useCallback(
+    async (token: string, user: UserAccount) => {
+      setLoadingData(true);
+      try {
+        const res = await fetch('/api/snapshot', {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (res.status === 401) {
+          handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
+          return;
+        }
+        if (res.ok) {
+          const data = await res.json();
+          setSnapshot(data.snapshot);
+          if (data.user) {
+            setCurrentUser(data.user);
+            document.title = data.snapshot.settings.appTitle || 'BOKATRANS CMS';
+          }
+        }
+        if (user.role === 'super_admin') {
+          const uRes = await fetch('/api/users', {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (uRes.status === 401) {
+            handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
+            return;
+          }
+          if (uRes.ok) {
+            const uData = await uRes.json();
+            setUsers(uData.users || []);
+          }
+        }
+      } finally {
+        setLoadingData(false);
+      }
+    },
+    [handleSessionExpired]
+  );
+
+  function canAccess(perm: ModulePermission): boolean {
+    return getModuleCrud(currentUser, perm).read;
+  }
+
+  function handleAuthenticated(token: string, user: UserAccount) {
+    setAuthToken(token);
+    setCurrentUser(user);
+    setAuthNotice(null);
+    setNeedsBootstrap(false);
+    setActionError(null);
+    setShipmentStatusShortcut('ALL');
+    // Pick first allowed page
+    if (user.role !== 'super_admin' && !getModuleCrud(user, 'dashboard').read) {
+      const firstReadable = OPERATIONAL_MODULE_DEFS.find((m) => getModuleCrud(user, m.key).read);
+      setActivePage(firstReadable ? firstReadable.key : 'data_shipment');
+    } else {
+      setActivePage('dashboard');
+    }
+    loadSnapshot(token, user);
+  }
+
+  async function handleLogout() {
+    if (authToken) {
+      await fetch('/api/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      }).catch(() => {});
+    }
+    setAuthToken('');
+    setCurrentUser(null);
+    setUsers([]);
+    setActionError(null);
+    setSyncSuccess(null);
+    setShipmentStatusShortcut('ALL');
+  }
+
+  async function handleManualSheetSync() {
+    if (!authToken || syncingSheet) return;
+    setSyncingSheet(true);
+    setActionError(null);
+    setSyncSuccess(null);
+    try {
+      const res = await fetch('/api/sheets/sync', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ mode: 'push' }),
+      });
+      const text = await res.text();
+      let data: Record<string, unknown> = {};
+      try {
+        data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+      } catch {
+        throw new Error(`Server mengembalikan respons tidak valid (HTTP ${res.status}).`);
+      }
+      if (res.status === 401) {
+        handleSessionExpired(String(data.error || 'Sesi telah berakhir. Silakan login kembali.'));
+        return;
+      }
+      if (!res.ok) {
+        throw new Error(String(data.error || 'Gagal menyinkronkan data ke Google Sheet.'));
+      }
+      if (Array.isArray(data.activityLogs)) {
+        setSnapshot((prev) => ({
+          ...prev,
+          activityLogs: data.activityLogs as CmsDatabaseSnapshot['activityLogs'],
+        }));
+      }
+      setSyncSuccess('Semua data berhasil disinkronkan ke Google Sheet.');
+    } catch (err) {
+      setActionError((err as Error).message || 'Gagal menyinkronkan data ke Google Sheet.');
+    } finally {
+      setSyncingSheet(false);
+    }
+  }
+
+  // Generic Server Mutator
+  async function mutateEndpoint<T>(
+    endpoint: string,
+    payload: Record<string, unknown>,
+    onSuccess: (data: T) => void
+  ) {
+    setActionError(null);
+    const res = await fetch(endpoint, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${authToken}`,
+      },
+      body: JSON.stringify(payload),
+    });
+    const text = await res.text();
+    let data: Record<string, unknown> = {};
+    try {
+      data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
+    } catch {
+      throw new Error(`Server mengembalikan respons tidak valid (HTTP ${res.status}).`);
+    }
+    if (res.status === 401) {
+      const msg = String(data.error || 'Sesi login telah berakhir. Silakan masuk kembali.');
+      handleSessionExpired(msg);
+      throw new Error(msg);
+    }
+    if (!res.ok) {
+      const msg = String(data.error || 'Gagal menyimpan perubahan.');
+      setActionError(msg);
+      throw new Error(msg);
+    }
+    onSuccess(data as T);
+  }
+
+  // Footer running text: shipments with ETA < 4 days and not SELESAI
+  const etaAlerts = useMemo(() => {
+    return snapshot.shipments
+      .filter((s) => {
+        const d = getDaysUntilEta(s.eta);
+        return d !== null && d < 4 && s.status !== 'SELESAI';
+      })
+      .sort((a, b) => a.eta.localeCompare(b.eta));
+  }, [snapshot.shipments]);
+
+  const etaMarqueeText = useMemo(() => {
+    if (etaAlerts.length === 0) {
+      return 'Semua shipment dalam jadwal aman — tidak ada kapal dengan ETA kurang dari 4 hari saat ini.';
+    }
+    return etaAlerts
+      .map((s) => {
+        const days = getDaysUntilEta(s.eta);
+        const tag =
+          days !== null && days < 0
+            ? `TERLEWAT ${Math.abs(days)} HARI`
+            : days === 0
+              ? 'TIBA HARI INI'
+              : `H-${days}`;
+        const vesselInfo = s.vessel || '-';
+        const podInfo = s.pod || '-';
+        const contCount = s.containers?.length || 0;
+        const contPart = contCount > 0 ? ` · ${contCount} Cont` : '';
+        return `[${tag}] Order ${s.noOrder} · ${s.cnee} · ${vesselInfo} · POD ${podInfo}${contPart} · ETA ${formatDateId(s.eta)} (${s.status})`;
+      })
+      .join('   ◆   ');
+  }, [etaAlerts]);
+
+  function toggleGroup(key: MenuGroupKey) {
+    setOpenGroups((prev) => ({ ...prev, [key]: !prev[key] }));
+  }
+
+  function handleNavigate(page: ModulePermission, filterStatus?: ShipmentStatus) {
+    if (!canAccess(page)) return;
+    setActionError(null);
+    if (filterStatus) setShipmentStatusShortcut(filterStatus);
+    else if (page !== 'data_shipment') setShipmentStatusShortcut('ALL');
+    setActivePage(page);
+  }
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm font-medium">
+        Memuat sistem...
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <LoginScreen
+        needsBootstrap={needsBootstrap}
+        serverReachable={serverReachable}
+        onRetryConnection={checkAuthStatus}
+        externalNotice={authNotice}
+        appTitle={snapshot.settings.appTitle}
+        appLogoUrl={snapshot.settings.appLogoUrl}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
+  }
+
+  const navBtnClass = (active: boolean) =>
+    `w-full text-left px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-2.5 transition-colors cursor-pointer ${
+      active
+        ? 'bg-blue-600 text-white font-semibold'
+        : 'text-slate-300 hover:bg-slate-800 hover:text-white'
+    }`;
+
+  const subNavBtnClass = (active: boolean) =>
+    `w-full text-left pl-9 pr-3 py-1.5 rounded-lg text-xs transition-colors cursor-pointer ${
+      active
+        ? 'bg-blue-600/20 text-blue-300 font-semibold'
+        : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-100'
+    }`;
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 pb-10">
+      {/* HEADER (Bagian Atas): Custom Logo, Judul, Hide Sidebar Toggle, & User Login */}
+      <header className="no-print h-14 bg-white border-b border-slate-200 px-4 lg:px-6 flex items-center justify-between gap-4 sticky top-0 z-30">
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen((v) => !v)}
+            className="p-2 rounded-lg border border-slate-200 hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0"
+            title={sidebarOpen ? 'Sembunyikan Menu Navigasi' : 'Tampilkan Menu Navigasi'}
+            aria-label="Toggle Sidebar"
+          >
+            {sidebarOpen ? (
+              <PanelLeftClose className="w-4 h-4" />
+            ) : (
+              <PanelLeftOpen className="w-4 h-4" />
+            )}
+          </button>
+
+          <div className="flex items-center gap-2.5 min-w-0">
+            {snapshot.settings.appLogoUrl ? (
+              <img
+                src={snapshot.settings.appLogoUrl}
+                alt={snapshot.settings.appTitle}
+                referrerPolicy="no-referrer"
+                className="w-9 h-9 rounded-lg object-contain shrink-0"
+              />
+            ) : (
+              <div className="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+                <Anchor className="w-4 h-4" />
+              </div>
+            )}
+            <span className="font-display font-bold text-base text-slate-900 tracking-tight truncate whitespace-nowrap">
+              {snapshot.settings.appTitle}
+            </span>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+          <button
+            type="button"
+            disabled={syncingSheet}
+            onClick={handleManualSheetSync}
+            title="Sinkronkan seluruh data database CMS ke Google Sheet"
+            className="px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${syncingSheet ? 'animate-spin' : ''}`} />
+            <span className="hidden md:inline">
+              {syncingSheet ? 'Menyinkronkan...' : 'Sinkronkan ke Sheet'}
+            </span>
+            <span className="md:hidden">{syncingSheet ? 'Sync...' : 'Sync Sheet'}</span>
+          </button>
+
+          <div className="hidden sm:flex items-center gap-2 text-xs text-slate-600">
+            <span className="font-semibold text-slate-900">{currentUser.name}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono text-slate-500">
+              {currentUser.role === 'super_admin'
+                ? 'Super Admin'
+                : currentUser.role === 'admin'
+                  ? 'Admin'
+                  : 'User'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Logout</span>
+          </button>
+        </div>
+      </header>
+
+      {/* BODY: Left Collapsible Sidebar + Main Workspace */}
+      <div className="flex-1 flex">
+        {sidebarOpen && (
+          <aside className="no-print w-64 sticky top-14 self-start h-[calc(100vh-6rem)] overflow-y-auto overscroll-contain sidebar-scroll bg-slate-900 text-slate-100 border-r border-slate-800 p-3.5 pb-6 flex flex-col gap-1.5 shrink-0">
+            {/* Dashboard Operational */}
+            {canAccess('dashboard') && (
+              <button
+                type="button"
+                onClick={() => handleNavigate('dashboard')}
+                className={navBtnClass(activePage === 'dashboard')}
+              >
+                <LayoutDashboard className="w-4 h-4 shrink-0" />
+                <span>Dashboard Operational</span>
+              </button>
+            )}
+
+            {/* Job Control Group */}
+            {(canAccess('plan_shipment') ||
+              canAccess('data_shipment') ||
+              canAccess('kepabeanan')) && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup('job_control')}
+                  className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Database className="w-4 h-4 text-blue-400 shrink-0" />
+                    <span>Job Control</span>
+                  </span>
+                  {openGroups.job_control ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+                {openGroups.job_control && (
+                  <div className="mt-1 space-y-0.5">
+                    {canAccess('plan_shipment') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('plan_shipment')}
+                        className={subNavBtnClass(activePage === 'plan_shipment')}
+                      >
+                        Plan Shipment
+                      </button>
+                    )}
+                    {canAccess('data_shipment') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('data_shipment')}
+                        className={subNavBtnClass(activePage === 'data_shipment')}
+                      >
+                        Data Shipment
+                      </button>
+                    )}
+                    {canAccess('kepabeanan') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('kepabeanan')}
+                        className={subNavBtnClass(activePage === 'kepabeanan')}
+                      >
+                        Data Kepabeanan (PIB)
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Finance Group */}
+            {(canAccess('generator_invoice') || canAccess('list_invoice')) && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup('finance')}
+                  className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Receipt className="w-4 h-4 text-blue-400 shrink-0" />
+                    <span>Finance</span>
+                  </span>
+                  {openGroups.finance ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+                {openGroups.finance && (
+                  <div className="mt-1 space-y-0.5">
+                    {canAccess('generator_invoice') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('generator_invoice')}
+                        className={subNavBtnClass(activePage === 'generator_invoice')}
+                      >
+                        Generator Invoice
+                      </button>
+                    )}
+                    {canAccess('list_invoice') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('list_invoice')}
+                        className={subNavBtnClass(activePage === 'list_invoice')}
+                      >
+                        List Invoice
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Pembukuan & Dashboard Pembukuan Group */}
+            {(canAccess('dashboard_pembukuan') || canAccess('pembukuan')) && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup('pembukuan')}
+                  className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>Pembukuan</span>
+                  </span>
+                  {openGroups.pembukuan ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+                {openGroups.pembukuan && (
+                  <div className="mt-1 space-y-0.5">
+                    {canAccess('dashboard_pembukuan') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('dashboard_pembukuan')}
+                        className={subNavBtnClass(activePage === 'dashboard_pembukuan')}
+                      >
+                        Dashboard Pembukuan
+                      </button>
+                    )}
+                    {canAccess('pembukuan') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('pembukuan')}
+                        className={subNavBtnClass(activePage === 'pembukuan')}
+                      >
+                        Buku Kas, Jurnal &amp; Laporan
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Surat Jalan Group */}
+            {(canAccess('generator_surat_jalan') || canAccess('list_surat_jalan')) && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup('surat_jalan')}
+                  className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Truck className="w-4 h-4 text-blue-400 shrink-0" />
+                    <span>Surat Jalan</span>
+                  </span>
+                  {openGroups.surat_jalan ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+                {openGroups.surat_jalan && (
+                  <div className="mt-1 space-y-0.5">
+                    {canAccess('generator_surat_jalan') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('generator_surat_jalan')}
+                        className={subNavBtnClass(activePage === 'generator_surat_jalan')}
+                      >
+                        Generator Surat Jalan
+                      </button>
+                    )}
+                    {canAccess('list_surat_jalan') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('list_surat_jalan')}
+                        className={subNavBtnClass(activePage === 'list_surat_jalan')}
+                      >
+                        List Surat Jalan
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* ALAMAT Group */}
+            {(canAccess('alamat_gudang') || canAccess('alamat_penagihan')) && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup('alamat')}
+                  className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <MapPin className="w-4 h-4 text-blue-400 shrink-0" />
+                    <span>ALAMAT</span>
+                  </span>
+                  {openGroups.alamat ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+                {openGroups.alamat && (
+                  <div className="mt-1 space-y-0.5">
+                    {canAccess('alamat_gudang') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('alamat_gudang')}
+                        className={subNavBtnClass(activePage === 'alamat_gudang')}
+                      >
+                        Alamat Gudang
+                      </button>
+                    )}
+                    {canAccess('alamat_penagihan') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('alamat_penagihan')}
+                        className={subNavBtnClass(activePage === 'alamat_penagihan')}
+                      >
+                        Alamat Penagihan
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Administrasi CMS (Hanya Super Admin) */}
+            {currentUser.role === 'super_admin' && (
+              <div className="pt-2 mt-2 border-t border-slate-800 space-y-1">
+                <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500 flex items-center gap-1.5">
+                  <ShieldCheck className="w-3 h-3" />
+                  <span>Administrasi Super Admin</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('manajemen_user')}
+                  className={navBtnClass(activePage === 'manajemen_user')}
+                >
+                  <Users className="w-4 h-4 shrink-0" />
+                  <span>Manajemen User</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('pengaturan_cms')}
+                  className={navBtnClass(activePage === 'pengaturan_cms')}
+                >
+                  <Settings className="w-4 h-4 shrink-0" />
+                  <span>Pengaturan CMS &amp; Sheet</span>
+                </button>
+              </div>
+            )}
+          </aside>
+        )}
+
+        {/* Main Content Viewport */}
+        <main className="flex-1 min-w-0 p-5 lg:p-7 overflow-x-hidden">
+          {syncSuccess && (
+            <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between gap-3">
+              <span>{syncSuccess}</span>
+              <button
+                type="button"
+                onClick={() => setSyncSuccess(null)}
+                className="font-semibold text-emerald-900 hover:underline cursor-pointer shrink-0"
+              >
+                Tutup
+              </button>
+            </div>
+          )}
+          {actionError && (
+            <div className="mb-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs flex items-center justify-between gap-3">
+              <span>{actionError}</span>
+              <button
+                type="button"
+                onClick={() => setActionError(null)}
+                className="font-semibold text-red-800 hover:underline cursor-pointer shrink-0"
+              >
+                Tutup
+              </button>
+            </div>
+          )}
+          {loadingData ? (
+            <div className="py-12 text-center text-sm text-slate-500 flex items-center justify-center gap-2">
+              <FileSpreadsheet className="w-4 h-4 animate-spin" />
+              <span>Memuat database operasional...</span>
+            </div>
+          ) : (
+            <>
+              {activePage === 'dashboard' && canAccess('dashboard') && (
+                <DashboardOperational
+                  shipments={snapshot.shipments}
+                  planShipments={snapshot.planShipments}
+                  invoices={snapshot.invoices}
+                  activityLogs={snapshot.activityLogs}
+                  onNavigate={handleNavigate}
+                />
+              )}
+
+              {activePage === 'plan_shipment' && canAccess('plan_shipment') && (
+                <PlanShipmentView
+                  planShipments={snapshot.planShipments}
+                  podOptions={snapshot.settings.shipmentFieldOptions?.pods}
+                  userId={currentUser.id}
+                  crud={getModuleCrud(currentUser, 'plan_shipment')}
+                  onSavePlanShipments={async (nextItems: PlanShipment[], action, details) => {
+                    await mutateEndpoint<{
+                      planShipments: PlanShipment[];
+                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                    }>('/api/plan-shipments', { items: nextItems, action, details }, (d) =>
+                      setSnapshot((prev) => ({
+                        ...prev,
+                        planShipments: d.planShipments,
+                        activityLogs: d.activityLogs,
+                      }))
+                    );
+                  }}
+                />
+              )}
+
+              {activePage === 'data_shipment' && canAccess('data_shipment') && (
+                <DataShipmentView
+                  shipments={snapshot.shipments}
+                  planShipments={snapshot.planShipments}
+                  kepabeanan={snapshot.kepabeanan}
+                  fieldOptions={snapshot.settings.shipmentFieldOptions}
+                  userId={currentUser.id}
+                  crud={getModuleCrud(currentUser, 'data_shipment')}
+                  initialStatusFilter={shipmentStatusShortcut}
+                  onSaveShipments={async (
+                    nextItems: Shipment[],
+                    nextPlans: PlanShipment[] | undefined,
+                    nextKep: KepabeananPib[] | undefined,
+                    action,
+                    details
+                  ) => {
+                    await mutateEndpoint<{
+                      shipments: Shipment[];
+                      planShipments: PlanShipment[];
+                      kepabeanan: KepabeananPib[];
+                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                    }>(
+                      '/api/shipments',
+                      {
+                        items: nextItems,
+                        planShipments: nextPlans,
+                        kepabeanan: nextKep,
+                        action,
+                        details,
+                      },
+                      (d) =>
+                        setSnapshot((prev) => ({
+                          ...prev,
+                          shipments: d.shipments,
+                          planShipments: d.planShipments,
+                          kepabeanan: d.kepabeanan,
+                          activityLogs: d.activityLogs,
+                        }))
+                    );
+                  }}
+                  onSaveFieldOptions={async (nextOptions: ShipmentFieldOptions) => {
+                    await mutateEndpoint<{
+                      settings: CmsSettings;
+                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                    }>(
+                      '/api/shipments/field-options',
+                      { shipmentFieldOptions: nextOptions },
+                      (d) =>
+                        setSnapshot((prev) => ({
+                          ...prev,
+                          settings: d.settings,
+                          activityLogs: d.activityLogs,
+                        }))
+                    );
+                  }}
+                />
+              )}
+
+              {activePage === 'kepabeanan' && canAccess('kepabeanan') && (
+                <KepabeananView
+                  kepabeanan={snapshot.kepabeanan}
+                  shipments={snapshot.shipments}
+                  userId={currentUser.id}
+                  workTypeOptions={snapshot.settings.shipmentFieldOptions?.workTypes}
+                  crud={getModuleCrud(currentUser, 'kepabeanan')}
+                  onSaveKepabeanan={async (
+                    nextItems: KepabeananPib[],
+                    nextShipments: Shipment[] | undefined,
+                    action,
+                    details
+                  ) => {
+                    await mutateEndpoint<{
+                      kepabeanan: KepabeananPib[];
+                      shipments: Shipment[];
+                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                    }>(
+                      '/api/kepabeanan',
+                      { items: nextItems, shipments: nextShipments, action, details },
+                      (d) =>
+                        setSnapshot((prev) => ({
+                          ...prev,
+                          kepabeanan: d.kepabeanan,
+                          shipments: d.shipments,
+                          activityLogs: d.activityLogs,
+                        }))
+                    );
+                  }}
+                />
+              )}
+
+              {(activePage === 'generator_surat_jalan' ||
+                activePage === 'list_surat_jalan') &&
+                (canAccess('generator_surat_jalan') || canAccess('list_surat_jalan')) && (
+                  <SuratJalanView
+                    mode={activePage === 'generator_surat_jalan' ? 'generator' : 'list'}
+                    settings={snapshot.settings}
+                    shipments={snapshot.shipments}
+                    alamatGudang={snapshot.alamatGudang}
+                    suratJalanList={snapshot.suratJalanList}
+                    currentUserName={currentUser.name}
+                    generatorCrud={getModuleCrud(currentUser, 'generator_surat_jalan')}
+                    listCrud={getModuleCrud(currentUser, 'list_surat_jalan')}
+                    onSwitchMode={(m) =>
+                      setActivePage(m === 'generator' ? 'generator_surat_jalan' : 'list_surat_jalan')
+                    }
+                    onSaveSuratJalanList={async (nextItems: SuratJalan[], action, details) => {
+                      await mutateEndpoint<{
+                        suratJalanList: SuratJalan[];
+                        activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                      }>('/api/surat-jalan', { items: nextItems, action, details }, (d) =>
+                        setSnapshot((prev) => ({
+                          ...prev,
+                          suratJalanList: d.suratJalanList,
+                          activityLogs: d.activityLogs,
+                        }))
+                      );
+                    }}
+                  />
+                )}
+
+              {(activePage === 'generator_invoice' || activePage === 'list_invoice') &&
+                (canAccess('generator_invoice') || canAccess('list_invoice')) && (
+                  <FinanceInvoiceView
+                    mode={activePage === 'generator_invoice' ? 'generator' : 'list'}
+                    settings={snapshot.settings}
+                    shipments={snapshot.shipments}
+                    planShipments={snapshot.planShipments}
+                    alamatPenagihan={snapshot.alamatPenagihan}
+                    alamatGudang={snapshot.alamatGudang}
+                    invoices={snapshot.invoices}
+                    currentUserName={currentUser.name}
+                    generatorCrud={getModuleCrud(currentUser, 'generator_invoice')}
+                    listCrud={getModuleCrud(currentUser, 'list_invoice')}
+                    onSwitchMode={(m) =>
+                      setActivePage(m === 'generator' ? 'generator_invoice' : 'list_invoice')
+                    }
+                    onSaveInvoices={async (
+                      nextItems: InvoiceRecord[],
+                      nextShipments: Shipment[] | undefined,
+                      action,
+                      details
+                    ) => {
+                      await mutateEndpoint<{
+                        invoices: InvoiceRecord[];
+                        shipments: Shipment[];
+                        activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                      }>(
+                        '/api/invoices',
+                        { items: nextItems, shipments: nextShipments, action, details },
+                        (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            invoices: d.invoices,
+                            shipments: d.shipments,
+                            activityLogs: d.activityLogs,
+                          }))
+                      );
+                    }}
+                    onSaveTaxOptions={async (nextTaxOptions: InvoiceTaxOptions) => {
+                      await mutateEndpoint<{
+                        settings: CmsSettings;
+                        activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                      }>(
+                        '/api/invoices/tax-options',
+                        { invoiceTaxOptions: nextTaxOptions },
+                        (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            settings: d.settings,
+                            activityLogs: d.activityLogs,
+                          }))
+                      );
+                    }}
+                  />
+                )}
+
+              {activePage === 'alamat_gudang' && canAccess('alamat_gudang') && (
+                <AlamatGudangView
+                  items={snapshot.alamatGudang}
+                  crud={getModuleCrud(currentUser, 'alamat_gudang')}
+                  onSave={async (next: AlamatGudang[], action, details) => {
+                    await mutateEndpoint<{
+                      alamatGudang: AlamatGudang[];
+                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                    }>('/api/alamat-gudang', { items: next, action, details }, (d) =>
+                      setSnapshot((prev) => ({
+                        ...prev,
+                        alamatGudang: d.alamatGudang,
+                        activityLogs: d.activityLogs,
+                      }))
+                    );
+                  }}
+                />
+              )}
+
+              {activePage === 'alamat_penagihan' && canAccess('alamat_penagihan') && (
+                <AlamatPenagihanView
+                  items={snapshot.alamatPenagihan}
+                  crud={getModuleCrud(currentUser, 'alamat_penagihan')}
+                  onSave={async (next: AlamatPenagihan[], action, details) => {
+                    await mutateEndpoint<{
+                      alamatPenagihan: AlamatPenagihan[];
+                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                    }>('/api/alamat-penagihan', { items: next, action, details }, (d) =>
+                      setSnapshot((prev) => ({
+                        ...prev,
+                        alamatPenagihan: d.alamatPenagihan,
+                        activityLogs: d.activityLogs,
+                      }))
+                    );
+                  }}
+                />
+              )}
+
+              {activePage === 'dashboard_pembukuan' && canAccess('dashboard_pembukuan') && (
+                <AccountingDashboardView
+                  accounts={snapshot.accountingAccounts || []}
+                  entries={snapshot.accountingEntries || []}
+                  shipments={snapshot.shipments}
+                  invoices={snapshot.invoices}
+                  currentUser={currentUser}
+                  users={users}
+                  authToken={authToken}
+                  canOpenPembukuan={canAccess('pembukuan')}
+                  onNavigate={(p) => handleNavigate(p)}
+                  onUsersUpdated={setUsers}
+                />
+              )}
+
+              {activePage === 'pembukuan' && canAccess('pembukuan') && (
+                <PembukuanView
+                  accounts={snapshot.accountingAccounts || []}
+                  entries={snapshot.accountingEntries || []}
+                  shipments={snapshot.shipments}
+                  invoices={snapshot.invoices}
+                  currentUserName={currentUser.name}
+                  crud={getModuleCrud(currentUser, 'pembukuan')}
+                  canUpdateInvoice={
+                    getModuleCrud(currentUser, 'list_invoice').update ||
+                    getModuleCrud(currentUser, 'generator_invoice').update
+                  }
+                  onSaveAccounting={async (
+                    nextEntries: AccountingEntry[],
+                    nextAccounts: AccountingAccount[] | undefined,
+                    nextInvoices: InvoiceRecord[] | undefined,
+                    action,
+                    details
+                  ) => {
+                    await mutateEndpoint<{
+                      accountingEntries: AccountingEntry[];
+                      accountingAccounts: AccountingAccount[];
+                      invoices: InvoiceRecord[];
+                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                    }>(
+                      '/api/accounting',
+                      {
+                        items: nextEntries,
+                        accounts: nextAccounts,
+                        invoices: nextInvoices,
+                        action,
+                        details,
+                      },
+                      (d) =>
+                        setSnapshot((prev) => ({
+                          ...prev,
+                          accountingEntries: d.accountingEntries,
+                          accountingAccounts: d.accountingAccounts,
+                          invoices: d.invoices,
+                          activityLogs: d.activityLogs,
+                        }))
+                    );
+                  }}
+                />
+              )}
+
+              {activePage === 'manajemen_user' && currentUser.role === 'super_admin' && (
+                <UserManagementView
+                  users={users}
+                  currentUserId={currentUser.id}
+                  authToken={authToken}
+                  onUsersUpdated={setUsers}
+                  onRefreshUsers={refreshUsers}
+                  onSessionExpired={handleSessionExpired}
+                />
+              )}
+
+              {activePage === 'pengaturan_cms' && currentUser.role === 'super_admin' && (
+                <CmsSettingsView
+                  settings={snapshot.settings}
+                  snapshot={snapshot}
+                  authToken={authToken}
+                  onSaveSettings={async (nextSettings) => {
+                    await mutateEndpoint<{
+                      settings: CmsSettings;
+                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                    }>('/api/settings', nextSettings as unknown as Record<string, unknown>, (d) => {
+                      document.title = d.settings.appTitle || 'BOKATRANS CMS';
+                      setSnapshot((prev) => ({
+                        ...prev,
+                        settings: d.settings,
+                        activityLogs: d.activityLogs,
+                      }));
+                    });
+                  }}
+                  onSyncLogsUpdated={async () => {
+                    await loadSnapshot(authToken, currentUser);
+                  }}
+                />
+              )}
+            </>
+          )}
+        </main>
+      </div>
+
+      {/* FOOTER (Bagian Bawah): Tetap diam di bawah layar (tidak ikut bergeser saat scroll) + Text Berjalan ETA < 4 Hari */}
+      <footer className="no-print fixed bottom-0 inset-x-0 z-30 w-full bg-slate-900 border-t border-slate-800 text-amber-300 h-10 flex items-center overflow-hidden eta-marquee-container">
+        <div className="bg-amber-600 text-slate-950 font-display font-bold text-[11px] px-3.5 h-full flex items-center shrink-0 tracking-wide">
+          ALERT ETA &lt; 4 HARI ({etaAlerts.length})
+        </div>
+        <div className="flex-1 min-w-0 overflow-hidden">
+          <div
+            className={`eta-marquee-track font-mono text-xs ${
+              etaAlerts.length > 3 ? 'eta-marquee-track-slow' : ''
+            }`}
+          >
+            <span className="shrink-0 pr-12">{etaMarqueeText} &nbsp; ◆</span>
+            <span className="shrink-0 pr-12" aria-hidden="true">
+              {etaMarqueeText} &nbsp; ◆
+            </span>
+            <span className="shrink-0 pr-12" aria-hidden="true">
+              {etaMarqueeText} &nbsp; ◆
+            </span>
+            <span className="shrink-0 pr-12" aria-hidden="true">
+              {etaMarqueeText} &nbsp; ◆
+            </span>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}

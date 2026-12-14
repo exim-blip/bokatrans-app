@@ -1,0 +1,1402 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import dotenv from 'dotenv';
+import express from 'express';
+import type { Request, Response, NextFunction } from 'express';
+import {
+  buildInvoiceTaxOptions,
+  buildSeededFieldOptions,
+  getDatabaseStatus,
+  initStorage,
+  persistDatabase,
+  resolveStorageSessionSecret,
+  testMysqlConnection,
+  type StoredDatabase,
+  type StoredUser,
+} from './server/storage.ts';
+import type {
+  AccountingAccount,
+  AccountingEntry,
+  ActivityLog,
+  AlamatGudang,
+  AlamatPenagihan,
+  CmsDatabaseSnapshot,
+  CmsSettings,
+  CrudAction,
+  CrudPermission,
+  InvoiceRecord,
+  InvoiceTaxOptions,
+  KepabeananPib,
+  ModuleCrudMap,
+  ModulePermission,
+  PlanShipment,
+  Shipment,
+  ShipmentFieldOptions,
+  SuratJalan,
+  UserAccount,
+  UserRole,
+} from './src/types.ts';
+import { buildMysqlDumpSql } from './src/utils/mysqlSchema.ts';
+import {
+  deriveModulePermissions,
+  getModuleCrud,
+  sanitizeCrudMap,
+} from './src/utils/permissions.ts';
+import { createInitialSnapshot } from './src/utils/seedData.ts';
+
+dotenv.config();
+
+interface AuthedRequest extends Request {
+  authUser?: StoredUser;
+  authToken?: string;
+}
+
+const SESSION_TTL_MS = 1000 * 60 * 60 * 12; // 12 hours
+
+const ALL_PERMISSIONS: ModulePermission[] = [
+  'dashboard',
+  'plan_shipment',
+  'data_shipment',
+  'kepabeanan',
+  'generator_invoice',
+  'list_invoice',
+  'generator_surat_jalan',
+  'list_surat_jalan',
+  'alamat_gudang',
+  'alamat_penagihan',
+  'dashboard_pembukuan',
+  'pembukuan',
+  'manajemen_user',
+  'pengaturan_cms',
+];
+
+const ADMIN_PERMISSIONS: ModulePermission[] = [
+  'dashboard',
+  'plan_shipment',
+  'data_shipment',
+  'kepabeanan',
+  'generator_invoice',
+  'list_invoice',
+  'generator_surat_jalan',
+  'list_surat_jalan',
+  'alamat_gudang',
+  'alamat_penagihan',
+];
+
+const USER_DEFAULT_PERMISSIONS: ModulePermission[] = [
+  'dashboard',
+  'data_shipment',
+  'generator_surat_jalan',
+  'list_surat_jalan',
+];
+
+const revokedTokenIds = new Set<string>();
+
+let SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+
+function issueSessionToken(userId: string): string {
+  const payload = {
+    uid: userId,
+    exp: Date.now() + SESSION_TTL_MS,
+    jti: crypto.randomUUID(),
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = crypto.createHmac('sha256', SESSION_SECRET).update(encoded).digest('base64url');
+  return `${encoded}.${sig}`;
+}
+
+function verifySessionToken(
+  token: string
+): { uid: string; exp: number; jti: string } | null {
+  const parts = token.split('.');
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+
+  const expectedSig = crypto
+    .createHmac('sha256', SESSION_SECRET)
+    .update(encoded)
+    .digest('base64url');
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expectedBuf.length) return null;
+  if (!crypto.timingSafeEqual(sigBuf, expectedBuf)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, 'base64url').toString('utf8')) as {
+      uid?: string;
+      exp?: number;
+      jti?: string;
+    };
+    if (!parsed.uid || typeof parsed.exp !== 'number' || !parsed.jti) return null;
+    if (parsed.exp < Date.now()) return null;
+    if (revokedTokenIds.has(parsed.jti)) return null;
+    return { uid: parsed.uid, exp: parsed.exp, jti: parsed.jti };
+  } catch {
+    return null;
+  }
+}
+
+function hashPassword(password: string, existingSalt?: string): { hash: string; salt: string } {
+  const salt = existingSalt || crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return { hash, salt };
+}
+
+function verifyPassword(password: string, hash: string, salt: string): boolean {
+  if (!password || !hash || !salt) return false;
+  const candidate = crypto.scryptSync(password, salt, 64);
+  const target = Buffer.from(hash, 'hex');
+  if (candidate.length !== target.length) return false;
+  return crypto.timingSafeEqual(candidate, target);
+}
+
+function sanitizeUser(u: StoredUser): UserAccount {
+  const crudPermissions = sanitizeCrudMap(u.role, u.crudPermissions, u.permissions);
+  const permissions = deriveModulePermissions(crudPermissions, u.role);
+  return {
+    id: u.id,
+    name: u.name,
+    username: u.username,
+    role: u.role,
+    active: u.active,
+    permissions,
+    crudPermissions,
+    createdAt: u.createdAt,
+  };
+}
+
+let db: StoredDatabase = {
+  ...createInitialSnapshot(),
+  users: [],
+};
+
+// If SUPER_ADMIN_PASSWORD env var is set, ensure superadmin exists/syncs with env password
+async function syncEnvSuperAdmin(): Promise<void> {
+  const envPass = (process.env.SUPER_ADMIN_PASSWORD || '').trim();
+  if (!envPass) return;
+  const { hash, salt } = hashPassword(envPass);
+  const existing = db.users.find((u) => u.role === 'super_admin');
+  if (existing) {
+    existing.passwordHash = hash;
+    existing.salt = salt;
+    existing.active = true;
+    existing.permissions = ALL_PERMISSIONS;
+  } else {
+    db.users.unshift({
+      id: 'usr-superadmin',
+      name: 'Super Administrator',
+      username: 'superadmin',
+      role: 'super_admin',
+      active: true,
+      permissions: ALL_PERMISSIONS,
+      createdAt: new Date().toISOString(),
+      passwordHash: hash,
+      salt,
+    });
+  }
+  await saveDatabase(false);
+}
+
+let autoSyncTimer: ReturnType<typeof setTimeout> | null = null;
+
+function buildSyncSnapshotPayload() {
+  return {
+    settings: db.settings,
+    planShipments: db.planShipments,
+    shipments: db.shipments,
+    kepabeanan: db.kepabeanan,
+    suratJalanList: db.suratJalanList,
+    invoices: db.invoices,
+    alamatGudang: db.alamatGudang,
+    alamatPenagihan: db.alamatPenagihan,
+    accountingAccounts: db.accountingAccounts || [],
+    accountingEntries: db.accountingEntries || [],
+    activityLogs: db.activityLogs,
+  };
+}
+
+async function pushSnapshotToGoogleSheet(validatedUrl: URL): Promise<{ ok: boolean; status: number; response: string }> {
+  const upstream = await fetch(validatedUrl.toString(), {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    redirect: 'follow',
+    body: JSON.stringify({
+      action: 'sync_snapshot',
+      snapshot: buildSyncSnapshotPayload(),
+    }),
+  });
+  const text = await upstream.text();
+  return { ok: upstream.ok, status: upstream.status, response: text };
+}
+
+function scheduleAutoSheetSync(): void {
+  const rawUrl = (db.settings.gasWebAppUrl || '').trim();
+  if (!rawUrl || db.settings.autoSyncGoogleSheet === false) return;
+
+  let validatedUrl: URL;
+  try {
+    validatedUrl = validateGoogleAppsScriptUrl(rawUrl);
+  } catch {
+    return;
+  }
+
+  if (autoSyncTimer) {
+    clearTimeout(autoSyncTimer);
+  }
+  autoSyncTimer = setTimeout(() => {
+    autoSyncTimer = null;
+    pushSnapshotToGoogleSheet(validatedUrl).catch((err) => {
+      console.error('Auto-sync Google Sheet gagal:', (err as Error).message);
+    });
+  }, 1500);
+}
+
+async function saveDatabase(triggerAutoSync = true): Promise<void> {
+  await persistDatabase(db);
+  if (triggerAutoSync) {
+    scheduleAutoSheetSync();
+  }
+}
+
+function appendLog(
+  user: { username: string; name: string; role: UserRole },
+  module: string,
+  action: ActivityLog['action'],
+  details: string
+): void {
+  const now = new Date();
+  const dateStr = now.toISOString().slice(0, 10);
+  const timeStr = now.toTimeString().slice(0, 8);
+  const entry: ActivityLog = {
+    id: `log-${crypto.randomUUID()}`,
+    timestamp: now.toISOString(),
+    dateStr,
+    timeStr,
+    username: user.username,
+    userName: user.name,
+    role: user.role,
+    module,
+    action,
+    details,
+  };
+  db.activityLogs.unshift(entry);
+  if (db.activityLogs.length > 250) {
+    db.activityLogs = db.activityLogs.slice(0, 250);
+  }
+}
+
+function hasModuleAccess(
+  user: StoredUser,
+  modulePerm: ModulePermission,
+  requiredAction: CrudAction = 'read'
+): boolean {
+  return getModuleCrud(user, modulePerm)[requiredAction];
+}
+
+function checkCollectionCrudDiff<T extends { id: string }>(
+  user: StoredUser,
+  modules: ModulePermission[],
+  currentItems: T[],
+  nextItems: T[]
+): string | null {
+  let canCreate = false;
+  let canUpdate = false;
+  let canDelete = false;
+  for (const mod of modules) {
+    const c = getModuleCrud(user, mod);
+    if (c.create) canCreate = true;
+    if (c.update) canUpdate = true;
+    if (c.delete) canDelete = true;
+  }
+
+  const currentMap = new Map(currentItems.map((item) => [item.id, item]));
+  const nextMap = new Map(nextItems.map((item) => [item.id, item]));
+
+  for (const nextItem of nextItems) {
+    const prev = currentMap.get(nextItem.id);
+    if (!prev) {
+      if (!canCreate) return 'Anda tidak memiliki izin Create (Tambah) pada modul ini.';
+    } else if (JSON.stringify(prev) !== JSON.stringify(nextItem)) {
+      if (!canUpdate) return 'Anda tidak memiliki izin Update (Ubah) pada modul ini.';
+    }
+  }
+
+  for (const curItem of currentItems) {
+    if (!nextMap.has(curItem.id)) {
+      if (!canDelete) return 'Anda tidak memiliki izin Delete (Hapus) pada modul ini.';
+    }
+  }
+
+  return null;
+}
+
+function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7).trim() : '';
+  if (!token) {
+    res.status(401).json({ error: 'Sesi tidak ditemukan. Silakan login terlebih dahulu.' });
+    return;
+  }
+  const session = verifySessionToken(token);
+  if (!session) {
+    res.status(401).json({ error: 'Sesi telah berakhir. Silakan login kembali.' });
+    return;
+  }
+  const user = db.users.find((u) => u.id === session.uid && u.active);
+  if (!user) {
+    res.status(401).json({ error: 'Akun tidak aktif atau tidak ditemukan.' });
+    return;
+  }
+  req.authUser = user;
+  req.authToken = token;
+  next();
+}
+
+function validateGoogleAppsScriptUrl(rawUrl: string): URL {
+  const parsed = new URL(rawUrl.trim());
+  if (parsed.protocol !== 'https:') {
+    throw new Error('URL Google Apps Script harus menggunakan protokol HTTPS.');
+  }
+  const allowedHosts = ['script.google.com', 'script.googleusercontent.com'];
+  if (!allowedHosts.includes(parsed.hostname)) {
+    throw new Error('Host URL harus berasal dari script.google.com atau script.googleusercontent.com.');
+  }
+  return parsed;
+}
+
+const app = express();
+app.use(express.json({ limit: '5mb' }));
+
+// 1. Auth Status (public)
+app.get('/api/auth/status', (_req, res) => {
+  const hasSuperAdmin = db.users.some((u) => u.role === 'super_admin');
+  res.json({
+    needsBootstrap: !hasSuperAdmin,
+    envControlled: Boolean((process.env.SUPER_ADMIN_PASSWORD || '').trim()),
+  });
+});
+
+// 2. First-run Bootstrap Super Admin (atomic one-time setup)
+app.post('/api/auth/bootstrap', async (req, res, next) => {
+  try {
+    if (db.users.some((u) => u.role === 'super_admin')) {
+      res.status(403).json({ error: 'Super Admin sudah dikonfigurasi. Gunakan halaman login.' });
+      return;
+    }
+
+    const body = req.body as {
+      name?: string;
+      username?: string;
+      password?: string;
+      seedTeamAccounts?: boolean;
+      teamDefaultPassword?: string;
+    };
+
+    const name = String(body.name || 'Super Administrator').trim();
+    const username = String(body.username || 'superadmin').trim().toLowerCase();
+    const password = String(body.password || '');
+
+    if (username.length < 3 || password.length < 6) {
+      res.status(400).json({ error: 'Username minimal 3 karakter dan password minimal 6 karakter.' });
+      return;
+    }
+
+    const { hash, salt } = hashPassword(password);
+    const superAdminCrud = sanitizeCrudMap('super_admin');
+    const superAdmin: StoredUser = {
+      id: `usr-${crypto.randomUUID()}`,
+      name,
+      username,
+      role: 'super_admin',
+      active: true,
+      permissions: ALL_PERMISSIONS,
+      crudPermissions: superAdminCrud,
+      createdAt: new Date().toISOString(),
+      passwordHash: hash,
+      salt,
+    };
+
+    db.users.push(superAdmin);
+
+    // Optionally create Admin + 4 User slots using the user-supplied team password
+    if (body.seedTeamAccounts && body.teamDefaultPassword && body.teamDefaultPassword.length >= 6) {
+      const teamPass = String(body.teamDefaultPassword);
+      const adminCred = hashPassword(teamPass);
+      const adminCrud = sanitizeCrudMap('admin');
+      db.users.push({
+        id: `usr-${crypto.randomUUID()}`,
+        name: 'Admin Operasional',
+        username: 'admin',
+        role: 'admin',
+        active: true,
+        permissions: ADMIN_PERMISSIONS,
+        crudPermissions: adminCrud,
+        createdAt: new Date().toISOString(),
+        passwordHash: adminCred.hash,
+        salt: adminCred.salt,
+      });
+
+      for (let i = 1; i <= 4; i++) {
+        const userCred = hashPassword(teamPass);
+        const userCrud = sanitizeCrudMap('user', undefined, USER_DEFAULT_PERMISSIONS);
+        db.users.push({
+          id: `usr-${crypto.randomUUID()}`,
+          name: `Staff Operasional ${i}`,
+          username: `user${i}`,
+          role: 'user',
+          active: true,
+          permissions: [...USER_DEFAULT_PERMISSIONS],
+          crudPermissions: userCrud,
+          createdAt: new Date().toISOString(),
+          passwordHash: userCred.hash,
+          salt: userCred.salt,
+        });
+      }
+    }
+
+    appendLog(superAdmin, 'Autentikasi', 'CREATE', 'Aktivasi awal akun Super Admin sistem');
+    await saveDatabase();
+
+    const token = issueSessionToken(superAdmin.id);
+
+    res.json({
+      token,
+      user: sanitizeUser(superAdmin),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 3. Login
+app.post('/api/auth/login', async (req, res, next) => {
+  try {
+    const body = req.body as { username?: string; password?: string };
+    const username = String(body.username || '').trim().toLowerCase();
+    const password = String(body.password || '');
+
+    const user = db.users.find((u) => u.username.toLowerCase() === username);
+    if (!user || !verifyPassword(password, user.passwordHash, user.salt)) {
+      res.status(401).json({ error: 'Username atau password tidak sesuai.' });
+      return;
+    }
+    if (!user.active) {
+      res.status(403).json({ error: 'Akun Anda sedang dinonaktifkan oleh Super Admin.' });
+      return;
+    }
+
+    const token = issueSessionToken(user.id);
+
+    appendLog(user, 'Autentikasi', 'LOGIN', `Login berhasil sebagai ${user.role}`);
+    await saveDatabase(false);
+
+    res.json({
+      token,
+      user: sanitizeUser(user),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 4. Logout
+app.post('/api/auth/logout', requireAuth, (req: AuthedRequest, res) => {
+  if (req.authToken) {
+    const verified = verifySessionToken(req.authToken);
+    if (verified) {
+      revokedTokenIds.add(verified.jti);
+    }
+  }
+  res.json({ ok: true });
+});
+
+// 5. Get Current Snapshot
+app.get('/api/snapshot', requireAuth, (req: AuthedRequest, res) => {
+  const user = req.authUser!;
+  const canReadAccounting =
+    hasModuleAccess(user, 'dashboard_pembukuan', 'read') ||
+    hasModuleAccess(user, 'pembukuan', 'read');
+  const snapshot: CmsDatabaseSnapshot = {
+    settings: db.settings,
+    planShipments: db.planShipments,
+    shipments: db.shipments,
+    kepabeanan: db.kepabeanan,
+    suratJalanList: db.suratJalanList,
+    invoices: db.invoices,
+    alamatGudang: db.alamatGudang,
+    alamatPenagihan: db.alamatPenagihan,
+    accountingAccounts: canReadAccounting ? db.accountingAccounts || [] : [],
+    accountingEntries: canReadAccounting ? db.accountingEntries || [] : [],
+    activityLogs: db.activityLogs,
+  };
+  res.json({
+    user: sanitizeUser(user),
+    snapshot,
+  });
+});
+
+// 6. User Management (STRICTLY SUPER ADMIN)
+app.get('/api/users', requireAuth, (req: AuthedRequest, res) => {
+  if (req.authUser!.role !== 'super_admin') {
+    res.status(403).json({ error: 'Hanya Super Admin yang dapat mengelola data pengguna.' });
+    return;
+  }
+  res.json({ users: db.users.map(sanitizeUser) });
+});
+
+app.post('/api/users', requireAuth, async (req: AuthedRequest, res) => {
+  const actor = req.authUser!;
+  if (actor.role !== 'super_admin') {
+    res.status(403).json({ error: 'Hanya Super Admin yang dapat menambah pengguna.' });
+    return;
+  }
+  const body = req.body as {
+    name?: string;
+    username?: string;
+    password?: string;
+    role?: UserRole;
+    active?: boolean;
+    permissions?: ModulePermission[];
+    crudPermissions?: ModuleCrudMap;
+  };
+
+  const name = String(body.name || '').trim();
+  const username = String(body.username || '').trim().toLowerCase();
+  const password = String(body.password || '').trim();
+  const role: UserRole =
+    body.role === 'super_admin' || body.role === 'admin' || body.role === 'user'
+      ? body.role
+      : 'user';
+
+  if (!name || username.length < 3 || password.length < 6) {
+    res.status(400).json({ error: 'Nama, username (min 3 karakter), dan password (min 6 karakter) wajib diisi.' });
+    return;
+  }
+  if (/\s/.test(username)) {
+    res.status(400).json({ error: 'User Login (username) tidak boleh mengandung spasi.' });
+    return;
+  }
+  if (db.users.some((u) => u.username.toLowerCase() === username)) {
+    res.status(409).json({ error: 'Username sudah terdaftar.' });
+    return;
+  }
+
+  const { hash, salt } = hashPassword(password);
+  const crudPermissions = sanitizeCrudMap(
+    role,
+    body.crudPermissions,
+    body.permissions || (role === 'user' ? USER_DEFAULT_PERMISSIONS : undefined)
+  );
+  const permissions = deriveModulePermissions(crudPermissions, role);
+
+  const newUser: StoredUser = {
+    id: `usr-${crypto.randomUUID()}`,
+    name,
+    username,
+    role,
+    active: body.active !== false,
+    permissions,
+    crudPermissions,
+    createdAt: new Date().toISOString(),
+    passwordHash: hash,
+    salt,
+  };
+
+  db.users.push(newUser);
+  const prevLogs = [...db.activityLogs];
+  appendLog(actor, 'Manajemen User', 'CREATE', `Menambah user ${newUser.name} (${newUser.username}) sebagai ${newUser.role}`);
+  try {
+    await saveDatabase();
+  } catch (err) {
+    db.users = db.users.filter((u) => u.id !== newUser.id);
+    db.activityLogs = prevLogs;
+    res.status(500).json({ error: `Gagal menyimpan user ke database server: ${(err as Error).message}` });
+    return;
+  }
+  res.json({ user: sanitizeUser(newUser), users: db.users.map(sanitizeUser) });
+});
+
+app.put('/api/users/:id', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (actor.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat mengubah data pengguna.' });
+      return;
+    }
+    const target = db.users.find((u) => u.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Pengguna tidak ditemukan.' });
+      return;
+    }
+    const body = req.body as {
+      name?: string;
+      username?: string;
+      password?: string;
+      role?: UserRole;
+      active?: boolean;
+      permissions?: ModulePermission[];
+      crudPermissions?: ModuleCrudMap;
+    };
+
+    if (body.name) target.name = String(body.name).trim();
+    if (body.username) {
+      const clean = String(body.username).trim().toLowerCase();
+      if (clean !== target.username && db.users.some((u) => u.username.toLowerCase() === clean)) {
+        res.status(409).json({ error: 'Username sudah dipakai pengguna lain.' });
+        return;
+      }
+      target.username = clean;
+    }
+    if (body.password && body.password.trim().length > 0) {
+      if (body.password.trim().length < 6) {
+        res.status(400).json({ error: 'Password baru minimal 6 karakter.' });
+        return;
+      }
+      const { hash, salt } = hashPassword(body.password.trim());
+      target.passwordHash = hash;
+      target.salt = salt;
+    }
+    if (body.role && ['super_admin', 'admin', 'user'].includes(body.role)) {
+      target.role = body.role;
+    }
+    if (typeof body.active === 'boolean') {
+      if (target.id === actor.id && !body.active) {
+        res.status(400).json({ error: 'Tidak dapat menonaktifkan akun Super Admin yang sedang login.' });
+        return;
+      }
+      target.active = body.active;
+    }
+
+    target.crudPermissions = sanitizeCrudMap(
+      target.role,
+      body.crudPermissions ?? target.crudPermissions,
+      body.permissions ?? target.permissions
+    );
+    target.permissions = deriveModulePermissions(target.crudPermissions, target.role);
+
+    appendLog(actor, 'Manajemen User', 'UPDATE', `Memperbarui akses CRUD/profil user ${target.name} (${target.username})`);
+    await saveDatabase();
+    res.json({ user: sanitizeUser(target), users: db.users.map(sanitizeUser) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.delete('/api/users/:id', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (actor.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat menghapus pengguna.' });
+      return;
+    }
+    if (req.params.id === actor.id) {
+      res.status(400).json({ error: 'Tidak dapat menghapus akun yang sedang aktif digunakan.' });
+      return;
+    }
+    const target = db.users.find((u) => u.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: 'Pengguna tidak ditemukan.' });
+      return;
+    }
+    db.users = db.users.filter((u) => u.id !== req.params.id);
+    appendLog(actor, 'Manajemen User', 'DELETE', `Menghapus user ${target.name} (${target.username})`);
+    await saveDatabase();
+    res.json({ users: db.users.map(sanitizeUser) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 7. CMS Settings (STRICTLY SUPER ADMIN)
+app.put('/api/settings', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (actor.role !== 'super_admin') {
+      res.status(403).json({ error: 'Pengaturan dasar CMS hanya dapat diubah oleh Super Admin.' });
+      return;
+    }
+    const nextSettings = req.body as Partial<CmsSettings>;
+    if (nextSettings.gasWebAppUrl && nextSettings.gasWebAppUrl.trim() !== '') {
+      try {
+        validateGoogleAppsScriptUrl(nextSettings.gasWebAppUrl);
+      } catch (err) {
+        res.status(400).json({ error: (err as Error).message });
+        return;
+      }
+    }
+    db.settings = {
+      ...db.settings,
+      ...nextSettings,
+      customShipmentColumns: Array.isArray(nextSettings.customShipmentColumns)
+        ? nextSettings.customShipmentColumns
+        : db.settings.customShipmentColumns,
+      shipmentFieldOptions: nextSettings.shipmentFieldOptions
+        ? buildSeededFieldOptions(db.shipments, nextSettings.shipmentFieldOptions)
+        : db.settings.shipmentFieldOptions,
+      invoiceTaxOptions: nextSettings.invoiceTaxOptions
+        ? buildInvoiceTaxOptions(nextSettings.invoiceTaxOptions)
+        : db.settings.invoiceTaxOptions,
+    };
+    appendLog(actor, 'Pengaturan CMS', 'SETTINGS', 'Memperbarui konfigurasi judul/logo/kop surat/Google Sheet CMS');
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 8. Custom Shipment Columns (requires update access on Data Shipment)
+app.put('/api/shipments/columns', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (!hasModuleAccess(actor, 'data_shipment', 'update')) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin Update kolom pada Data Shipment.' });
+      return;
+    }
+    const { customShipmentColumns } = req.body as { customShipmentColumns: CmsSettings['customShipmentColumns'] };
+    if (!Array.isArray(customShipmentColumns)) {
+      res.status(400).json({ error: 'Format kolom kustom tidak valid.' });
+      return;
+    }
+    db.settings.customShipmentColumns = customShipmentColumns;
+    appendLog(actor, 'Data Shipment', 'SETTINGS', `Mengubah struktur kolom kustom (${customShipmentColumns.length} kolom)`);
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 8b. Shipment Dropdown Reference Options (User, PPJK, POD, Work Type, Vendor)
+app.put('/api/shipments/field-options', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (
+      !hasModuleAccess(actor, 'data_shipment', 'update') &&
+      !hasModuleAccess(actor, 'data_shipment', 'create')
+    ) {
+      res.status(403).json({
+        error: 'Anda tidak memiliki izin untuk mengatur pilihan kolom Data Shipment.',
+      });
+      return;
+    }
+    const { shipmentFieldOptions } = req.body as {
+      shipmentFieldOptions?: Partial<ShipmentFieldOptions>;
+    };
+    if (!shipmentFieldOptions || typeof shipmentFieldOptions !== 'object') {
+      res.status(400).json({ error: 'Format pengaturan pilihan kolom tidak valid.' });
+      return;
+    }
+    db.settings.shipmentFieldOptions = buildSeededFieldOptions(db.shipments, shipmentFieldOptions);
+    appendLog(
+      actor,
+      'Data Shipment',
+      'SETTINGS',
+      'Memperbarui daftar pilihan kolom (User, PPJK, POD, Work Type, Vendor)'
+    );
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 8c. Customizable Invoice PPN & PPh 23 Dropdown Options
+app.put('/api/invoices/tax-options', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (
+      actor.role !== 'super_admin' &&
+      !hasModuleAccess(actor, 'generator_invoice', 'create') &&
+      !hasModuleAccess(actor, 'generator_invoice', 'update') &&
+      !hasModuleAccess(actor, 'list_invoice', 'update')
+    ) {
+      res.status(403).json({
+        error: 'Anda tidak memiliki izin untuk mengatur daftar pilihan PPN & PPh 23.',
+      });
+      return;
+    }
+    const { invoiceTaxOptions } = req.body as {
+      invoiceTaxOptions?: Partial<InvoiceTaxOptions>;
+    };
+    if (!invoiceTaxOptions || typeof invoiceTaxOptions !== 'object') {
+      res.status(400).json({ error: 'Format daftar PPN & PPh 23 tidak valid.' });
+      return;
+    }
+    db.settings.invoiceTaxOptions = buildInvoiceTaxOptions(invoiceTaxOptions);
+    appendLog(
+      actor,
+      'Finance Invoice',
+      'SETTINGS',
+      'Memperbarui daftar pilihan dropdown PPN & Potongan PPh 23'
+    );
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 9. Operational Resource Mutators (Granular CRUD RBAC Enforced)
+app.put('/api/plan-shipments', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    const { items, action, details } = req.body as {
+      items: PlanShipment[];
+      action?: ActivityLog['action'];
+      details?: string;
+    };
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: 'Data Plan Shipment tidak valid.' });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(actor, ['plan_shipment'], db.planShipments, items);
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.planShipments = items;
+    appendLog(actor, 'Plan Shipment', action || 'UPDATE', details || 'Memperbarui daftar Plan Shipment');
+    await saveDatabase();
+    res.json({ planShipments: db.planShipments, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.put('/api/shipments', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    const { items, planShipments, kepabeanan, action, details } = req.body as {
+      items: Shipment[];
+      planShipments?: PlanShipment[];
+      kepabeanan?: KepabeananPib[];
+      action?: ActivityLog['action'];
+      details?: string;
+    };
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: 'Data Shipment tidak valid.' });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(actor, ['data_shipment'], db.shipments, items);
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.shipments = items;
+    if (Array.isArray(planShipments)) db.planShipments = planShipments;
+    if (Array.isArray(kepabeanan)) db.kepabeanan = kepabeanan;
+    appendLog(actor, 'Data Shipment', action || 'UPDATE', details || 'Memperbarui database Shipment');
+    await saveDatabase();
+    res.json({
+      shipments: db.shipments,
+      planShipments: db.planShipments,
+      kepabeanan: db.kepabeanan,
+      activityLogs: db.activityLogs,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.put('/api/kepabeanan', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    const { items, shipments, action, details } = req.body as {
+      items: KepabeananPib[];
+      shipments?: Shipment[];
+      action?: ActivityLog['action'];
+      details?: string;
+    };
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: 'Data Kepabeanan tidak valid.' });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(actor, ['kepabeanan'], db.kepabeanan, items);
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.kepabeanan = items;
+    if (Array.isArray(shipments)) db.shipments = shipments;
+    appendLog(actor, 'Kepabeanan (PIB)', action || 'UPDATE', details || 'Memperbarui data Kepabeanan PIB');
+    await saveDatabase();
+    res.json({
+      kepabeanan: db.kepabeanan,
+      shipments: db.shipments,
+      activityLogs: db.activityLogs,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.put('/api/surat-jalan', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    const { items, action, details } = req.body as {
+      items: SuratJalan[];
+      action?: ActivityLog['action'];
+      details?: string;
+    };
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: 'Data Surat Jalan tidak valid.' });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(
+      actor,
+      ['generator_surat_jalan', 'list_surat_jalan'],
+      db.suratJalanList,
+      items
+    );
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.suratJalanList = items;
+    appendLog(actor, 'Surat Jalan', action || 'UPDATE', details || 'Memperbarui data Surat Jalan');
+    await saveDatabase();
+    res.json({ suratJalanList: db.suratJalanList, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.put('/api/invoices', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    const { items, shipments, action, details } = req.body as {
+      items: InvoiceRecord[];
+      shipments?: Shipment[];
+      action?: ActivityLog['action'];
+      details?: string;
+    };
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: 'Data Invoice tidak valid.' });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(
+      actor,
+      ['generator_invoice', 'list_invoice'],
+      db.invoices,
+      items
+    );
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.invoices = items;
+    if (Array.isArray(shipments)) db.shipments = shipments;
+    appendLog(actor, 'Finance Invoice', action || 'UPDATE', details || 'Memperbarui daftar Invoice Jasa Import');
+    await saveDatabase();
+    res.json({
+      invoices: db.invoices,
+      shipments: db.shipments,
+      activityLogs: db.activityLogs,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.put('/api/alamat-gudang', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    const { items, action, details } = req.body as {
+      items: AlamatGudang[];
+      action?: ActivityLog['action'];
+      details?: string;
+    };
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: 'Data Alamat Gudang tidak valid.' });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(actor, ['alamat_gudang'], db.alamatGudang, items);
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.alamatGudang = items;
+    appendLog(actor, 'Alamat Gudang', action || 'UPDATE', details || 'Memperbarui daftar Alamat Gudang');
+    await saveDatabase();
+    res.json({ alamatGudang: db.alamatGudang, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.put('/api/alamat-penagihan', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    const { items, action, details } = req.body as {
+      items: AlamatPenagihan[];
+      action?: ActivityLog['action'];
+      details?: string;
+    };
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: 'Data Alamat Penagihan tidak valid.' });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(actor, ['alamat_penagihan'], db.alamatPenagihan, items);
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.alamatPenagihan = items;
+    appendLog(actor, 'Alamat Penagihan', action || 'UPDATE', details || 'Memperbarui daftar Alamat Penagihan');
+    await saveDatabase();
+    res.json({ alamatPenagihan: db.alamatPenagihan, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 9b. Modul Pembukuan & Akun Kas/Bank
+app.put('/api/accounting', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    const { items, accounts, invoices, action, details } = req.body as {
+      items: AccountingEntry[];
+      accounts?: AccountingAccount[];
+      invoices?: InvoiceRecord[];
+      action?: ActivityLog['action'];
+      details?: string;
+    };
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: 'Data transaksi pembukuan tidak valid.' });
+      return;
+    }
+
+    for (const entry of items) {
+      if (!entry || typeof entry !== 'object' || !entry.id) {
+        res.status(400).json({ error: 'Setiap entri pembukuan wajib memiliki ID yang valid.' });
+        return;
+      }
+      const nominal = Number(entry.nominal);
+      if (!Number.isFinite(nominal) || nominal < 0) {
+        res.status(400).json({ error: 'Nominal transaksi tidak boleh negatif atau tidak valid.' });
+        return;
+      }
+      if (!['PEMASUKAN', 'PENGELUARAN', 'MUTASI'].includes(entry.tipe)) {
+        res.status(400).json({ error: 'Tipe transaksi pembukuan tidak valid.' });
+        return;
+      }
+      if (!['LUNAS', 'PIUTANG', 'HUTANG'].includes(entry.statusPembayaran)) {
+        res.status(400).json({ error: 'Status pembayaran pembukuan tidak valid.' });
+        return;
+      }
+    }
+
+    const currentEntries = db.accountingEntries || [];
+    const entriesErr = checkCollectionCrudDiff(actor, ['pembukuan'], currentEntries, items);
+    if (entriesErr) {
+      res.status(403).json({ error: entriesErr });
+      return;
+    }
+
+    const currentAccounts = db.accountingAccounts || [];
+    if (Array.isArray(accounts)) {
+      for (const acc of accounts) {
+        if (!acc || typeof acc !== 'object' || !acc.id || !String(acc.namaAkun || '').trim()) {
+          res.status(400).json({ error: 'Setiap akun Kas/Bank wajib memiliki ID dan nama akun.' });
+          return;
+        }
+        if (!Number.isFinite(Number(acc.saldoAwal))) {
+          res.status(400).json({ error: 'Saldo awal akun tidak valid.' });
+          return;
+        }
+      }
+      const accErr = checkCollectionCrudDiff(actor, ['pembukuan'], currentAccounts, accounts);
+      if (accErr) {
+        res.status(403).json({ error: accErr });
+        return;
+      }
+    }
+
+    if (Array.isArray(invoices) && JSON.stringify(invoices) !== JSON.stringify(db.invoices)) {
+      const invErr = checkCollectionCrudDiff(
+        actor,
+        ['list_invoice', 'generator_invoice'],
+        db.invoices,
+        invoices
+      );
+      if (invErr) {
+        res.status(403).json({
+          error: 'Anda tidak memiliki izin Update status Invoice saat pelunasan.',
+        });
+        return;
+      }
+    }
+
+    db.accountingEntries = items;
+    if (Array.isArray(accounts)) db.accountingAccounts = accounts;
+    if (Array.isArray(invoices)) db.invoices = invoices;
+
+    appendLog(
+      actor,
+      'Pembukuan',
+      action || 'UPDATE',
+      details || 'Memperbarui transaksi pembukuan & kas/bank'
+    );
+    await saveDatabase();
+    res.json({
+      accountingEntries: db.accountingEntries,
+      accountingAccounts: db.accountingAccounts,
+      invoices: db.invoices,
+      activityLogs: db.activityLogs,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 9c. Pengaturan Akses User Khusus Pembukuan (STRICTLY SUPER ADMIN)
+app.put('/api/accounting/access', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (actor.role !== 'super_admin') {
+      res.status(403).json({
+        error: 'Hanya Super Admin yang dapat mengatur hak akses Dashboard & Modul Pembukuan.',
+      });
+      return;
+    }
+
+    const { updates } = req.body as {
+      updates?: Array<{
+        userId: string;
+        dashboardPembukuanRead: boolean;
+        pembukuan: Partial<CrudPermission>;
+      }>;
+    };
+
+    if (!Array.isArray(updates)) {
+      res.status(400).json({ error: 'Format pengaturan akses pembukuan tidak valid.' });
+      return;
+    }
+
+    const changedNames: string[] = [];
+    for (const item of updates) {
+      if (!item || typeof item.userId !== 'string') continue;
+      const target = db.users.find((u) => u.id === item.userId);
+      if (!target || target.role === 'super_admin') continue;
+
+      const baseCrud = sanitizeCrudMap(target.role, target.crudPermissions, target.permissions);
+      const nextPembukuan: CrudPermission = {
+        create: Boolean(item.pembukuan?.create),
+        read: Boolean(
+          item.pembukuan?.read ||
+            item.pembukuan?.create ||
+            item.pembukuan?.update ||
+            item.pembukuan?.delete
+        ),
+        update: Boolean(item.pembukuan?.update),
+        delete: Boolean(item.pembukuan?.delete),
+      };
+      const nextDashboardRead = Boolean(item.dashboardPembukuanRead || nextPembukuan.read);
+
+      baseCrud.dashboard_pembukuan = {
+        create: false,
+        read: nextDashboardRead,
+        update: false,
+        delete: false,
+      };
+      baseCrud.pembukuan = nextPembukuan;
+
+      target.crudPermissions = sanitizeCrudMap(target.role, baseCrud, target.permissions);
+      target.permissions = deriveModulePermissions(target.crudPermissions, target.role);
+      changedNames.push(target.name);
+    }
+
+    appendLog(
+      actor,
+      'Pembukuan',
+      'SETTINGS',
+      `Memperbarui pengaturan akses Dashboard & Modul Pembukuan (${changedNames.length} user)`
+    );
+    await saveDatabase();
+    res.json({
+      users: db.users.map(sanitizeUser),
+      activityLogs: db.activityLogs,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 10. SSRF-Safe Google Apps Script Sync Proxy (Tersedia untuk seluruh user aktif)
+app.post('/api/sheets/sync', requireAuth, async (req: AuthedRequest, res) => {
+  const actor = req.authUser!;
+  const body = req.body as { url?: string; mode?: 'ping' | 'push' };
+  const requestedUrl = actor.role === 'super_admin' ? body.url : undefined;
+  const targetUrlStr = (requestedUrl || db.settings.gasWebAppUrl || '').trim();
+  if (!targetUrlStr) {
+    res.status(400).json({
+      error:
+        actor.role === 'super_admin'
+          ? 'URL Google Apps Script Web App belum dikonfigurasi.'
+          : 'URL Google Apps Script Web App belum dikonfigurasi oleh Super Admin di Pengaturan CMS & Sheet.',
+    });
+    return;
+  }
+
+  let validatedUrl: URL;
+  try {
+    validatedUrl = validateGoogleAppsScriptUrl(targetUrlStr);
+  } catch (err) {
+    res.status(400).json({ error: (err as Error).message });
+    return;
+  }
+
+  try {
+    if (body.mode === 'ping') {
+      const pingUrl = new URL(validatedUrl.toString());
+      pingUrl.searchParams.set('action', 'ping');
+      const upstream = await fetch(pingUrl.toString(), { method: 'GET', redirect: 'follow' });
+      const text = await upstream.text();
+      res.json({ ok: upstream.ok, status: upstream.status, response: text });
+      return;
+    }
+
+    if (autoSyncTimer) {
+      clearTimeout(autoSyncTimer);
+      autoSyncTimer = null;
+    }
+
+    const result = await pushSnapshotToGoogleSheet(validatedUrl);
+    if (!result.ok) {
+      res.status(502).json({
+        error: `Google Apps Script mengembalikan status ${result.status}. Pastikan deployment Web App aktif dan akses diset ke "Anyone".`,
+      });
+      return;
+    }
+    appendLog(actor, 'Google Sheet Sync', 'SYNC', 'Sinkronisasi manual seluruh data ke Google Sheet Web App');
+    await saveDatabase(false);
+    res.json({
+      ok: result.ok,
+      status: result.status,
+      response: result.response,
+      activityLogs: db.activityLogs,
+    });
+  } catch (err) {
+    res.status(502).json({ error: `Gagal terhubung ke Google Apps Script: ${(err as Error).message}` });
+  }
+});
+
+// 11. Database cPanel & MySQL Status / Test / Export (STRICTLY SUPER ADMIN)
+app.get('/api/database/status', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    if (req.authUser!.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat melihat status database.' });
+      return;
+    }
+    const status = await getDatabaseStatus(db);
+    res.json(status);
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/database/test', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    if (req.authUser!.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat menguji koneksi database.' });
+      return;
+    }
+    const result = await testMysqlConnection();
+    res.status(result.ok ? 200 : 502).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/api/database/export-sql', requireAuth, (req: AuthedRequest, res) => {
+  const actor = req.authUser!;
+  if (actor.role !== 'super_admin') {
+    res.status(403).json({ error: 'Hanya Super Admin yang dapat mengekspor dump SQL.' });
+    return;
+  }
+  const includeUsers = req.query.includeUsers !== '0';
+  const sql = buildMysqlDumpSql({
+    snapshot: buildSyncSnapshotPayload(),
+    users: includeUsers ? db.users : [],
+    includeSchema: true,
+  });
+  res.setHeader('Content-Type', 'application/sql; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="bokatrans-cpanel-mysql.sql"');
+  res.send(sql);
+});
+
+// 404 JSON for unknown /api/* routes
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+});
+
+// Global API JSON Error Handler so client never receives HTML 500 pages on /api/*
+app.use('/api', (err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  console.error('API Error:', err);
+  res.status(500).json({ error: err?.message || 'Terjadi kesalahan internal pada server.' });
+});
+
+async function startServer() {
+  db = await initStorage();
+  SESSION_SECRET = await resolveStorageSessionSecret();
+  await syncEnvSuperAdmin();
+
+  const rawPort = process.env.PORT;
+  const port: number | string =
+    rawPort && /^\d+$/.test(rawPort) ? Number(rawPort) : rawPort || 3000;
+
+  if (process.env.NODE_ENV !== 'production') {
+    let viteMiddleware: express.RequestHandler | null = null;
+    app.use((req, res, next) => {
+      if (viteMiddleware) {
+        viteMiddleware(req, res, next);
+      } else if (req.path.startsWith('/api/')) {
+        next();
+      } else {
+        res.status(503).send('Menyiapkan aplikasi, silakan muat ulang sebentar lagi...');
+      }
+    });
+
+    app.listen(typeof port === 'number' ? port : 3000, '0.0.0.0', () => {
+      console.log(`BOKATRANS Operational CMS running on http://0.0.0.0:${port}`);
+    });
+
+    const { createServer: createViteServer } = await import('vite');
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    viteMiddleware = vite.middlewares;
+  } else {
+    const currentFileDir = path.dirname(fileURLToPath(import.meta.url));
+    const distCandidates = [
+      path.resolve(currentFileDir, 'dist'),
+      path.resolve(process.cwd(), 'dist'),
+    ];
+    const distDir = distCandidates.find((dir) => fs.existsSync(dir)) || distCandidates[1];
+
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      res.sendFile(path.join(distDir, 'index.html'));
+    });
+
+    if (typeof port === 'string') {
+      app.listen(port, () => {
+        console.log(`BOKATRANS Operational CMS running on socket ${port}`);
+      });
+    } else {
+      app.listen(port, '0.0.0.0', () => {
+        console.log(`BOKATRANS Operational CMS running on http://0.0.0.0:${port}`);
+      });
+    }
+  }
+}
+
+startServer().catch((err) => {
+  console.error('Gagal memulai server BOKATRANS CMS:', err);
+  process.exit(1);
+});

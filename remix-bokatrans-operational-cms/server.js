@@ -1,0 +1,3905 @@
+// server.ts
+import crypto2 from "node:crypto";
+import fs2 from "node:fs";
+import path2 from "node:path";
+import { fileURLToPath } from "node:url";
+import dotenv from "dotenv";
+import express from "express";
+
+// server/storage.ts
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import mysql from "mysql2/promise";
+
+// src/utils/mysqlSchema.ts
+var MYSQL_DDL_STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS cms_app_meta (
+  meta_key VARCHAR(100) NOT NULL,
+  meta_value LONGTEXT NOT NULL,
+  updated_at VARCHAR(40) NOT NULL,
+  PRIMARY KEY (meta_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_settings (
+  id INT NOT NULL,
+  app_title VARCHAR(191) NOT NULL,
+  company_name VARCHAR(191) NOT NULL,
+  config_json LONGTEXT NOT NULL,
+  updated_at VARCHAR(40) NOT NULL,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_users (
+  id VARCHAR(191) NOT NULL,
+  name VARCHAR(191) NOT NULL,
+  username VARCHAR(191) NOT NULL,
+  role VARCHAR(32) NOT NULL,
+  active TINYINT(1) NOT NULL DEFAULT 1,
+  permissions_json LONGTEXT NOT NULL,
+  crud_permissions_json LONGTEXT NULL,
+  password_hash VARCHAR(255) NOT NULL,
+  salt VARCHAR(128) NOT NULL,
+  created_at VARCHAR(40) NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_cms_users_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_plan_shipments (
+  id VARCHAR(191) NOT NULL,
+  no_urut INT NOT NULL DEFAULT 0,
+  nama_importir VARCHAR(191) NOT NULL DEFAULT '',
+  no_invoice VARCHAR(191) NOT NULL DEFAULT '',
+  no_bl VARCHAR(191) NOT NULL DEFAULT '',
+  pod VARCHAR(100) NOT NULL DEFAULT '',
+  eta VARCHAR(40) NOT NULL DEFAULT '',
+  payload_json LONGTEXT NOT NULL,
+  created_at VARCHAR(40) NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_plan_eta (eta)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_shipments (
+  id VARCHAR(191) NOT NULL,
+  no_order VARCHAR(64) NOT NULL,
+  tahun INT NOT NULL,
+  bulan VARCHAR(32) NOT NULL DEFAULT '',
+  cnee VARCHAR(191) NOT NULL DEFAULT '',
+  no_inv VARCHAR(191) NOT NULL DEFAULT '',
+  no_bl VARCHAR(191) NOT NULL DEFAULT '',
+  eta VARCHAR(40) NOT NULL DEFAULT '',
+  status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
+  no_aju VARCHAR(100) NOT NULL DEFAULT '',
+  payload_json LONGTEXT NOT NULL,
+  created_at VARCHAR(40) NOT NULL DEFAULT '',
+  updated_at VARCHAR(40) NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_shipments_order (no_order),
+  KEY idx_shipments_tahun (tahun),
+  KEY idx_shipments_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_shipment_containers (
+  id VARCHAR(191) NOT NULL,
+  shipment_id VARCHAR(191) NOT NULL,
+  no_container VARCHAR(100) NOT NULL DEFAULT '',
+  ukuran VARCHAR(32) NOT NULL DEFAULT '',
+  no_seal VARCHAR(100) NOT NULL DEFAULT '',
+  pkgs_count DECIMAL(14,2) NOT NULL DEFAULT 0,
+  pkgs_unit VARCHAR(64) NOT NULL DEFAULT '',
+  kgs DECIMAL(14,2) NOT NULL DEFAULT 0,
+  cbm DECIMAL(14,2) NOT NULL DEFAULT 0,
+  qty INT NOT NULL DEFAULT 1,
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_containers_shipment (shipment_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_shipment_items (
+  id VARCHAR(191) NOT NULL,
+  shipment_id VARCHAR(191) NOT NULL,
+  urutan INT NOT NULL DEFAULT 1,
+  description VARCHAR(255) NOT NULL DEFAULT '',
+  hs_code VARCHAR(64) NOT NULL DEFAULT '',
+  pkgs VARCHAR(100) NOT NULL DEFAULT '',
+  gross_weight DECIMAL(14,2) NOT NULL DEFAULT 0,
+  cbm DECIMAL(14,2) NOT NULL DEFAULT 0,
+  keterangan VARCHAR(255) NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_items_shipment (shipment_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_kepabeanan (
+  id VARCHAR(191) NOT NULL,
+  shipment_id VARCHAR(191) NOT NULL,
+  no_order VARCHAR(64) NOT NULL DEFAULT '',
+  cnee VARCHAR(191) NOT NULL DEFAULT '',
+  no_aju VARCHAR(100) NOT NULL DEFAULT '',
+  respon VARCHAR(64) NOT NULL DEFAULT '',
+  nopen_pib VARCHAR(100) NOT NULL DEFAULT '',
+  payload_json LONGTEXT NOT NULL,
+  updated_at VARCHAR(40) NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_kepabeanan_shipment (shipment_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_surat_jalan (
+  id VARCHAR(191) NOT NULL,
+  no_surat VARCHAR(191) NOT NULL,
+  tanggal_surat VARCHAR(40) NOT NULL DEFAULT '',
+  shipment_id VARCHAR(191) NOT NULL DEFAULT '',
+  no_order VARCHAR(64) NOT NULL DEFAULT '',
+  importir VARCHAR(191) NOT NULL DEFAULT '',
+  no_container VARCHAR(100) NOT NULL DEFAULT '',
+  payload_json LONGTEXT NOT NULL,
+  created_at VARCHAR(40) NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_sj_shipment (shipment_id),
+  KEY idx_sj_no_surat (no_surat)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_invoices (
+  id VARCHAR(191) NOT NULL,
+  doc_type VARCHAR(32) NOT NULL DEFAULT 'INVOICE',
+  no_invoice VARCHAR(191) NOT NULL,
+  tanggal_invoice VARCHAR(40) NOT NULL DEFAULT '',
+  jatuh_tempo VARCHAR(40) NOT NULL DEFAULT '',
+  shipment_id VARCHAR(191) NOT NULL DEFAULT '',
+  no_order VARCHAR(64) NOT NULL DEFAULT '',
+  cnee VARCHAR(191) NOT NULL DEFAULT '',
+  currency VARCHAR(16) NOT NULL DEFAULT 'IDR',
+  grand_total DECIMAL(18,2) NOT NULL DEFAULT 0,
+  status VARCHAR(32) NOT NULL DEFAULT 'DRAFT',
+  payload_json LONGTEXT NOT NULL,
+  created_at VARCHAR(40) NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_inv_shipment (shipment_id),
+  KEY idx_inv_no (no_invoice),
+  KEY idx_inv_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_alamat_gudang (
+  id VARCHAR(191) NOT NULL,
+  no_urut INT NOT NULL DEFAULT 0,
+  nama_gudang VARCHAR(191) NOT NULL DEFAULT '',
+  alamat_lengkap TEXT NOT NULL,
+  pic VARCHAR(191) NOT NULL DEFAULT '',
+  no_tlp VARCHAR(100) NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_alamat_penagihan (
+  id VARCHAR(191) NOT NULL,
+  no_urut INT NOT NULL DEFAULT 0,
+  cnee VARCHAR(191) NOT NULL DEFAULT '',
+  npwp VARCHAR(100) NOT NULL DEFAULT '',
+  alamat_cnee TEXT NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_accounting_accounts (
+  id VARCHAR(191) NOT NULL,
+  kode_akun VARCHAR(64) NOT NULL DEFAULT '',
+  nama_akun VARCHAR(191) NOT NULL DEFAULT '',
+  tipe VARCHAR(32) NOT NULL DEFAULT 'BANK',
+  nomor_rekening VARCHAR(100) NOT NULL DEFAULT '',
+  saldo_awal DECIMAL(18,2) NOT NULL DEFAULT 0,
+  aktif TINYINT(1) NOT NULL DEFAULT 1,
+  payload_json LONGTEXT NOT NULL,
+  updated_at VARCHAR(40) NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_accounting_entries (
+  id VARCHAR(191) NOT NULL,
+  no_bukti VARCHAR(191) NOT NULL DEFAULT '',
+  tanggal VARCHAR(40) NOT NULL DEFAULT '',
+  tipe VARCHAR(32) NOT NULL DEFAULT 'PENGELUARAN',
+  kategori VARCHAR(191) NOT NULL DEFAULT '',
+  akun_id VARCHAR(191) NOT NULL DEFAULT '',
+  nominal DECIMAL(18,2) NOT NULL DEFAULT 0,
+  status_pembayaran VARCHAR(32) NOT NULL DEFAULT 'LUNAS',
+  no_order VARCHAR(64) NOT NULL DEFAULT '',
+  no_invoice VARCHAR(191) NOT NULL DEFAULT '',
+  payload_json LONGTEXT NOT NULL,
+  updated_at VARCHAR(40) NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_acc_tanggal (tanggal),
+  KEY idx_acc_akun (akun_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_activity_logs (
+  id VARCHAR(191) NOT NULL,
+  timestamp VARCHAR(40) NOT NULL DEFAULT '',
+  date_str VARCHAR(20) NOT NULL DEFAULT '',
+  time_str VARCHAR(20) NOT NULL DEFAULT '',
+  username VARCHAR(191) NOT NULL DEFAULT '',
+  user_name VARCHAR(191) NOT NULL DEFAULT '',
+  role VARCHAR(32) NOT NULL DEFAULT '',
+  module VARCHAR(100) NOT NULL DEFAULT '',
+  action VARCHAR(32) NOT NULL DEFAULT '',
+  details TEXT NOT NULL,
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id),
+  KEY idx_logs_timestamp (timestamp)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`
+];
+var MYSQL_SCHEMA_SQL_TEXT = [
+  "-- BOKATRANS CMS - Skema MySQL Relasional (Kompatibel MySQL 5.7+ / 8.0 & MariaDB cPanel)",
+  "-- Jalankan melalui menu phpMyAdmin -> Import atau tab SQL di cPanel",
+  "",
+  "SET NAMES utf8mb4;",
+  "",
+  ...MYSQL_DDL_STATEMENTS
+].join("\n\n");
+function getMysqlConfigFromEnv(env) {
+  const host = (env.MYSQL_HOST || "").trim();
+  const database = (env.MYSQL_DATABASE || "").trim();
+  const user = (env.MYSQL_USER || "").trim();
+  if (!host || !database || !user) {
+    return null;
+  }
+  const parsedPort = Number(env.MYSQL_PORT || "3306");
+  const port = Number.isFinite(parsedPort) && parsedPort > 0 ? Math.floor(parsedPort) : 3306;
+  const password = env.MYSQL_PASSWORD ?? "";
+  const sslRaw = (env.MYSQL_SSL || "").trim().toLowerCase();
+  const ssl = sslRaw === "true" || sslRaw === "1" || sslRaw === "yes";
+  return {
+    host,
+    port,
+    database,
+    user,
+    password,
+    ssl
+  };
+}
+function escapeSqlLiteral(value) {
+  if (value === null || value === void 0) {
+    return "NULL";
+  }
+  if (typeof value === "boolean") {
+    return value ? "1" : "0";
+  }
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? String(value) : "0";
+  }
+  const str = String(value);
+  let escaped = "";
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    switch (ch) {
+      case "\0":
+        escaped += "\\0";
+        break;
+      case "\n":
+        escaped += "\\n";
+        break;
+      case "\r":
+        escaped += "\\r";
+        break;
+      case "\\":
+        escaped += "\\\\";
+        break;
+      case "'":
+        escaped += "\\'";
+        break;
+      case '"':
+        escaped += '\\"';
+        break;
+      case "":
+        escaped += "\\Z";
+        break;
+      default:
+        escaped += ch;
+    }
+  }
+  return `'${escaped}'`;
+}
+function buildReplaceRow(table, columns, values) {
+  const colsSql = columns.join(", ");
+  const valsSql = values.map(escapeSqlLiteral).join(", ");
+  return `REPLACE INTO ${table} (${colsSql}) VALUES (${valsSql});`;
+}
+function buildMysqlDumpSql(params) {
+  const { snapshot, users = [], includeSchema = true } = params;
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const lines = [
+    "-- BOKATRANS CMS - Full MySQL Export (phpMyAdmin Ready)",
+    `-- Generated at: ${nowIso}`,
+    "",
+    "SET NAMES utf8mb4;",
+    'SET SQL_MODE = "NO_AUTO_VALUE_ON_ZERO";',
+    ""
+  ];
+  if (includeSchema) {
+    lines.push(...MYSQL_DDL_STATEMENTS, "");
+  }
+  lines.push(
+    "-- 1. Pengaturan CMS",
+    buildReplaceRow(
+      "cms_settings",
+      ["id", "app_title", "company_name", "config_json", "updated_at"],
+      [
+        1,
+        snapshot.settings.appTitle || "BOKATRANS CMS",
+        snapshot.settings.companyName || "",
+        JSON.stringify(snapshot.settings),
+        nowIso
+      ]
+    ),
+    ""
+  );
+  if (users.length > 0) {
+    lines.push("-- 2. Pengguna Sistem");
+    users.forEach((u, idx) => {
+      lines.push(
+        buildReplaceRow(
+          "cms_users",
+          [
+            "id",
+            "name",
+            "username",
+            "role",
+            "active",
+            "permissions_json",
+            "crud_permissions_json",
+            "password_hash",
+            "salt",
+            "created_at",
+            "sort_order"
+          ],
+          [
+            u.id,
+            u.name,
+            u.username,
+            u.role,
+            u.active ? 1 : 0,
+            JSON.stringify(u.permissions || []),
+            u.crudPermissions ? JSON.stringify(u.crudPermissions) : null,
+            u.passwordHash,
+            u.salt,
+            u.createdAt || nowIso,
+            idx
+          ]
+        )
+      );
+    });
+    lines.push("");
+  }
+  if (snapshot.planShipments.length > 0) {
+    lines.push("-- 3. Plan Shipments");
+    snapshot.planShipments.forEach((p, idx) => {
+      lines.push(
+        buildReplaceRow(
+          "cms_plan_shipments",
+          [
+            "id",
+            "no_urut",
+            "nama_importir",
+            "no_invoice",
+            "no_bl",
+            "pod",
+            "eta",
+            "payload_json",
+            "created_at",
+            "sort_order"
+          ],
+          [
+            p.id,
+            Number(p.noUrut) || 0,
+            p.namaImportir || "",
+            p.noInvoice || "",
+            p.noBl || "",
+            p.pod || "",
+            p.eta || "",
+            JSON.stringify(p),
+            p.createdAt || nowIso,
+            idx
+          ]
+        )
+      );
+    });
+    lines.push("");
+  }
+  if (snapshot.shipments.length > 0) {
+    lines.push("-- 4. Data Shipments, Containers & Items");
+    snapshot.shipments.forEach((s, idx) => {
+      lines.push(
+        buildReplaceRow(
+          "cms_shipments",
+          [
+            "id",
+            "no_order",
+            "tahun",
+            "bulan",
+            "cnee",
+            "no_inv",
+            "no_bl",
+            "eta",
+            "status",
+            "no_aju",
+            "payload_json",
+            "created_at",
+            "updated_at",
+            "sort_order"
+          ],
+          [
+            s.id,
+            s.noOrder || "",
+            Number(s.tahun) || (/* @__PURE__ */ new Date()).getFullYear(),
+            s.bulan || "",
+            s.cnee || "",
+            s.noInv || "",
+            s.noBl || "",
+            s.eta || "",
+            s.status || "DRAFT",
+            s.noAju || "",
+            JSON.stringify(s),
+            s.createdAt || nowIso,
+            s.updatedAt || nowIso,
+            idx
+          ]
+        )
+      );
+      (s.containers || []).forEach((c, cIdx) => {
+        lines.push(
+          buildReplaceRow(
+            "cms_shipment_containers",
+            [
+              "id",
+              "shipment_id",
+              "no_container",
+              "ukuran",
+              "no_seal",
+              "pkgs_count",
+              "pkgs_unit",
+              "kgs",
+              "cbm",
+              "qty",
+              "sort_order"
+            ],
+            [
+              c.id,
+              s.id,
+              c.noContainer || "",
+              c.ukuran || "",
+              c.noSeal || "",
+              Number(c.pkgsCount) || 0,
+              c.pkgsUnit || "",
+              Number(c.kgs) || 0,
+              Number(c.cbm) || 0,
+              Number(c.qty) || 1,
+              cIdx
+            ]
+          )
+        );
+      });
+      (s.items || []).forEach((it, iIdx) => {
+        lines.push(
+          buildReplaceRow(
+            "cms_shipment_items",
+            [
+              "id",
+              "shipment_id",
+              "urutan",
+              "description",
+              "hs_code",
+              "pkgs",
+              "gross_weight",
+              "cbm",
+              "keterangan",
+              "sort_order"
+            ],
+            [
+              it.id,
+              s.id,
+              Number(it.urutan) || iIdx + 1,
+              it.description || "",
+              it.hsCode || "",
+              it.pkgs || "",
+              Number(it.grossWeight) || 0,
+              Number(it.cbm) || 0,
+              it.keterangan || "",
+              iIdx
+            ]
+          )
+        );
+      });
+    });
+    lines.push("");
+  }
+  if (snapshot.kepabeanan.length > 0) {
+    lines.push("-- 5. Kepabeanan PIB");
+    snapshot.kepabeanan.forEach((k, idx) => {
+      lines.push(
+        buildReplaceRow(
+          "cms_kepabeanan",
+          [
+            "id",
+            "shipment_id",
+            "no_order",
+            "cnee",
+            "no_aju",
+            "respon",
+            "nopen_pib",
+            "payload_json",
+            "updated_at",
+            "sort_order"
+          ],
+          [
+            k.id,
+            k.shipmentId || "",
+            k.noOrder || "",
+            k.cnee || "",
+            k.noAju || "",
+            k.respon || "",
+            k.nopenPib || "",
+            JSON.stringify(k),
+            k.updatedAt || nowIso,
+            idx
+          ]
+        )
+      );
+    });
+    lines.push("");
+  }
+  if (snapshot.suratJalanList.length > 0) {
+    lines.push("-- 6. Surat Jalan");
+    snapshot.suratJalanList.forEach((sj, idx) => {
+      lines.push(
+        buildReplaceRow(
+          "cms_surat_jalan",
+          [
+            "id",
+            "no_surat",
+            "tanggal_surat",
+            "shipment_id",
+            "no_order",
+            "importir",
+            "no_container",
+            "payload_json",
+            "created_at",
+            "sort_order"
+          ],
+          [
+            sj.id,
+            sj.noSurat || "",
+            sj.tanggalSurat || "",
+            sj.shipmentId || "",
+            sj.noOrder || "",
+            sj.importir || "",
+            sj.noContainer || "",
+            JSON.stringify(sj),
+            sj.createdAt || nowIso,
+            idx
+          ]
+        )
+      );
+    });
+    lines.push("");
+  }
+  if (snapshot.invoices.length > 0) {
+    lines.push("-- 7. Invoices & Debit Notes");
+    snapshot.invoices.forEach((inv, idx) => {
+      lines.push(
+        buildReplaceRow(
+          "cms_invoices",
+          [
+            "id",
+            "doc_type",
+            "no_invoice",
+            "tanggal_invoice",
+            "jatuh_tempo",
+            "shipment_id",
+            "no_order",
+            "cnee",
+            "currency",
+            "grand_total",
+            "status",
+            "payload_json",
+            "created_at",
+            "sort_order"
+          ],
+          [
+            inv.id,
+            inv.docType || "INVOICE",
+            inv.noInvoice || "",
+            inv.tanggalInvoice || "",
+            inv.jatuhTempo || "",
+            inv.shipmentId || "",
+            inv.noOrder || "",
+            inv.cnee || "",
+            inv.currency || "IDR",
+            Number(inv.grandTotal) || 0,
+            inv.status || "DRAFT",
+            JSON.stringify(inv),
+            inv.createdAt || nowIso,
+            idx
+          ]
+        )
+      );
+    });
+    lines.push("");
+  }
+  if (snapshot.alamatGudang.length > 0) {
+    lines.push("-- 8. Alamat Gudang");
+    snapshot.alamatGudang.forEach((ag, idx) => {
+      lines.push(
+        buildReplaceRow(
+          "cms_alamat_gudang",
+          ["id", "no_urut", "nama_gudang", "alamat_lengkap", "pic", "no_tlp", "sort_order"],
+          [
+            ag.id,
+            Number(ag.noUrut) || 0,
+            ag.namaGudang || "",
+            ag.alamatLengkap || "",
+            ag.pic || "",
+            ag.noTlp || "",
+            idx
+          ]
+        )
+      );
+    });
+    lines.push("");
+  }
+  if (snapshot.alamatPenagihan.length > 0) {
+    lines.push("-- 9. Alamat Penagihan");
+    snapshot.alamatPenagihan.forEach((ap, idx) => {
+      lines.push(
+        buildReplaceRow(
+          "cms_alamat_penagihan",
+          ["id", "no_urut", "cnee", "npwp", "alamat_cnee", "sort_order"],
+          [
+            ap.id,
+            Number(ap.noUrut) || 0,
+            ap.cnee || "",
+            ap.npwp || "",
+            ap.alamatCnee || "",
+            idx
+          ]
+        )
+      );
+    });
+    lines.push("");
+  }
+  const accounts = snapshot.accountingAccounts || [];
+  if (accounts.length > 0) {
+    lines.push("-- 10. Akun Kas & Bank Pembukuan");
+    accounts.forEach((acc, idx) => {
+      lines.push(
+        buildReplaceRow(
+          "cms_accounting_accounts",
+          [
+            "id",
+            "kode_akun",
+            "nama_akun",
+            "tipe",
+            "nomor_rekening",
+            "saldo_awal",
+            "aktif",
+            "payload_json",
+            "updated_at",
+            "sort_order"
+          ],
+          [
+            acc.id,
+            acc.kodeAkun || "",
+            acc.namaAkun || "",
+            acc.tipe || "BANK",
+            acc.nomorRekening || "",
+            Number(acc.saldoAwal) || 0,
+            acc.aktif ? 1 : 0,
+            JSON.stringify(acc),
+            acc.updatedAt || nowIso,
+            idx
+          ]
+        )
+      );
+    });
+    lines.push("");
+  }
+  const entries = snapshot.accountingEntries || [];
+  if (entries.length > 0) {
+    lines.push("-- 11. Transaksi Pembukuan");
+    entries.forEach((en, idx) => {
+      lines.push(
+        buildReplaceRow(
+          "cms_accounting_entries",
+          [
+            "id",
+            "no_bukti",
+            "tanggal",
+            "tipe",
+            "kategori",
+            "akun_id",
+            "nominal",
+            "status_pembayaran",
+            "no_order",
+            "no_invoice",
+            "payload_json",
+            "updated_at",
+            "sort_order"
+          ],
+          [
+            en.id,
+            en.noBukti || "",
+            en.tanggal || "",
+            en.tipe || "PENGELUARAN",
+            en.kategori || "",
+            en.akunId || "",
+            Number(en.nominal) || 0,
+            en.statusPembayaran || "LUNAS",
+            en.noOrder || "",
+            en.noInvoice || "",
+            JSON.stringify(en),
+            en.updatedAt || nowIso,
+            idx
+          ]
+        )
+      );
+    });
+    lines.push("");
+  }
+  if (snapshot.activityLogs.length > 0) {
+    lines.push("-- 12. Log Aktivitas");
+    snapshot.activityLogs.forEach((log, idx) => {
+      lines.push(
+        buildReplaceRow(
+          "cms_activity_logs",
+          [
+            "id",
+            "timestamp",
+            "date_str",
+            "time_str",
+            "username",
+            "user_name",
+            "role",
+            "module",
+            "action",
+            "details",
+            "sort_order"
+          ],
+          [
+            log.id,
+            log.timestamp || nowIso,
+            log.dateStr || "",
+            log.timeStr || "",
+            log.username || "",
+            log.userName || "",
+            log.role || "user",
+            log.module || "",
+            log.action || "UPDATE",
+            log.details || "",
+            idx
+          ]
+        )
+      );
+    });
+    lines.push("");
+  }
+  return lines.join("\n");
+}
+
+// src/utils/permissions.ts
+var FULL_CRUD = {
+  create: true,
+  read: true,
+  update: true,
+  delete: true
+};
+var NO_CRUD = {
+  create: false,
+  read: false,
+  update: false,
+  delete: false
+};
+var OPERATIONAL_MODULE_DEFS = [
+  { key: "dashboard", label: "Dashboard Operational", readOnlyModule: true },
+  { key: "plan_shipment", label: "Job Control: Plan Shipment" },
+  { key: "data_shipment", label: "Job Control: Data Shipment" },
+  { key: "kepabeanan", label: "Job Control: Data Kepabeanan (PIB)" },
+  { key: "generator_invoice", label: "Finance: Generator Invoice" },
+  { key: "list_invoice", label: "Finance: List Invoice" },
+  { key: "generator_surat_jalan", label: "Surat Jalan: Generator" },
+  { key: "list_surat_jalan", label: "Surat Jalan: List" },
+  { key: "alamat_gudang", label: "Alamat: Gudang" },
+  { key: "alamat_penagihan", label: "Alamat: Penagihan" },
+  {
+    key: "dashboard_pembukuan",
+    label: "Pembukuan: Dashboard Pembukuan",
+    readOnlyModule: true,
+    restrictedByDefault: true
+  },
+  {
+    key: "pembukuan",
+    label: "Pembukuan: Transaksi & Buku Besar",
+    restrictedByDefault: true
+  }
+];
+function sanitizeCrudMap(role, inputMap, fallbackPermissions) {
+  const result = {};
+  if (role === "super_admin") {
+    for (const m of OPERATIONAL_MODULE_DEFS) {
+      result[m.key] = m.readOnlyModule ? { create: false, read: true, update: false, delete: false } : { ...FULL_CRUD };
+    }
+    result.manajemen_user = { ...FULL_CRUD };
+    result.pengaturan_cms = { ...FULL_CRUD };
+    return result;
+  }
+  for (const m of OPERATIONAL_MODULE_DEFS) {
+    const raw = inputMap?.[m.key];
+    if (raw) {
+      const hasMutation = Boolean(raw.create || raw.update || raw.delete);
+      result[m.key] = {
+        create: m.readOnlyModule ? false : Boolean(raw.create),
+        read: Boolean(raw.read || hasMutation),
+        update: m.readOnlyModule ? false : Boolean(raw.update),
+        delete: m.readOnlyModule ? false : Boolean(raw.delete)
+      };
+    } else if (role === "admin" && !inputMap && !m.restrictedByDefault) {
+      result[m.key] = m.readOnlyModule ? { create: false, read: true, update: false, delete: false } : { ...FULL_CRUD };
+    } else if (fallbackPermissions && fallbackPermissions.includes(m.key)) {
+      result[m.key] = m.readOnlyModule ? { create: false, read: true, update: false, delete: false } : { ...FULL_CRUD };
+    } else {
+      result[m.key] = { ...NO_CRUD };
+    }
+  }
+  return result;
+}
+function deriveModulePermissions(crudMap, role) {
+  if (role === "super_admin") {
+    return [
+      ...OPERATIONAL_MODULE_DEFS.map((m) => m.key),
+      "manajemen_user",
+      "pengaturan_cms"
+    ];
+  }
+  const list = [];
+  for (const m of OPERATIONAL_MODULE_DEFS) {
+    const c = crudMap[m.key];
+    if (c && (c.read || c.create || c.update || c.delete)) {
+      list.push(m.key);
+    }
+  }
+  return list;
+}
+function getModuleCrud(user, module) {
+  if (!user) return NO_CRUD;
+  if (user.role === "super_admin") return FULL_CRUD;
+  if (module === "manajemen_user" || module === "pengaturan_cms") return NO_CRUD;
+  if (user.crudPermissions && typeof user.crudPermissions === "object") {
+    const explicit = user.crudPermissions[module];
+    if (explicit) {
+      return {
+        create: Boolean(explicit.create),
+        read: Boolean(explicit.read || explicit.create || explicit.update || explicit.delete),
+        update: Boolean(explicit.update),
+        delete: Boolean(explicit.delete)
+      };
+    }
+    return NO_CRUD;
+  }
+  const def = OPERATIONAL_MODULE_DEFS.find((m) => m.key === module);
+  if (user.role === "admin" && !def?.restrictedByDefault) return FULL_CRUD;
+  if (Array.isArray(user.permissions) && user.permissions.includes(module)) {
+    return def?.readOnlyModule ? { create: false, read: true, update: false, delete: false } : FULL_CRUD;
+  }
+  return NO_CRUD;
+}
+
+// src/utils/seedData.ts
+function addDaysIso(baseDate, days) {
+  const d = new Date(baseDate);
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+function createInitialSnapshot() {
+  const now = /* @__PURE__ */ new Date();
+  const eta1 = addDaysIso(now, 1);
+  const eta2 = addDaysIso(now, 2);
+  const eta3 = addDaysIso(now, 3);
+  const eta5 = addDaysIso(now, 6);
+  const todayStr = now.toISOString().slice(0, 10);
+  return {
+    settings: {
+      appTitle: "BOKATRANS CMS",
+      appLogoUrl: "/assets/aistudio/BOKA_TRANS_icon_animated_e1566d79.gif",
+      companyName: "PT. BOKA TRANS MARITIM",
+      companyAddress: "Jl. Yos Sudarso Kav. 88, Sunter Jaya, Tanjung Priok, Jakarta Utara 14350",
+      companyPhone: "(021) 6530-8841",
+      companyEmail: "exim@bokatrans.com",
+      companyNpwp: "02.845.192.4-043.000",
+      kopLogoUrl: "/assets/aistudio/Logo_BOKA_TRANS_f495ddaa.png",
+      bankCompanyName: "PT. BOKA TRANS MARITIM",
+      bankName: "Bank Mandiri KCP Sunter",
+      bankAddress: "Jl. Yos Sudarso Kav. 88, Sunter Jaya, Jakarta Utara 14350",
+      bankAccountNumber: "120-00-8841299-1",
+      companyStampUrl: "",
+      defaultSignatureUrl: "",
+      gasWebAppUrl: "",
+      autoSyncGoogleSheet: true,
+      invoiceTaxOptions: {
+        ppnOptions: [
+          { id: "ppn-0", rate: 0, label: "0% (Non PPN)" },
+          { id: "ppn-1_1", rate: 1.1, label: "1.1% (Freight/Jasa)" },
+          { id: "ppn-11", rate: 11, label: "11% (PPN Umum)" }
+        ],
+        pph23Options: [
+          { id: "pph-0", rate: 0, label: "0% (Tanpa PPh 23)" },
+          { id: "pph-2", rate: 2, label: "2% (Jasa Non-Reimburse)" }
+        ]
+      },
+      customShipmentColumns: [
+        { id: "col-1", key: "no_aju_asuransi", label: "No. Polis Asuransi", type: "text" }
+      ],
+      shipmentFieldOptions: {
+        users: ["Bpk. Darmawan (SCM)", "Ibu Clarissa (Import)", "Ibu Novi (Exim)"],
+        ppjk: ["PT. BOKA TRANS MARITIM"],
+        pods: ["JAKARTA", "SEMARANG", "SURABAYA"],
+        workTypes: [
+          "Customs Clearance",
+          "Trucking",
+          "Undername / QQ",
+          "All-In Import Door to Door",
+          "Customs Clearance (Jalur Merah)",
+          "Customs Clearance + Trucking"
+        ],
+        vendors: [
+          "PT. ARTHA LOGISTIK PRIMA",
+          "CV. SURYA TRANS NUSANTARA",
+          "PT. SEMARANG PORT TRANS"
+        ]
+      }
+    },
+    alamatGudang: [
+      {
+        id: "wh-1",
+        noUrut: 1,
+        namaGudang: "Gudang Utama Cikarang (Cikarang Dry Port)",
+        alamatLengkap: "Kawasan Industri Jababeka Tahap III, Jl. Tekno Boulevard Blok B2 No. 14, Cikarang, Bekasi 17530",
+        pic: "Bpk. Hendra Kusuma",
+        noTlp: "0812-8840-1122"
+      },
+      {
+        id: "wh-2",
+        noUrut: 2,
+        namaGudang: "Gudang Marunda Center Blok E",
+        alamatLengkap: "Jl. Marunda Makmur Blok E-09, Tarumajaya, Kab. Bekasi, Jawa Barat 17214",
+        pic: "Ibu Ratna Sari",
+        noTlp: "0813-9021-4455"
+      },
+      {
+        id: "wh-3",
+        noUrut: 3,
+        namaGudang: "Gudang Kendal Industrial Park",
+        alamatLengkap: "Kawasan Industri Kendal Jl. Arteri Utama Kav. 18, Brangsong, Kendal, Jawa Tengah 51371",
+        pic: "Bpk. Agung Wibowo",
+        noTlp: "0856-4112-7788"
+      }
+    ],
+    alamatPenagihan: [
+      {
+        id: "bill-1",
+        noUrut: 1,
+        cnee: "PT. NUSANTARA ELEKTRONIK MAJU",
+        npwp: "01.432.891.2-054.000",
+        alamatCnee: "Jl. Jenderal Sudirman Kav. 52-53, SCBD Lot 10, Jakarta Selatan 12190"
+      },
+      {
+        id: "bill-2",
+        noUrut: 2,
+        cnee: "PT. SINAR TEKSTIL MANDIRI",
+        npwp: "02.119.540.8-503.000",
+        alamatCnee: "Jl. Raya Solo-Sragen Km 11, Kebakkramat, Karanganyar, Jawa Tengah 57762"
+      },
+      {
+        id: "bill-3",
+        noUrut: 3,
+        cnee: "PT. JAVA MESIN INDUSTRI",
+        npwp: "03.671.228.5-614.000",
+        alamatCnee: "Kawasan Industri SIER, Jl. Rungkut Industri III No. 27, Surabaya 60293"
+      }
+    ],
+    planShipments: [
+      {
+        id: "plan-1",
+        noUrut: 1,
+        tglEmailDiterima: "2026-12-04",
+        namaImportir: "PT. NUSANTARA ELEKTRONIK MAJU",
+        noInvoice: "INV-SH-2026/881",
+        tglInvoice: "2026-12-02",
+        party: "2x40ft",
+        noBl: "COSU6391827410",
+        tglBl: "2026-12-03",
+        pod: "JAKARTA",
+        eta: eta1,
+        docChecked: true,
+        docDate: "2026-12-04",
+        pabeanChecked: true,
+        pabeanDate: "2026-12-06",
+        reqPibChecked: true,
+        reqPibDate: "2026-12-07",
+        pengirimanChecked: true,
+        pengirimanDate: "2026-12-08",
+        createdAt: "2026-12-04T09:15:00Z"
+      },
+      {
+        id: "plan-2",
+        noUrut: 2,
+        tglEmailDiterima: "2026-12-06",
+        namaImportir: "PT. SINAR TEKSTIL MANDIRI",
+        noInvoice: "INV-NS-2026/409",
+        tglInvoice: "2026-12-05",
+        party: "1x40ft",
+        noBl: "OOLU2719044120",
+        tglBl: "2026-12-05",
+        pod: "SEMARANG",
+        eta: eta2,
+        docChecked: true,
+        docDate: "2026-12-07",
+        pabeanChecked: true,
+        pabeanDate: "2026-12-09",
+        reqPibChecked: true,
+        reqPibDate: "2026-12-10",
+        pengirimanChecked: false,
+        pengirimanDate: "",
+        createdAt: "2026-12-06T11:20:00Z"
+      },
+      {
+        id: "plan-3",
+        noUrut: 3,
+        tglEmailDiterima: "2026-12-08",
+        namaImportir: "PT. JAVA MESIN INDUSTRI",
+        noInvoice: "INV-NB-2026/552",
+        tglInvoice: "2026-12-07",
+        party: "1x20ft",
+        noBl: "MAEU912837461",
+        tglBl: "2026-12-07",
+        pod: "SURABAYA",
+        eta: eta3,
+        docChecked: true,
+        docDate: "2026-12-09",
+        pabeanChecked: true,
+        pabeanDate: "2026-12-11",
+        reqPibChecked: false,
+        reqPibDate: "",
+        pengirimanChecked: false,
+        pengirimanDate: "",
+        createdAt: "2026-12-08T14:00:00Z"
+      },
+      {
+        id: "plan-4",
+        noUrut: 4,
+        tglEmailDiterima: "2026-12-10",
+        namaImportir: "PT. NUSANTARA ELEKTRONIK MAJU",
+        noInvoice: "INV-GZ-2026/918",
+        tglInvoice: "2026-12-09",
+        party: "LCL",
+        noBl: "SITU261209881",
+        tglBl: "2026-12-09",
+        pod: "JAKARTA",
+        eta: eta5,
+        docChecked: true,
+        docDate: "2026-12-11",
+        pabeanChecked: false,
+        pabeanDate: "",
+        reqPibChecked: false,
+        reqPibDate: "",
+        pengirimanChecked: false,
+        pengirimanDate: "",
+        createdAt: "2026-12-10T08:40:00Z"
+      }
+    ],
+    shipments: [
+      {
+        id: "shp-1",
+        noOrder: "26001",
+        tahun: 2026,
+        bulan: "Oktober",
+        userPemberiKerja: "Bpk. Darmawan (SCM)",
+        cnee: "PT. NUSANTARA ELEKTRONIK MAJU",
+        noInv: "INV-SH-2026/710",
+        noBl: "COSU6391002211",
+        tglBl: "2026-10-02",
+        eta: "2026-10-12",
+        status: "SELESAI",
+        noAju: "000020-010293-20261009-001102",
+        doStatus: "Release",
+        ppjk: "PT. BOKA TRANS MARITIM",
+        vessel: "MV. WAN HAI 512 / V.084S",
+        pol: "SHANGHAI, CHINA",
+        pod: "JAKARTA",
+        acceptDocDate: "2026-10-05",
+        receivedDocDate: "2026-10-06",
+        deliveryDate: "2026-10-15",
+        workType: "Customs Clearance + Trucking",
+        vendor: "PT. ARTHA LOGISTIK PRIMA",
+        containers: [
+          {
+            id: "cnt-101",
+            shipmentId: "shp-1",
+            noContainer: "CSNU7182930",
+            ukuran: "40ft",
+            noSeal: "CN884120",
+            pkgsCount: 420,
+            pkgsUnit: "Cartons",
+            kgs: 14200,
+            cbm: 54.5,
+            qty: 1
+          }
+        ],
+        items: [
+          {
+            id: "itm-101",
+            shipmentId: "shp-1",
+            urutan: 1,
+            description: "LED Display Panel Module 24 Inch",
+            hsCode: "8528.59.10",
+            pkgs: "420 Cartons",
+            grossWeight: 14200,
+            cbm: 54.5,
+            keterangan: "Fragile / Palletized"
+          }
+        ],
+        customFields: { no_aju_asuransi: "POL-2026-9910" },
+        createdAt: "2026-10-05T09:00:00Z",
+        updatedAt: "2026-10-16T10:30:00Z"
+      },
+      {
+        id: "shp-2",
+        noOrder: "26002",
+        tahun: 2026,
+        bulan: "November",
+        userPemberiKerja: "Ibu Clarissa (Import)",
+        cnee: "PT. JAVA MESIN INDUSTRI",
+        noInv: "INV-NB-2026/312",
+        noBl: "MAEU908172635",
+        tglBl: "2026-11-04",
+        eta: "2026-11-16",
+        status: "INVOICE",
+        noAju: "000020-010293-20261112-004418",
+        doStatus: "Release",
+        ppjk: "PT. BOKA TRANS MARITIM",
+        vessel: "MV. MAERSK SENTOSA / V.644E",
+        pol: "NINGBO, CHINA",
+        pod: "SURABAYA",
+        acceptDocDate: "2026-11-08",
+        receivedDocDate: "2026-11-09",
+        deliveryDate: "2026-11-20",
+        workType: "All-In Import Door to Door",
+        vendor: "CV. SURYA TRANS NUSANTARA",
+        containers: [
+          {
+            id: "cnt-201",
+            shipmentId: "shp-2",
+            noContainer: "MSKU4419082",
+            ukuran: "20ft",
+            noSeal: "MK552019",
+            pkgsCount: 18,
+            pkgsUnit: "Crates",
+            kgs: 11800,
+            cbm: 26.4,
+            qty: 1
+          }
+        ],
+        items: [
+          {
+            id: "itm-201",
+            shipmentId: "shp-2",
+            urutan: 1,
+            description: "CNC Milling Machine Components & Servo Motor",
+            hsCode: "8459.61.00",
+            pkgs: "18 Crates",
+            grossWeight: 11800,
+            cbm: 26.4,
+            keterangan: "Wooden Case ISPM-15"
+          }
+        ],
+        customFields: { no_aju_asuransi: "POL-2026-1044" },
+        createdAt: "2026-11-08T10:15:00Z",
+        updatedAt: "2026-11-22T16:10:00Z"
+      },
+      {
+        id: "shp-3",
+        noOrder: "26003",
+        tahun: 2026,
+        bulan: "",
+        userPemberiKerja: "Bpk. Darmawan (SCM)",
+        cnee: "PT. NUSANTARA ELEKTRONIK MAJU",
+        noInv: "INV-SH-2026/881",
+        noBl: "COSU6391827410",
+        tglBl: "2026-12-03",
+        eta: eta1,
+        status: "SPPB",
+        noAju: "000020-010293-20261208-008812",
+        doStatus: "Release",
+        ppjk: "PT. BOKA TRANS MARITIM",
+        vessel: "MV. COSCO JAKARTA / V.119W",
+        pol: "NANSHA, CHINA",
+        pod: "JAKARTA",
+        acceptDocDate: "2026-12-04",
+        receivedDocDate: "2026-12-05",
+        deliveryDate: "",
+        workType: "Customs Clearance + Trucking",
+        vendor: "PT. ARTHA LOGISTIK PRIMA",
+        containers: [
+          {
+            id: "cnt-301",
+            shipmentId: "shp-3",
+            noContainer: "CBHU8819204",
+            ukuran: "40ft",
+            noSeal: "CS991021",
+            pkgsCount: 310,
+            pkgsUnit: "Cartons",
+            kgs: 12400,
+            cbm: 58,
+            qty: 1
+          },
+          {
+            id: "cnt-302",
+            shipmentId: "shp-3",
+            noContainer: "CBHU8819205",
+            ukuran: "40ft",
+            noSeal: "CS991022",
+            pkgsCount: 280,
+            pkgsUnit: "Cartons",
+            kgs: 11100,
+            cbm: 52.2,
+            qty: 1
+          }
+        ],
+        items: [
+          {
+            id: "itm-301",
+            shipmentId: "shp-3",
+            urutan: 1,
+            description: "Smart Inverter Power Board PCB Assembly",
+            hsCode: "8537.10.99",
+            pkgs: "350 Cartons",
+            grossWeight: 13200,
+            cbm: 62,
+            keterangan: "Anti-static packaging"
+          },
+          {
+            id: "itm-302",
+            shipmentId: "shp-3",
+            urutan: 2,
+            description: "Aluminum Heat Sink Extrusion Profile",
+            hsCode: "7604.29.90",
+            pkgs: "240 Cartons",
+            grossWeight: 10300,
+            cbm: 48.2,
+            keterangan: "Strapped on pallets"
+          }
+        ],
+        customFields: { no_aju_asuransi: "POL-2026-1188" },
+        createdAt: "2026-12-07T11:00:00Z",
+        updatedAt: "2026-12-11T14:20:00Z"
+      },
+      {
+        id: "shp-4",
+        noOrder: "26004",
+        tahun: 2026,
+        bulan: "",
+        userPemberiKerja: "Ibu Novi (Exim)",
+        cnee: "PT. SINAR TEKSTIL MANDIRI",
+        noInv: "INV-NS-2026/409",
+        noBl: "OOLU2719044120",
+        tglBl: "2026-12-05",
+        eta: eta2,
+        status: "SPJM",
+        noAju: "000020-010293-20261210-009105",
+        doStatus: "On Proses",
+        ppjk: "PT. BOKA TRANS MARITIM",
+        vessel: "MV. OOCL INDONESIA / V.042S",
+        pol: "QINGDAO, CHINA",
+        pod: "SEMARANG",
+        acceptDocDate: "2026-12-06",
+        receivedDocDate: "2026-12-07",
+        deliveryDate: "",
+        workType: "Customs Clearance (Jalur Merah)",
+        vendor: "PT. SEMARANG PORT TRANS",
+        containers: [
+          {
+            id: "cnt-401",
+            shipmentId: "shp-4",
+            noContainer: "OOLU7712093",
+            ukuran: "40ft",
+            noSeal: "OL441982",
+            pkgsCount: 195,
+            pkgsUnit: "Roll",
+            kgs: 16500,
+            cbm: 61.5,
+            qty: 1
+          }
+        ],
+        items: [
+          {
+            id: "itm-401",
+            shipmentId: "shp-4",
+            urutan: 1,
+            description: "Polyester Filament Woven Fabric Dyed",
+            hsCode: "5407.52.00",
+            pkgs: "195 Roll",
+            grossWeight: 16500,
+            cbm: 61.5,
+            keterangan: "Moisture barrier wrap"
+          }
+        ],
+        customFields: { no_aju_asuransi: "POL-2026-1204" },
+        createdAt: "2026-12-10T08:30:00Z",
+        updatedAt: "2026-12-11T17:00:00Z"
+      },
+      {
+        id: "shp-5",
+        noOrder: "25089",
+        tahun: 2025,
+        bulan: "Desember",
+        userPemberiKerja: "Ibu Clarissa (Import)",
+        cnee: "PT. JAVA MESIN INDUSTRI",
+        noInv: "INV-NB-2025/991",
+        noBl: "MAEU881002914",
+        tglBl: "2025-12-01",
+        eta: "2025-12-12",
+        status: "SELESAI",
+        noAju: "000020-010293-20251209-009812",
+        doStatus: "Release",
+        ppjk: "PT. BOKA TRANS MARITIM",
+        vessel: "MV. MAERSK KOBE / V.550E",
+        pol: "BUSAN, KOREA",
+        pod: "SURABAYA",
+        acceptDocDate: "2025-12-03",
+        receivedDocDate: "2025-12-04",
+        deliveryDate: "2025-12-16",
+        workType: "Customs Clearance + Trucking",
+        vendor: "CV. SURYA TRANS NUSANTARA",
+        containers: [
+          {
+            id: "cnt-501",
+            shipmentId: "shp-5",
+            noContainer: "MSKU9901234",
+            ukuran: "20ft",
+            noSeal: "MK102938",
+            pkgsCount: 12,
+            pkgsUnit: "Pallet",
+            kgs: 9800,
+            cbm: 22,
+            qty: 1
+          }
+        ],
+        items: [
+          {
+            id: "itm-501",
+            shipmentId: "shp-5",
+            urutan: 1,
+            description: "Industrial Hydraulic Press Valve Assembly",
+            hsCode: "8481.20.90",
+            pkgs: "12 Pallet",
+            grossWeight: 9800,
+            cbm: 22,
+            keterangan: "Heavy machinery parts"
+          }
+        ],
+        customFields: { no_aju_asuransi: "POL-2025-8812" },
+        createdAt: "2025-12-03T10:00:00Z",
+        updatedAt: "2025-12-18T12:00:00Z"
+      }
+    ],
+    kepabeanan: [
+      {
+        id: "pib-1",
+        shipmentId: "shp-1",
+        noOrder: "26001",
+        cnee: "PT. NUSANTARA ELEKTRONIK MAJU",
+        noAju: "000020-010293-20261009-001102",
+        respon: "SPPB",
+        tglNhi: "",
+        nopenPib: "412091",
+        tglPib: "2026-10-09",
+        tglResponPib: "2026-10-10",
+        tglPemeriksaan: "",
+        tglNpdDnp: "",
+        tglSubmitNpdDnp: "",
+        tglSptnp: "",
+        tglSppb: "2026-10-11",
+        updatedAt: "2026-10-11T15:00:00Z"
+      },
+      {
+        id: "pib-2",
+        shipmentId: "shp-2",
+        noOrder: "26002",
+        cnee: "PT. JAVA MESIN INDUSTRI",
+        noAju: "000020-010293-20261112-004418",
+        respon: "SPJK",
+        tglNhi: "",
+        nopenPib: "509182",
+        tglPib: "2026-11-12",
+        tglResponPib: "2026-11-13",
+        tglPemeriksaan: "",
+        tglNpdDnp: "2026-11-14",
+        tglSubmitNpdDnp: "2026-11-15",
+        tglSptnp: "",
+        tglSppb: "2026-11-17",
+        updatedAt: "2026-11-17T14:20:00Z"
+      },
+      {
+        id: "pib-3",
+        shipmentId: "shp-3",
+        noOrder: "26003",
+        cnee: "PT. NUSANTARA ELEKTRONIK MAJU",
+        noAju: "000020-010293-20261208-008812",
+        respon: "SPPB",
+        tglNhi: "",
+        nopenPib: "618902",
+        tglPib: "2026-12-08",
+        tglResponPib: "2026-12-09",
+        tglPemeriksaan: "",
+        tglNpdDnp: "",
+        tglSubmitNpdDnp: "",
+        tglSptnp: "",
+        tglSppb: "2026-12-10",
+        updatedAt: "2026-12-10T11:30:00Z"
+      },
+      {
+        id: "pib-4",
+        shipmentId: "shp-4",
+        noOrder: "26004",
+        cnee: "PT. SINAR TEKSTIL MANDIRI",
+        noAju: "000020-010293-20261210-009105",
+        respon: "SPJM",
+        tglNhi: "",
+        nopenPib: "620114",
+        tglPib: "2026-12-10",
+        tglResponPib: "2026-12-11",
+        tglPemeriksaan: "2026-12-12",
+        tglNpdDnp: "",
+        tglSubmitNpdDnp: "",
+        tglSptnp: "",
+        tglSppb: "",
+        updatedAt: "2026-12-11T17:00:00Z"
+      }
+    ],
+    suratJalanList: [
+      {
+        id: "sj-1",
+        noSurat: "SJ/26003-A/BOKAMT/XII/2026",
+        tanggalSurat: todayStr,
+        shipmentId: "shp-3",
+        noOrder: "26003",
+        containerId: "cnt-301",
+        importir: "PT. NUSANTARA ELEKTRONIK MAJU",
+        pol: "NANSHA, CHINA",
+        vessel: "MV. COSCO JAKARTA / V.119W",
+        eta: eta1,
+        noPolisiTruck: "B 9412 UXZ",
+        noContainer: "CBHU8819204",
+        noSeal: "CS991021",
+        noBl: "COSU6391827410",
+        party: "1x40ft",
+        pkgsSummary: "310 Cartons",
+        gwSummary: "12400 KGS",
+        cbmSummary: "58.0 CBM",
+        warehouseId: "wh-1",
+        tujuanBongkarNama: "Gudang Utama Cikarang (Cikarang Dry Port)",
+        tujuanBongkarAlamat: "Kawasan Industri Jababeka Tahap III, Jl. Tekno Boulevard Blok B2 No. 14, Cikarang, Bekasi 17530",
+        tujuanBongkarPic: "Bpk. Hendra Kusuma (0812-8840-1122)",
+        items: [
+          {
+            description: "Smart Inverter Power Board PCB Assembly",
+            hsCode: "8537.10.99",
+            pkgs: "200 Cartons",
+            grossWeight: "7200",
+            cbm: "33.0",
+            keterangan: "Container 1/2"
+          },
+          {
+            description: "Aluminum Heat Sink Extrusion Profile",
+            hsCode: "7604.29.90",
+            pkgs: "110 Cartons",
+            grossWeight: "5200",
+            cbm: "25.0",
+            keterangan: "Palletized"
+          },
+          { description: "", hsCode: "", pkgs: "", grossWeight: "", cbm: "", keterangan: "" },
+          { description: "", hsCode: "", pkgs: "", grossWeight: "", cbm: "", keterangan: "" },
+          { description: "", hsCode: "", pkgs: "", grossWeight: "", cbm: "", keterangan: "" }
+        ],
+        pengirim: "PT. BOKA TRANS MARITIM",
+        supirTruck: "Suherman",
+        penerima: "Bpk. Hendra Kusuma",
+        createdBy: "System",
+        createdAt: "2026-12-11T14:45:00Z"
+      }
+    ],
+    invoices: [
+      {
+        id: "inv-1",
+        docType: "INVOICE",
+        noInvoice: "INV/BKM/XI/2026/002",
+        tanggalInvoice: "2026-11-22",
+        jatuhTempo: "2026-12-06",
+        shipmentId: "shp-2",
+        noOrder: "26002",
+        refNoInvoice: "INV-NB-2026/312",
+        refDate: "2026-11-04",
+        noBl: "MAEU908172635",
+        noAju: "000020-010293-20261112-004418",
+        vessel: "MV. MAERSK SENTOSA / V.644E",
+        pol: "NINGBO, CHINA",
+        pod: "SURABAYA",
+        cargoType: "FCL (1x20ft)",
+        gwKgs: "11.800 KGS",
+        cbm: "26.4 CBM",
+        party: "1x20ft",
+        billingId: "bill-3",
+        cnee: "PT. JAVA MESIN INDUSTRI",
+        npwp: "03.671.228.5-614.000",
+        alamatCnee: "Kawasan Industri SIER, Jl. Rungkut Industri III No. 27, Surabaya 60293",
+        shippingCnee: "PT. JAVA MESIN INDUSTRI",
+        shippingAddress: "Kawasan Industri SIER, Jl. Rungkut Industri III No. 27, Surabaya 60293",
+        currency: "IDR",
+        items: [
+          {
+            id: "inv-itm-1",
+            deskripsi: "Jasa Customs Clearance Import (PPJK) 1x20ft",
+            kategori: "Jasa Import / Clearance",
+            qty: 1,
+            satuan: "Job",
+            hargaSatuan: 35e5,
+            jumlah: 35e5
+          },
+          {
+            id: "inv-itm-2",
+            deskripsi: "Trucking Trailer Surabaya Port - SIER Rungkut",
+            kategori: "Trucking & Handling",
+            qty: 1,
+            satuan: "Rit",
+            hargaSatuan: 275e4,
+            jumlah: 275e4
+          },
+          {
+            id: "inv-itm-3",
+            deskripsi: "Biaya Penebusan DO & Admin Pelayaran (Reimbursement)",
+            kategori: "Reimbursement",
+            qty: 1,
+            satuan: "Doc",
+            hargaSatuan: 185e4,
+            jumlah: 185e4
+          }
+        ],
+        subtotal: 81e5,
+        ppnRate: 1.1,
+        ppnAmount: 89100,
+        pph23Rate: 2,
+        pph23Amount: 125e3,
+        grandTotal: 8064100,
+        status: "UNPAID",
+        bankCompanyName: "PT. BOKA TRANS MARITIM",
+        bankName: "Bank Mandiri KCP Sunter",
+        bankAddress: "Jl. Yos Sudarso Kav. 88, Sunter Jaya, Jakarta Utara 14350",
+        bankAccountNumber: "120-00-8841299-1",
+        makerName: "System",
+        signatureUrl: "",
+        stampUrl: "",
+        billingNote: "Mohon melakukan pembayaran sebelum tanggal jatuh tempo sesuai nominal tagihan.",
+        catatan: "Bukti transfer harap dikirimkan ke email exim@bokatrans.com dengan mencantumkan No. Invoice.",
+        createdBy: "System",
+        createdAt: "2026-11-22T16:15:00Z"
+      }
+    ],
+    activityLogs: [
+      {
+        id: "log-1",
+        timestamp: "2026-12-11T17:00:00Z",
+        dateStr: "2026-12-11",
+        timeStr: "17:00:00",
+        username: "system",
+        userName: "Inisialisasi Sistem",
+        role: "super_admin",
+        module: "Kepabeanan (PIB)",
+        action: "UPDATE",
+        details: "Update respon PIB No. Order 26004 menjadi SPJM (Pemeriksaan 12 Des 2026)"
+      },
+      {
+        id: "log-2",
+        timestamp: "2026-12-11T14:45:00Z",
+        dateStr: "2026-12-11",
+        timeStr: "14:45:00",
+        username: "system",
+        userName: "Inisialisasi Sistem",
+        role: "super_admin",
+        module: "Surat Jalan",
+        action: "CREATE",
+        details: "Terbitkan Surat Jalan SJ/26003-A/BOKAMT/XII/2026 untuk CBHU8819204"
+      }
+    ],
+    accountingAccounts: [
+      {
+        id: "acc-kas-1",
+        kodeAkun: "1101",
+        namaAkun: "Kas Kecil Operasional",
+        tipe: "KAS",
+        nomorRekening: "-",
+        saldoAwal: 25e6,
+        mataUang: "IDR",
+        aktif: true,
+        catatan: "Kas tunai operasional pelabuhan & lapangan",
+        updatedAt: "2026-10-01T08:00:00Z"
+      },
+      {
+        id: "acc-bank-1",
+        kodeAkun: "1102",
+        namaAkun: "Bank Mandiri KCP Sunter",
+        tipe: "BANK",
+        nomorRekening: "120-00-8841299-1",
+        saldoAwal: 185e6,
+        mataUang: "IDR",
+        aktif: true,
+        catatan: "Rekening giro utama penerimaan invoice & pembayaran vendor",
+        updatedAt: "2026-10-01T08:00:00Z"
+      },
+      {
+        id: "acc-bank-2",
+        kodeAkun: "1103",
+        namaAkun: "Bank BCA Operasional",
+        tipe: "BANK",
+        nomorRekening: "419-301-8890",
+        saldoAwal: 645e5,
+        mataUang: "IDR",
+        aktif: true,
+        catatan: "Rekening cadangan & pembayaran pajak/DO pelayaran",
+        updatedAt: "2026-10-01T08:00:00Z"
+      }
+    ],
+    accountingEntries: [
+      {
+        id: "acc-ent-1",
+        noBukti: "BKM-202610-0001",
+        tanggal: "2026-10-18",
+        tipe: "PEMASUKAN",
+        kategori: "Pendapatan Jasa Import / PPJK",
+        akunId: "acc-bank-1",
+        akunNama: "Bank Mandiri KCP Sunter",
+        nominal: 1685e4,
+        statusPembayaran: "LUNAS",
+        tanggalLunas: "2026-10-18",
+        shipmentId: "shp-1",
+        noOrder: "26001",
+        pihakTerkait: "PT. NUSANTARA ELEKTRONIK MAJU",
+        metodePembayaran: "Transfer Bank",
+        referensi: "TRF-20261018-991",
+        uraian: "Pelunasan jasa customs clearance & trucking 1x40ft Order 26001",
+        catatan: "Pembayaran diterima penuh setelah SPPB & delivery",
+        createdBy: "System",
+        createdAt: "2026-10-18T10:00:00Z",
+        updatedAt: "2026-10-18T10:00:00Z"
+      },
+      {
+        id: "acc-ent-2",
+        noBukti: "BKK-202610-0001",
+        tanggal: "2026-10-15",
+        tipe: "PENGELUARAN",
+        kategori: "Biaya Trucking & Armada",
+        akunId: "acc-bank-1",
+        akunNama: "Bank Mandiri KCP Sunter",
+        nominal: 42e5,
+        statusPembayaran: "LUNAS",
+        tanggalLunas: "2026-10-15",
+        shipmentId: "shp-1",
+        noOrder: "26001",
+        pihakTerkait: "PT. ARTHA LOGISTIK PRIMA",
+        metodePembayaran: "Transfer Bank",
+        referensi: "VP-202610-102",
+        uraian: "Biaya sewa trailer 40ft Tanjung Priok - Cikarang Order 26001",
+        createdBy: "System",
+        createdAt: "2026-10-15T14:20:00Z",
+        updatedAt: "2026-10-15T14:20:00Z"
+      },
+      {
+        id: "acc-ent-3",
+        noBukti: "BKK-202610-0002",
+        tanggal: "2026-10-11",
+        tipe: "PENGELUARAN",
+        kategori: "Biaya Pelayaran, DO & Port Charges",
+        akunId: "acc-bank-2",
+        akunNama: "Bank BCA Operasional",
+        nominal: 315e4,
+        statusPembayaran: "LUNAS",
+        tanggalLunas: "2026-10-11",
+        shipmentId: "shp-1",
+        noOrder: "26001",
+        pihakTerkait: "COSCO SHIPPING LINES INDONESIA",
+        metodePembayaran: "Virtual Account",
+        referensi: "DO-COSU-8812",
+        uraian: "Penebusan DO, administrasi THC & container deposit Order 26001",
+        createdBy: "System",
+        createdAt: "2026-10-11T11:30:00Z",
+        updatedAt: "2026-10-11T11:30:00Z"
+      },
+      {
+        id: "acc-ent-4",
+        noBukti: "BKK-202611-0001",
+        tanggal: "2026-11-18",
+        tipe: "PENGELUARAN",
+        kategori: "Biaya Trucking & Armada",
+        akunId: "acc-bank-1",
+        akunNama: "Bank Mandiri KCP Sunter",
+        nominal: 235e4,
+        statusPembayaran: "HUTANG",
+        tanggalJatuhTempo: "2026-12-20",
+        shipmentId: "shp-2",
+        noOrder: "26002",
+        pihakTerkait: "CV. SURYA TRANS NUSANTARA",
+        metodePembayaran: "Transfer Bank",
+        referensi: "TAG-STN-2611",
+        uraian: "Tagihan vendor trucking 1x20ft Tanjung Perak - SIER Rungkut Order 26002",
+        catatan: "Menunggu pelunasan termin 30 hari vendor",
+        createdBy: "System",
+        createdAt: "2026-11-18T09:45:00Z",
+        updatedAt: "2026-11-18T09:45:00Z"
+      },
+      {
+        id: "acc-ent-5",
+        noBukti: "BKK-202611-0002",
+        tanggal: "2026-11-15",
+        tipe: "PENGELUARAN",
+        kategori: "Biaya Pelayaran, DO & Port Charges",
+        akunId: "acc-bank-2",
+        akunNama: "Bank BCA Operasional",
+        nominal: 185e4,
+        statusPembayaran: "LUNAS",
+        tanggalLunas: "2026-11-15",
+        shipmentId: "shp-2",
+        noOrder: "26002",
+        pihakTerkait: "MAERSK INDONESIA",
+        metodePembayaran: "Virtual Account",
+        referensi: "DO-MAEU-9081",
+        uraian: "Penebusan DO & admin pelayaran 1x20ft Order 26002",
+        createdBy: "System",
+        createdAt: "2026-11-15T13:10:00Z",
+        updatedAt: "2026-11-15T13:10:00Z"
+      },
+      {
+        id: "acc-ent-6",
+        noBukti: "BKK-202612-0001",
+        tanggal: "2026-12-05",
+        tipe: "PENGELUARAN",
+        kategori: "Gaji & Tunjangan Karyawan",
+        akunId: "acc-bank-1",
+        akunNama: "Bank Mandiri KCP Sunter",
+        nominal: 285e5,
+        statusPembayaran: "LUNAS",
+        tanggalLunas: "2026-12-05",
+        pihakTerkait: "Payroll Tim Operasional & PPJK",
+        metodePembayaran: "Transfer Bank",
+        referensi: "PAY-202612",
+        uraian: "Pembayaran gaji & uang makan tim operasional Desember 2026",
+        createdBy: "System",
+        createdAt: "2026-12-05T09:00:00Z",
+        updatedAt: "2026-12-05T09:00:00Z"
+      },
+      {
+        id: "acc-ent-7",
+        noBukti: "BKK-202612-0002",
+        tanggal: "2026-12-09",
+        tipe: "PENGELUARAN",
+        kategori: "Biaya Operasional Lapangan / Handling",
+        akunId: "acc-kas-1",
+        akunNama: "Kas Kecil Operasional",
+        nominal: 145e4,
+        statusPembayaran: "LUNAS",
+        tanggalLunas: "2026-12-09",
+        shipmentId: "shp-3",
+        noOrder: "26003",
+        pihakTerkait: "Petugas Lapangan Priok",
+        metodePembayaran: "Tunai / Kas",
+        referensi: "KAS-202612-09",
+        uraian: "Biaya koordinasi gate pass, buruh & dokumen SPPB Order 26003",
+        createdBy: "System",
+        createdAt: "2026-12-09T15:30:00Z",
+        updatedAt: "2026-12-09T15:30:00Z"
+      },
+      {
+        id: "acc-ent-8",
+        noBukti: "BKM-202612-0001",
+        tanggal: "2026-12-10",
+        tipe: "PEMASUKAN",
+        kategori: "Uang Muka / DP Customer",
+        akunId: "acc-bank-1",
+        akunNama: "Bank Mandiri KCP Sunter",
+        nominal: 12e6,
+        statusPembayaran: "LUNAS",
+        tanggalLunas: "2026-12-10",
+        shipmentId: "shp-3",
+        noOrder: "26003",
+        pihakTerkait: "PT. NUSANTARA ELEKTRONIK MAJU",
+        metodePembayaran: "Transfer Bank",
+        referensi: "DP-26003-NEM",
+        uraian: "Down payment biaya clearance & trucking 2x40ft Order 26003",
+        createdBy: "System",
+        createdAt: "2026-12-10T11:00:00Z",
+        updatedAt: "2026-12-10T11:00:00Z"
+      },
+      {
+        id: "acc-ent-9",
+        noBukti: "BMT-202612-0001",
+        tanggal: "2026-12-11",
+        tipe: "MUTASI",
+        kategori: "Tarik Tunai / Pengisian Kas Kecil",
+        akunId: "acc-bank-2",
+        akunNama: "Bank BCA Operasional",
+        akunTujuanId: "acc-kas-1",
+        akunTujuanNama: "Kas Kecil Operasional",
+        nominal: 5e6,
+        statusPembayaran: "LUNAS",
+        tanggalLunas: "2026-12-11",
+        pihakTerkait: "Internal PT. BOKA TRANS MARITIM",
+        metodePembayaran: "Transfer Bank",
+        referensi: "TOPUP-KAS-1211",
+        uraian: "Pengisian saldo kas kecil operasional pelabuhan periode Desember",
+        createdBy: "System",
+        createdAt: "2026-12-11T10:15:00Z",
+        updatedAt: "2026-12-11T10:15:00Z"
+      }
+    ]
+  };
+}
+
+// server/storage.ts
+var PRIMARY_DATA_DIR = path.resolve(process.cwd(), "data");
+var PRIMARY_DB_FILE = path.join(PRIMARY_DATA_DIR, "cms-db.json");
+var FALLBACK_DATA_DIR = path.join(os.tmpdir(), "bokatrans-cms-data");
+function isDirWritable(dirPath) {
+  try {
+    if (!fs.existsSync(dirPath)) {
+      fs.mkdirSync(dirPath, { recursive: true });
+    }
+    fs.accessSync(dirPath, fs.constants.R_OK | fs.constants.W_OK);
+    const dbCandidate = path.join(dirPath, "cms-db.json");
+    if (fs.existsSync(dbCandidate)) {
+      fs.accessSync(dbCandidate, fs.constants.R_OK | fs.constants.W_OK);
+    }
+    const secretCandidate = path.join(dirPath, ".session-secret");
+    if (fs.existsSync(secretCandidate)) {
+      fs.accessSync(secretCandidate, fs.constants.R_OK | fs.constants.W_OK);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+var activeDataDir = isDirWritable(PRIMARY_DATA_DIR) ? PRIMARY_DATA_DIR : FALLBACK_DATA_DIR;
+var activeDbFile = path.join(activeDataDir, "cms-db.json");
+if (activeDataDir !== PRIMARY_DATA_DIR) {
+  try {
+    if (!fs.existsSync(activeDataDir)) {
+      fs.mkdirSync(activeDataDir, { recursive: true });
+    }
+    if (!fs.existsSync(activeDbFile) && fs.existsSync(PRIMARY_DB_FILE)) {
+      fs.copyFileSync(PRIMARY_DB_FILE, activeDbFile);
+    }
+  } catch {
+  }
+}
+var mysqlConfig = null;
+var mysqlPool = null;
+var mysqlStartupError = null;
+var writeQueue = Promise.resolve();
+function formatMysqlError(err) {
+  const e = err;
+  if (e?.code === "ENOTFOUND") {
+    return "Host MySQL tidak ditemukan (ENOTFOUND). Periksa kembali nilai MYSQL_HOST di Environment Variables / Secrets.";
+  }
+  if (e?.code === "ECONNREFUSED") {
+    return "Koneksi ke server MySQL ditolak (ECONNREFUSED). Periksa MYSQL_HOST dan MYSQL_PORT.";
+  }
+  if (e?.code === "ETIMEDOUT" || e?.code === "CONNECT_TIMEOUT") {
+    return "Koneksi ke MySQL timeout. Pastikan host MySQL mengizinkan koneksi dari server aplikasi.";
+  }
+  if (e?.code === "ER_ACCESS_DENIED_ERROR") {
+    return "Akses MySQL ditolak (ER_ACCESS_DENIED_ERROR). Periksa MYSQL_USER, MYSQL_PASSWORD, dan hak akses database.";
+  }
+  if (e?.code === "ER_BAD_DB_ERROR") {
+    return "Database MySQL tidak ditemukan (ER_BAD_DB_ERROR). Periksa nama MYSQL_DATABASE.";
+  }
+  return e?.message || "Gagal terhubung ke server MySQL.";
+}
+function sanitizeOptionArray(values, uppercase = false) {
+  if (!Array.isArray(values)) return [];
+  const seen = /* @__PURE__ */ new Set();
+  const result = [];
+  for (const raw of values) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const finalVal = uppercase ? trimmed.toUpperCase() : trimmed;
+    const key = finalVal.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push(finalVal);
+    }
+  }
+  return result;
+}
+function buildSeededFieldOptions(shipments, existing) {
+  const defaults = createInitialSnapshot().settings.shipmentFieldOptions;
+  if (existing) {
+    return {
+      users: Array.isArray(existing.users) ? sanitizeOptionArray(existing.users) : defaults.users,
+      ppjk: Array.isArray(existing.ppjk) ? sanitizeOptionArray(existing.ppjk) : defaults.ppjk,
+      pods: Array.isArray(existing.pods) ? sanitizeOptionArray(existing.pods, true) : defaults.pods,
+      workTypes: Array.isArray(existing.workTypes) ? sanitizeOptionArray(existing.workTypes) : defaults.workTypes,
+      vendors: Array.isArray(existing.vendors) ? sanitizeOptionArray(existing.vendors) : defaults.vendors
+    };
+  }
+  const users = [...defaults.users];
+  const ppjk = [...defaults.ppjk];
+  const pods = [...defaults.pods];
+  const workTypes = [...defaults.workTypes];
+  const vendors = [...defaults.vendors];
+  for (const s of shipments) {
+    if (s.userPemberiKerja) users.push(s.userPemberiKerja);
+    if (s.ppjk) ppjk.push(s.ppjk);
+    if (s.pod) pods.push(s.pod);
+    if (s.vendor) vendors.push(s.vendor);
+    if (s.workType) {
+      s.workType.split(",").map((w) => w.trim()).filter(Boolean).forEach((w) => workTypes.push(w));
+    }
+  }
+  return {
+    users: sanitizeOptionArray(users),
+    ppjk: sanitizeOptionArray(ppjk),
+    pods: sanitizeOptionArray(pods, true),
+    workTypes: sanitizeOptionArray(workTypes),
+    vendors: sanitizeOptionArray(vendors)
+  };
+}
+function sanitizeInvoiceTaxList(arr) {
+  if (!Array.isArray(arr)) return [];
+  const result = [];
+  const seenIds = /* @__PURE__ */ new Set();
+  for (let i = 0; i < arr.length; i++) {
+    const raw = arr[i];
+    if (!raw || typeof raw !== "object") continue;
+    const rateNum = Number(raw.rate);
+    if (!Number.isFinite(rateNum) || rateNum < 0 || rateNum > 100) continue;
+    const label = typeof raw.label === "string" && raw.label.trim() ? raw.label.trim() : `${rateNum}%`;
+    let id = typeof raw.id === "string" && raw.id.trim() ? raw.id.trim() : `tax-${i}-${rateNum}`;
+    if (seenIds.has(id)) {
+      id = `${id}-${i}`;
+    }
+    seenIds.add(id);
+    result.push({ id, rate: rateNum, label });
+  }
+  return result;
+}
+function buildInvoiceTaxOptions(existing) {
+  const defaults = createInitialSnapshot().settings.invoiceTaxOptions;
+  if (existing && typeof existing === "object") {
+    return {
+      ppnOptions: Array.isArray(existing.ppnOptions) ? sanitizeInvoiceTaxList(existing.ppnOptions) : defaults.ppnOptions,
+      pph23Options: Array.isArray(existing.pph23Options) ? sanitizeInvoiceTaxList(existing.pph23Options) : defaults.pph23Options
+    };
+  }
+  return defaults;
+}
+function normalizeLoadedDatabase(parsed) {
+  const baseSnapshot = createInitialSnapshot();
+  const shipments = Array.isArray(parsed.shipments) ? parsed.shipments : baseSnapshot.shipments;
+  return {
+    ...baseSnapshot,
+    ...parsed,
+    settings: {
+      ...baseSnapshot.settings,
+      ...parsed.settings || {},
+      shipmentFieldOptions: buildSeededFieldOptions(
+        shipments,
+        parsed.settings?.shipmentFieldOptions
+      ),
+      invoiceTaxOptions: buildInvoiceTaxOptions(parsed.settings?.invoiceTaxOptions)
+    },
+    accountingAccounts: Array.isArray(parsed.accountingAccounts) ? parsed.accountingAccounts : baseSnapshot.accountingAccounts,
+    accountingEntries: Array.isArray(parsed.accountingEntries) ? parsed.accountingEntries : baseSnapshot.accountingEntries,
+    users: Array.isArray(parsed.users) ? parsed.users : []
+  };
+}
+function loadJsonDatabase() {
+  if (!fs.existsSync(activeDataDir)) {
+    fs.mkdirSync(activeDataDir, { recursive: true });
+  }
+  const sourceFile = fs.existsSync(activeDbFile) ? activeDbFile : fs.existsSync(PRIMARY_DB_FILE) ? PRIMARY_DB_FILE : null;
+  if (!sourceFile) {
+    const initial = {
+      ...createInitialSnapshot(),
+      users: []
+    };
+    try {
+      fs.writeFileSync(activeDbFile, JSON.stringify(initial, null, 2), "utf8");
+    } catch {
+    }
+    return initial;
+  }
+  try {
+    const raw = fs.readFileSync(sourceFile, "utf8");
+    const parsed = JSON.parse(raw);
+    return normalizeLoadedDatabase(parsed);
+  } catch {
+    return {
+      ...createInitialSnapshot(),
+      users: []
+    };
+  }
+}
+function saveJsonDatabase(db2) {
+  const payload = JSON.stringify(db2, null, 2);
+  try {
+    if (!fs.existsSync(activeDataDir)) {
+      fs.mkdirSync(activeDataDir, { recursive: true });
+    }
+    fs.writeFileSync(activeDbFile, payload, "utf8");
+  } catch {
+    activeDataDir = FALLBACK_DATA_DIR;
+    activeDbFile = path.join(FALLBACK_DATA_DIR, "cms-db.json");
+    if (!fs.existsSync(activeDataDir)) {
+      fs.mkdirSync(activeDataDir, { recursive: true });
+    }
+    fs.writeFileSync(activeDbFile, payload, "utf8");
+  }
+}
+async function batchReplaceTable(conn, tableName, columns, rows) {
+  await conn.query(`DELETE FROM ${tableName}`);
+  if (rows.length === 0) return;
+  const colList = columns.join(", ");
+  const chunkSize = 100;
+  for (let i = 0; i < rows.length; i += chunkSize) {
+    const chunk = rows.slice(i, i + chunkSize);
+    await conn.query(`INSERT INTO ${tableName} (${colList}) VALUES ?`, [chunk]);
+  }
+}
+async function writeDatabaseToMysql(pool, db2) {
+  const conn = await pool.getConnection();
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  try {
+    await conn.beginTransaction();
+    await conn.execute(
+      `REPLACE INTO cms_settings (id, app_title, company_name, config_json, updated_at) VALUES (?, ?, ?, ?, ?)`,
+      [
+        1,
+        db2.settings.appTitle || "BOKATRANS CMS",
+        db2.settings.companyName || "",
+        JSON.stringify(db2.settings),
+        nowIso
+      ]
+    );
+    await batchReplaceTable(
+      conn,
+      "cms_users",
+      [
+        "id",
+        "name",
+        "username",
+        "role",
+        "active",
+        "permissions_json",
+        "crud_permissions_json",
+        "password_hash",
+        "salt",
+        "created_at",
+        "sort_order"
+      ],
+      db2.users.map((u, idx) => [
+        u.id,
+        u.name,
+        u.username,
+        u.role,
+        u.active ? 1 : 0,
+        JSON.stringify(u.permissions || []),
+        u.crudPermissions ? JSON.stringify(u.crudPermissions) : null,
+        u.passwordHash,
+        u.salt,
+        u.createdAt || nowIso,
+        idx
+      ])
+    );
+    await batchReplaceTable(
+      conn,
+      "cms_plan_shipments",
+      [
+        "id",
+        "no_urut",
+        "nama_importir",
+        "no_invoice",
+        "no_bl",
+        "pod",
+        "eta",
+        "payload_json",
+        "created_at",
+        "sort_order"
+      ],
+      db2.planShipments.map((p, idx) => [
+        p.id,
+        Number(p.noUrut) || 0,
+        p.namaImportir || "",
+        p.noInvoice || "",
+        p.noBl || "",
+        p.pod || "",
+        p.eta || "",
+        JSON.stringify(p),
+        p.createdAt || nowIso,
+        idx
+      ])
+    );
+    const containerRows = [];
+    const itemRows = [];
+    const shipmentRows = db2.shipments.map((s, idx) => {
+      (s.containers || []).forEach((c, cIdx) => {
+        containerRows.push([
+          c.id,
+          s.id,
+          c.noContainer || "",
+          c.ukuran || "",
+          c.noSeal || "",
+          Number(c.pkgsCount) || 0,
+          c.pkgsUnit || "",
+          Number(c.kgs) || 0,
+          Number(c.cbm) || 0,
+          Number(c.qty) || 1,
+          cIdx
+        ]);
+      });
+      (s.items || []).forEach((it, iIdx) => {
+        itemRows.push([
+          it.id,
+          s.id,
+          Number(it.urutan) || iIdx + 1,
+          it.description || "",
+          it.hsCode || "",
+          it.pkgs || "",
+          Number(it.grossWeight) || 0,
+          Number(it.cbm) || 0,
+          it.keterangan || "",
+          iIdx
+        ]);
+      });
+      return [
+        s.id,
+        s.noOrder || "",
+        Number(s.tahun) || (/* @__PURE__ */ new Date()).getFullYear(),
+        s.bulan || "",
+        s.cnee || "",
+        s.noInv || "",
+        s.noBl || "",
+        s.eta || "",
+        s.status || "DRAFT",
+        s.noAju || "",
+        JSON.stringify(s),
+        s.createdAt || nowIso,
+        s.updatedAt || nowIso,
+        idx
+      ];
+    });
+    await batchReplaceTable(
+      conn,
+      "cms_shipments",
+      [
+        "id",
+        "no_order",
+        "tahun",
+        "bulan",
+        "cnee",
+        "no_inv",
+        "no_bl",
+        "eta",
+        "status",
+        "no_aju",
+        "payload_json",
+        "created_at",
+        "updated_at",
+        "sort_order"
+      ],
+      shipmentRows
+    );
+    await batchReplaceTable(
+      conn,
+      "cms_shipment_containers",
+      [
+        "id",
+        "shipment_id",
+        "no_container",
+        "ukuran",
+        "no_seal",
+        "pkgs_count",
+        "pkgs_unit",
+        "kgs",
+        "cbm",
+        "qty",
+        "sort_order"
+      ],
+      containerRows
+    );
+    await batchReplaceTable(
+      conn,
+      "cms_shipment_items",
+      [
+        "id",
+        "shipment_id",
+        "urutan",
+        "description",
+        "hs_code",
+        "pkgs",
+        "gross_weight",
+        "cbm",
+        "keterangan",
+        "sort_order"
+      ],
+      itemRows
+    );
+    await batchReplaceTable(
+      conn,
+      "cms_kepabeanan",
+      [
+        "id",
+        "shipment_id",
+        "no_order",
+        "cnee",
+        "no_aju",
+        "respon",
+        "nopen_pib",
+        "payload_json",
+        "updated_at",
+        "sort_order"
+      ],
+      db2.kepabeanan.map((k, idx) => [
+        k.id,
+        k.shipmentId || "",
+        k.noOrder || "",
+        k.cnee || "",
+        k.noAju || "",
+        k.respon || "",
+        k.nopenPib || "",
+        JSON.stringify(k),
+        k.updatedAt || nowIso,
+        idx
+      ])
+    );
+    await batchReplaceTable(
+      conn,
+      "cms_surat_jalan",
+      [
+        "id",
+        "no_surat",
+        "tanggal_surat",
+        "shipment_id",
+        "no_order",
+        "importir",
+        "no_container",
+        "payload_json",
+        "created_at",
+        "sort_order"
+      ],
+      db2.suratJalanList.map((sj, idx) => [
+        sj.id,
+        sj.noSurat || "",
+        sj.tanggalSurat || "",
+        sj.shipmentId || "",
+        sj.noOrder || "",
+        sj.importir || "",
+        sj.noContainer || "",
+        JSON.stringify(sj),
+        sj.createdAt || nowIso,
+        idx
+      ])
+    );
+    await batchReplaceTable(
+      conn,
+      "cms_invoices",
+      [
+        "id",
+        "doc_type",
+        "no_invoice",
+        "tanggal_invoice",
+        "jatuh_tempo",
+        "shipment_id",
+        "no_order",
+        "cnee",
+        "currency",
+        "grand_total",
+        "status",
+        "payload_json",
+        "created_at",
+        "sort_order"
+      ],
+      db2.invoices.map((inv, idx) => [
+        inv.id,
+        inv.docType || "INVOICE",
+        inv.noInvoice || "",
+        inv.tanggalInvoice || "",
+        inv.jatuhTempo || "",
+        inv.shipmentId || "",
+        inv.noOrder || "",
+        inv.cnee || "",
+        inv.currency || "IDR",
+        Number(inv.grandTotal) || 0,
+        inv.status || "DRAFT",
+        JSON.stringify(inv),
+        inv.createdAt || nowIso,
+        idx
+      ])
+    );
+    await batchReplaceTable(
+      conn,
+      "cms_alamat_gudang",
+      ["id", "no_urut", "nama_gudang", "alamat_lengkap", "pic", "no_tlp", "sort_order"],
+      db2.alamatGudang.map((ag, idx) => [
+        ag.id,
+        Number(ag.noUrut) || 0,
+        ag.namaGudang || "",
+        ag.alamatLengkap || "",
+        ag.pic || "",
+        ag.noTlp || "",
+        idx
+      ])
+    );
+    await batchReplaceTable(
+      conn,
+      "cms_alamat_penagihan",
+      ["id", "no_urut", "cnee", "npwp", "alamat_cnee", "sort_order"],
+      db2.alamatPenagihan.map((ap, idx) => [
+        ap.id,
+        Number(ap.noUrut) || 0,
+        ap.cnee || "",
+        ap.npwp || "",
+        ap.alamatCnee || "",
+        idx
+      ])
+    );
+    const accounts = db2.accountingAccounts || [];
+    await batchReplaceTable(
+      conn,
+      "cms_accounting_accounts",
+      [
+        "id",
+        "kode_akun",
+        "nama_akun",
+        "tipe",
+        "nomor_rekening",
+        "saldo_awal",
+        "aktif",
+        "payload_json",
+        "updated_at",
+        "sort_order"
+      ],
+      accounts.map((acc, idx) => [
+        acc.id,
+        acc.kodeAkun || "",
+        acc.namaAkun || "",
+        acc.tipe || "BANK",
+        acc.nomorRekening || "",
+        Number(acc.saldoAwal) || 0,
+        acc.aktif ? 1 : 0,
+        JSON.stringify(acc),
+        acc.updatedAt || nowIso,
+        idx
+      ])
+    );
+    const entries = db2.accountingEntries || [];
+    await batchReplaceTable(
+      conn,
+      "cms_accounting_entries",
+      [
+        "id",
+        "no_bukti",
+        "tanggal",
+        "tipe",
+        "kategori",
+        "akun_id",
+        "nominal",
+        "status_pembayaran",
+        "no_order",
+        "no_invoice",
+        "payload_json",
+        "updated_at",
+        "sort_order"
+      ],
+      entries.map((en, idx) => [
+        en.id,
+        en.noBukti || "",
+        en.tanggal || "",
+        en.tipe || "PENGELUARAN",
+        en.kategori || "",
+        en.akunId || "",
+        Number(en.nominal) || 0,
+        en.statusPembayaran || "LUNAS",
+        en.noOrder || "",
+        en.noInvoice || "",
+        JSON.stringify(en),
+        en.updatedAt || nowIso,
+        idx
+      ])
+    );
+    await batchReplaceTable(
+      conn,
+      "cms_activity_logs",
+      [
+        "id",
+        "timestamp",
+        "date_str",
+        "time_str",
+        "username",
+        "user_name",
+        "role",
+        "module",
+        "action",
+        "details",
+        "sort_order"
+      ],
+      db2.activityLogs.map((log, idx) => [
+        log.id,
+        log.timestamp || nowIso,
+        log.dateStr || "",
+        log.timeStr || "",
+        log.username || "",
+        log.userName || "",
+        log.role || "user",
+        log.module || "",
+        log.action || "UPDATE",
+        log.details || "",
+        idx
+      ])
+    );
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+async function loadDatabaseFromMysql(pool) {
+  const [settingsRows] = await pool.query(
+    "SELECT config_json FROM cms_settings WHERE id = 1 LIMIT 1"
+  );
+  if (settingsRows.length === 0) {
+    const initial = {
+      ...createInitialSnapshot(),
+      users: []
+    };
+    await writeDatabaseToMysql(pool, initial);
+    return initial;
+  }
+  const settings = JSON.parse(String(settingsRows[0].config_json));
+  const [userRows] = await pool.query(
+    "SELECT id, name, username, role, active, permissions_json, crud_permissions_json, password_hash, salt, created_at FROM cms_users ORDER BY sort_order ASC"
+  );
+  const users = userRows.map((row) => {
+    const role = String(row.role);
+    const rawPerms = JSON.parse(String(row.permissions_json || "[]"));
+    const rawCrud = row.crud_permissions_json ? JSON.parse(String(row.crud_permissions_json)) : void 0;
+    const crudPermissions = sanitizeCrudMap(role, rawCrud, rawPerms);
+    return {
+      id: String(row.id),
+      name: String(row.name),
+      username: String(row.username),
+      role,
+      active: Boolean(row.active),
+      permissions: deriveModulePermissions(crudPermissions, role),
+      crudPermissions,
+      passwordHash: String(row.password_hash),
+      salt: String(row.salt),
+      createdAt: String(row.created_at)
+    };
+  });
+  const [planRows] = await pool.query(
+    "SELECT payload_json FROM cms_plan_shipments ORDER BY sort_order ASC"
+  );
+  const planShipments = planRows.map((r) => JSON.parse(String(r.payload_json)));
+  const [shipmentRows] = await pool.query(
+    "SELECT payload_json FROM cms_shipments ORDER BY sort_order ASC"
+  );
+  const shipments = shipmentRows.map((r) => JSON.parse(String(r.payload_json)));
+  const [kepRows] = await pool.query(
+    "SELECT payload_json FROM cms_kepabeanan ORDER BY sort_order ASC"
+  );
+  const kepabeanan = kepRows.map((r) => JSON.parse(String(r.payload_json)));
+  const [sjRows] = await pool.query(
+    "SELECT payload_json FROM cms_surat_jalan ORDER BY sort_order ASC"
+  );
+  const suratJalanList = sjRows.map((r) => JSON.parse(String(r.payload_json)));
+  const [invRows] = await pool.query(
+    "SELECT payload_json FROM cms_invoices ORDER BY sort_order ASC"
+  );
+  const invoices = invRows.map((r) => JSON.parse(String(r.payload_json)));
+  const [agRows] = await pool.query(
+    "SELECT id, no_urut, nama_gudang, alamat_lengkap, pic, no_tlp FROM cms_alamat_gudang ORDER BY sort_order ASC"
+  );
+  const alamatGudang = agRows.map((r) => ({
+    id: String(r.id),
+    noUrut: Number(r.no_urut) || 0,
+    namaGudang: String(r.nama_gudang || ""),
+    alamatLengkap: String(r.alamat_lengkap || ""),
+    pic: String(r.pic || ""),
+    noTlp: String(r.no_tlp || "")
+  }));
+  const [apRows] = await pool.query(
+    "SELECT id, no_urut, cnee, npwp, alamat_cnee FROM cms_alamat_penagihan ORDER BY sort_order ASC"
+  );
+  const alamatPenagihan = apRows.map((r) => ({
+    id: String(r.id),
+    noUrut: Number(r.no_urut) || 0,
+    cnee: String(r.cnee || ""),
+    npwp: String(r.npwp || ""),
+    alamatCnee: String(r.alamat_cnee || "")
+  }));
+  const [accAccRows] = await pool.query(
+    "SELECT payload_json FROM cms_accounting_accounts ORDER BY sort_order ASC"
+  );
+  const accountingAccounts = accAccRows.map(
+    (r) => JSON.parse(String(r.payload_json))
+  );
+  const [accEntRows] = await pool.query(
+    "SELECT payload_json FROM cms_accounting_entries ORDER BY sort_order ASC"
+  );
+  const accountingEntries = accEntRows.map(
+    (r) => JSON.parse(String(r.payload_json))
+  );
+  const [logRows] = await pool.query(
+    "SELECT id, timestamp, date_str, time_str, username, user_name, role, module, action, details FROM cms_activity_logs ORDER BY sort_order ASC"
+  );
+  const activityLogs = logRows.map((r) => ({
+    id: String(r.id),
+    timestamp: String(r.timestamp || ""),
+    dateStr: String(r.date_str || ""),
+    timeStr: String(r.time_str || ""),
+    username: String(r.username || ""),
+    userName: String(r.user_name || ""),
+    role: String(r.role || "user"),
+    module: String(r.module || ""),
+    action: String(r.action || "UPDATE"),
+    details: String(r.details || "")
+  }));
+  return normalizeLoadedDatabase({
+    settings,
+    planShipments,
+    shipments,
+    kepabeanan,
+    suratJalanList,
+    invoices,
+    alamatGudang,
+    alamatPenagihan,
+    accountingAccounts,
+    accountingEntries,
+    activityLogs,
+    users
+  });
+}
+async function initStorage() {
+  mysqlConfig = getMysqlConfigFromEnv(process.env);
+  mysqlStartupError = null;
+  if (mysqlConfig) {
+    let candidatePool = null;
+    try {
+      candidatePool = mysql.createPool({
+        host: mysqlConfig.host,
+        port: mysqlConfig.port,
+        user: mysqlConfig.user,
+        password: mysqlConfig.password,
+        database: mysqlConfig.database,
+        waitForConnections: true,
+        connectionLimit: 5,
+        queueLimit: 0,
+        connectTimeout: 5e3,
+        enableKeepAlive: true,
+        charset: "utf8mb4",
+        ...mysqlConfig.ssl ? { ssl: { rejectUnauthorized: true } } : {}
+      });
+      for (const ddl of MYSQL_DDL_STATEMENTS) {
+        await candidatePool.query(ddl);
+      }
+      const loaded = await loadDatabaseFromMysql(candidatePool);
+      mysqlPool = candidatePool;
+      console.log(
+        `[Storage] Terhubung ke MySQL (${maskHost(mysqlConfig.host)}:${mysqlConfig.port}/${mysqlConfig.database})`
+      );
+      return loaded;
+    } catch (err) {
+      mysqlStartupError = formatMysqlError(err);
+      mysqlPool = null;
+      if (candidatePool) {
+        await candidatePool.end().catch(() => {
+        });
+      }
+      console.warn(
+        `[Storage] Koneksi MySQL gagal (${mysqlStartupError}). Server beralih sementara ke mode file JSON lokal (${activeDbFile}).`
+      );
+      return loadJsonDatabase();
+    }
+  }
+  console.log(`[Storage] Menggunakan mode file JSON lokal (${activeDbFile})`);
+  return loadJsonDatabase();
+}
+async function resolveStorageSessionSecret() {
+  const envSecret = (process.env.SESSION_SECRET || "").trim();
+  if (envSecret.length >= 16) return envSecret;
+  if (mysqlPool) {
+    try {
+      const [rows] = await mysqlPool.query(
+        "SELECT meta_value FROM cms_app_meta WHERE meta_key = ? LIMIT 1",
+        ["session_secret"]
+      );
+      if (rows.length > 0) {
+        const existing = String(rows[0].meta_value || "").trim();
+        if (existing.length >= 32) return existing;
+      }
+      const generated = crypto.randomBytes(32).toString("hex");
+      await mysqlPool.execute(
+        "REPLACE INTO cms_app_meta (meta_key, meta_value, updated_at) VALUES (?, ?, ?)",
+        ["session_secret", generated, (/* @__PURE__ */ new Date()).toISOString()]
+      );
+      return generated;
+    } catch {
+    }
+  }
+  const candidateDirs = activeDataDir === FALLBACK_DATA_DIR ? [FALLBACK_DATA_DIR] : [activeDataDir, FALLBACK_DATA_DIR];
+  for (const dir of candidateDirs) {
+    const secretFile = path.join(dir, ".session-secret");
+    try {
+      if (fs.existsSync(secretFile)) {
+        const existing = fs.readFileSync(secretFile, "utf8").trim();
+        if (existing.length >= 32) return existing;
+      }
+      if (!fs.existsSync(dir)) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      const generated = crypto.randomBytes(32).toString("hex");
+      fs.writeFileSync(secretFile, generated, { encoding: "utf8", mode: 384 });
+      return generated;
+    } catch {
+    }
+  }
+  return crypto.randomBytes(32).toString("hex");
+}
+function persistDatabase(db2) {
+  const snapshotCopy = structuredClone(db2);
+  const task = writeQueue.then(async () => {
+    if (mysqlPool) {
+      await writeDatabaseToMysql(mysqlPool, snapshotCopy);
+    } else {
+      saveJsonDatabase(snapshotCopy);
+    }
+  });
+  writeQueue = task.catch(() => {
+  });
+  return task;
+}
+function maskHost(host) {
+  if (!host) return "";
+  if (host === "localhost" || host === "127.0.0.1") return host;
+  if (host.length <= 6) return "***";
+  return `${host.slice(0, 3)}***${host.slice(-3)}`;
+}
+async function getDatabaseStatus(db2) {
+  const tables = {
+    cms_users: db2.users.length,
+    cms_plan_shipments: db2.planShipments.length,
+    cms_shipments: db2.shipments.length,
+    cms_shipment_containers: db2.shipments.reduce((s, sh) => s + (sh.containers?.length || 0), 0),
+    cms_shipment_items: db2.shipments.reduce((s, sh) => s + (sh.items?.length || 0), 0),
+    cms_kepabeanan: db2.kepabeanan.length,
+    cms_surat_jalan: db2.suratJalanList.length,
+    cms_invoices: db2.invoices.length,
+    cms_alamat_gudang: db2.alamatGudang.length,
+    cms_alamat_penagihan: db2.alamatPenagihan.length,
+    cms_accounting_accounts: (db2.accountingAccounts || []).length,
+    cms_accounting_entries: (db2.accountingEntries || []).length,
+    cms_activity_logs: db2.activityLogs.length
+  };
+  if (mysqlConfig && !mysqlPool) {
+    return {
+      driver: "mysql",
+      connected: false,
+      fallbackActive: true,
+      hostMasked: maskHost(mysqlConfig.host),
+      port: mysqlConfig.port,
+      database: mysqlConfig.database,
+      ssl: mysqlConfig.ssl,
+      dataFilePath: path.basename(activeDbFile),
+      tables,
+      error: mysqlStartupError || "Koneksi MySQL gagal; menggunakan fallback JSON lokal."
+    };
+  }
+  if (mysqlPool && mysqlConfig) {
+    try {
+      await mysqlPool.query("SELECT 1");
+      return {
+        driver: "mysql",
+        connected: true,
+        hostMasked: maskHost(mysqlConfig.host),
+        port: mysqlConfig.port,
+        database: mysqlConfig.database,
+        ssl: mysqlConfig.ssl,
+        tables
+      };
+    } catch (err) {
+      return {
+        driver: "mysql",
+        connected: false,
+        hostMasked: maskHost(mysqlConfig.host),
+        port: mysqlConfig.port,
+        database: mysqlConfig.database,
+        ssl: mysqlConfig.ssl,
+        tables,
+        error: formatMysqlError(err)
+      };
+    }
+  }
+  return {
+    driver: "json",
+    connected: true,
+    dataFilePath: path.basename(activeDbFile),
+    tables
+  };
+}
+async function testMysqlConnection() {
+  if (!mysqlConfig) {
+    return {
+      ok: true,
+      driver: "json",
+      message: "Server berjalan dalam mode file JSON lokal (variabel MYSQL_HOST / MYSQL_DATABASE / MYSQL_USER belum diisi di environment)."
+    };
+  }
+  if (!mysqlPool) {
+    let testConn = null;
+    const start2 = Date.now();
+    try {
+      testConn = await mysql.createConnection({
+        host: mysqlConfig.host,
+        port: mysqlConfig.port,
+        user: mysqlConfig.user,
+        password: mysqlConfig.password,
+        database: mysqlConfig.database,
+        connectTimeout: 4e3,
+        ...mysqlConfig.ssl ? { ssl: { rejectUnauthorized: true } } : {}
+      });
+      await testConn.query("SELECT 1 AS ping");
+      const latencyMs = Date.now() - start2;
+      return {
+        ok: true,
+        driver: "mysql",
+        latencyMs,
+        message: `Koneksi MySQL ke "${mysqlConfig.database}" berhasil (${latencyMs} ms). Restart server untuk mengaktifkan pool MySQL.`
+      };
+    } catch (err) {
+      return {
+        ok: false,
+        driver: "mysql",
+        message: formatMysqlError(err)
+      };
+    } finally {
+      if (testConn) {
+        await testConn.end().catch(() => {
+        });
+      }
+    }
+  }
+  const start = Date.now();
+  try {
+    await mysqlPool.query("SELECT 1 AS ping");
+    const latencyMs = Date.now() - start;
+    return {
+      ok: true,
+      driver: "mysql",
+      latencyMs,
+      message: `Koneksi MySQL ke database "${mysqlConfig.database}" berhasil (${latencyMs} ms).`
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      driver: "mysql",
+      message: formatMysqlError(err)
+    };
+  }
+}
+
+// server.ts
+dotenv.config();
+var SESSION_TTL_MS = 1e3 * 60 * 60 * 12;
+var ALL_PERMISSIONS = [
+  "dashboard",
+  "plan_shipment",
+  "data_shipment",
+  "kepabeanan",
+  "generator_invoice",
+  "list_invoice",
+  "generator_surat_jalan",
+  "list_surat_jalan",
+  "alamat_gudang",
+  "alamat_penagihan",
+  "dashboard_pembukuan",
+  "pembukuan",
+  "manajemen_user",
+  "pengaturan_cms"
+];
+var ADMIN_PERMISSIONS = [
+  "dashboard",
+  "plan_shipment",
+  "data_shipment",
+  "kepabeanan",
+  "generator_invoice",
+  "list_invoice",
+  "generator_surat_jalan",
+  "list_surat_jalan",
+  "alamat_gudang",
+  "alamat_penagihan"
+];
+var USER_DEFAULT_PERMISSIONS = [
+  "dashboard",
+  "data_shipment",
+  "generator_surat_jalan",
+  "list_surat_jalan"
+];
+var revokedTokenIds = /* @__PURE__ */ new Set();
+var SESSION_SECRET = crypto2.randomBytes(32).toString("hex");
+function issueSessionToken(userId) {
+  const payload = {
+    uid: userId,
+    exp: Date.now() + SESSION_TTL_MS,
+    jti: crypto2.randomUUID()
+  };
+  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  const sig = crypto2.createHmac("sha256", SESSION_SECRET).update(encoded).digest("base64url");
+  return `${encoded}.${sig}`;
+}
+function verifySessionToken(token) {
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const [encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+  const expectedSig = crypto2.createHmac("sha256", SESSION_SECRET).update(encoded).digest("base64url");
+  const sigBuf = Buffer.from(sig);
+  const expectedBuf = Buffer.from(expectedSig);
+  if (sigBuf.length !== expectedBuf.length) return null;
+  if (!crypto2.timingSafeEqual(sigBuf, expectedBuf)) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
+    if (!parsed.uid || typeof parsed.exp !== "number" || !parsed.jti) return null;
+    if (parsed.exp < Date.now()) return null;
+    if (revokedTokenIds.has(parsed.jti)) return null;
+    return { uid: parsed.uid, exp: parsed.exp, jti: parsed.jti };
+  } catch {
+    return null;
+  }
+}
+function hashPassword(password, existingSalt) {
+  const salt = existingSalt || crypto2.randomBytes(16).toString("hex");
+  const hash = crypto2.scryptSync(password, salt, 64).toString("hex");
+  return { hash, salt };
+}
+function verifyPassword(password, hash, salt) {
+  if (!password || !hash || !salt) return false;
+  const candidate = crypto2.scryptSync(password, salt, 64);
+  const target = Buffer.from(hash, "hex");
+  if (candidate.length !== target.length) return false;
+  return crypto2.timingSafeEqual(candidate, target);
+}
+function sanitizeUser(u) {
+  const crudPermissions = sanitizeCrudMap(u.role, u.crudPermissions, u.permissions);
+  const permissions = deriveModulePermissions(crudPermissions, u.role);
+  return {
+    id: u.id,
+    name: u.name,
+    username: u.username,
+    role: u.role,
+    active: u.active,
+    permissions,
+    crudPermissions,
+    createdAt: u.createdAt
+  };
+}
+var db = {
+  ...createInitialSnapshot(),
+  users: []
+};
+async function syncEnvSuperAdmin() {
+  const envPass = (process.env.SUPER_ADMIN_PASSWORD || "").trim();
+  if (!envPass) return;
+  const { hash, salt } = hashPassword(envPass);
+  const existing = db.users.find((u) => u.role === "super_admin");
+  if (existing) {
+    existing.passwordHash = hash;
+    existing.salt = salt;
+    existing.active = true;
+    existing.permissions = ALL_PERMISSIONS;
+  } else {
+    db.users.unshift({
+      id: "usr-superadmin",
+      name: "Super Administrator",
+      username: "superadmin",
+      role: "super_admin",
+      active: true,
+      permissions: ALL_PERMISSIONS,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+      passwordHash: hash,
+      salt
+    });
+  }
+  await saveDatabase(false);
+}
+var autoSyncTimer = null;
+function buildSyncSnapshotPayload() {
+  return {
+    settings: db.settings,
+    planShipments: db.planShipments,
+    shipments: db.shipments,
+    kepabeanan: db.kepabeanan,
+    suratJalanList: db.suratJalanList,
+    invoices: db.invoices,
+    alamatGudang: db.alamatGudang,
+    alamatPenagihan: db.alamatPenagihan,
+    accountingAccounts: db.accountingAccounts || [],
+    accountingEntries: db.accountingEntries || [],
+    activityLogs: db.activityLogs
+  };
+}
+async function pushSnapshotToGoogleSheet(validatedUrl) {
+  const upstream = await fetch(validatedUrl.toString(), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    redirect: "follow",
+    body: JSON.stringify({
+      action: "sync_snapshot",
+      snapshot: buildSyncSnapshotPayload()
+    })
+  });
+  const text = await upstream.text();
+  return { ok: upstream.ok, status: upstream.status, response: text };
+}
+function scheduleAutoSheetSync() {
+  const rawUrl = (db.settings.gasWebAppUrl || "").trim();
+  if (!rawUrl || db.settings.autoSyncGoogleSheet === false) return;
+  let validatedUrl;
+  try {
+    validatedUrl = validateGoogleAppsScriptUrl(rawUrl);
+  } catch {
+    return;
+  }
+  if (autoSyncTimer) {
+    clearTimeout(autoSyncTimer);
+  }
+  autoSyncTimer = setTimeout(() => {
+    autoSyncTimer = null;
+    pushSnapshotToGoogleSheet(validatedUrl).catch((err) => {
+      console.error("Auto-sync Google Sheet gagal:", err.message);
+    });
+  }, 1500);
+}
+async function saveDatabase(triggerAutoSync = true) {
+  await persistDatabase(db);
+  if (triggerAutoSync) {
+    scheduleAutoSheetSync();
+  }
+}
+function appendLog(user, module, action, details) {
+  const now = /* @__PURE__ */ new Date();
+  const dateStr = now.toISOString().slice(0, 10);
+  const timeStr = now.toTimeString().slice(0, 8);
+  const entry = {
+    id: `log-${crypto2.randomUUID()}`,
+    timestamp: now.toISOString(),
+    dateStr,
+    timeStr,
+    username: user.username,
+    userName: user.name,
+    role: user.role,
+    module,
+    action,
+    details
+  };
+  db.activityLogs.unshift(entry);
+  if (db.activityLogs.length > 250) {
+    db.activityLogs = db.activityLogs.slice(0, 250);
+  }
+}
+function hasModuleAccess(user, modulePerm, requiredAction = "read") {
+  return getModuleCrud(user, modulePerm)[requiredAction];
+}
+function checkCollectionCrudDiff(user, modules, currentItems, nextItems) {
+  let canCreate = false;
+  let canUpdate = false;
+  let canDelete = false;
+  for (const mod of modules) {
+    const c = getModuleCrud(user, mod);
+    if (c.create) canCreate = true;
+    if (c.update) canUpdate = true;
+    if (c.delete) canDelete = true;
+  }
+  const currentMap = new Map(currentItems.map((item) => [item.id, item]));
+  const nextMap = new Map(nextItems.map((item) => [item.id, item]));
+  for (const nextItem of nextItems) {
+    const prev = currentMap.get(nextItem.id);
+    if (!prev) {
+      if (!canCreate) return "Anda tidak memiliki izin Create (Tambah) pada modul ini.";
+    } else if (JSON.stringify(prev) !== JSON.stringify(nextItem)) {
+      if (!canUpdate) return "Anda tidak memiliki izin Update (Ubah) pada modul ini.";
+    }
+  }
+  for (const curItem of currentItems) {
+    if (!nextMap.has(curItem.id)) {
+      if (!canDelete) return "Anda tidak memiliki izin Delete (Hapus) pada modul ini.";
+    }
+  }
+  return null;
+}
+function requireAuth(req, res, next) {
+  const header = req.headers.authorization || "";
+  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  if (!token) {
+    res.status(401).json({ error: "Sesi tidak ditemukan. Silakan login terlebih dahulu." });
+    return;
+  }
+  const session = verifySessionToken(token);
+  if (!session) {
+    res.status(401).json({ error: "Sesi telah berakhir. Silakan login kembali." });
+    return;
+  }
+  const user = db.users.find((u) => u.id === session.uid && u.active);
+  if (!user) {
+    res.status(401).json({ error: "Akun tidak aktif atau tidak ditemukan." });
+    return;
+  }
+  req.authUser = user;
+  req.authToken = token;
+  next();
+}
+function validateGoogleAppsScriptUrl(rawUrl) {
+  const parsed = new URL(rawUrl.trim());
+  if (parsed.protocol !== "https:") {
+    throw new Error("URL Google Apps Script harus menggunakan protokol HTTPS.");
+  }
+  const allowedHosts = ["script.google.com", "script.googleusercontent.com"];
+  if (!allowedHosts.includes(parsed.hostname)) {
+    throw new Error("Host URL harus berasal dari script.google.com atau script.googleusercontent.com.");
+  }
+  return parsed;
+}
+var app = express();
+app.use(express.json({ limit: "5mb" }));
+app.get("/api/auth/status", (_req, res) => {
+  const hasSuperAdmin = db.users.some((u) => u.role === "super_admin");
+  res.json({
+    needsBootstrap: !hasSuperAdmin,
+    envControlled: Boolean((process.env.SUPER_ADMIN_PASSWORD || "").trim())
+  });
+});
+app.post("/api/auth/bootstrap", async (req, res, next) => {
+  try {
+    if (db.users.some((u) => u.role === "super_admin")) {
+      res.status(403).json({ error: "Super Admin sudah dikonfigurasi. Gunakan halaman login." });
+      return;
+    }
+    const body = req.body;
+    const name = String(body.name || "Super Administrator").trim();
+    const username = String(body.username || "superadmin").trim().toLowerCase();
+    const password = String(body.password || "");
+    if (username.length < 3 || password.length < 6) {
+      res.status(400).json({ error: "Username minimal 3 karakter dan password minimal 6 karakter." });
+      return;
+    }
+    const { hash, salt } = hashPassword(password);
+    const superAdminCrud = sanitizeCrudMap("super_admin");
+    const superAdmin = {
+      id: `usr-${crypto2.randomUUID()}`,
+      name,
+      username,
+      role: "super_admin",
+      active: true,
+      permissions: ALL_PERMISSIONS,
+      crudPermissions: superAdminCrud,
+      createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+      passwordHash: hash,
+      salt
+    };
+    db.users.push(superAdmin);
+    if (body.seedTeamAccounts && body.teamDefaultPassword && body.teamDefaultPassword.length >= 6) {
+      const teamPass = String(body.teamDefaultPassword);
+      const adminCred = hashPassword(teamPass);
+      const adminCrud = sanitizeCrudMap("admin");
+      db.users.push({
+        id: `usr-${crypto2.randomUUID()}`,
+        name: "Admin Operasional",
+        username: "admin",
+        role: "admin",
+        active: true,
+        permissions: ADMIN_PERMISSIONS,
+        crudPermissions: adminCrud,
+        createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+        passwordHash: adminCred.hash,
+        salt: adminCred.salt
+      });
+      for (let i = 1; i <= 4; i++) {
+        const userCred = hashPassword(teamPass);
+        const userCrud = sanitizeCrudMap("user", void 0, USER_DEFAULT_PERMISSIONS);
+        db.users.push({
+          id: `usr-${crypto2.randomUUID()}`,
+          name: `Staff Operasional ${i}`,
+          username: `user${i}`,
+          role: "user",
+          active: true,
+          permissions: [...USER_DEFAULT_PERMISSIONS],
+          crudPermissions: userCrud,
+          createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+          passwordHash: userCred.hash,
+          salt: userCred.salt
+        });
+      }
+    }
+    appendLog(superAdmin, "Autentikasi", "CREATE", "Aktivasi awal akun Super Admin sistem");
+    await saveDatabase();
+    const token = issueSessionToken(superAdmin.id);
+    res.json({
+      token,
+      user: sanitizeUser(superAdmin)
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+app.post("/api/auth/login", async (req, res, next) => {
+  try {
+    const body = req.body;
+    const username = String(body.username || "").trim().toLowerCase();
+    const password = String(body.password || "");
+    const user = db.users.find((u) => u.username.toLowerCase() === username);
+    if (!user || !verifyPassword(password, user.passwordHash, user.salt)) {
+      res.status(401).json({ error: "Username atau password tidak sesuai." });
+      return;
+    }
+    if (!user.active) {
+      res.status(403).json({ error: "Akun Anda sedang dinonaktifkan oleh Super Admin." });
+      return;
+    }
+    const token = issueSessionToken(user.id);
+    appendLog(user, "Autentikasi", "LOGIN", `Login berhasil sebagai ${user.role}`);
+    await saveDatabase(false);
+    res.json({
+      token,
+      user: sanitizeUser(user)
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+app.post("/api/auth/logout", requireAuth, (req, res) => {
+  if (req.authToken) {
+    const verified = verifySessionToken(req.authToken);
+    if (verified) {
+      revokedTokenIds.add(verified.jti);
+    }
+  }
+  res.json({ ok: true });
+});
+app.get("/api/snapshot", requireAuth, (req, res) => {
+  const user = req.authUser;
+  const canReadAccounting = hasModuleAccess(user, "dashboard_pembukuan", "read") || hasModuleAccess(user, "pembukuan", "read");
+  const snapshot = {
+    settings: db.settings,
+    planShipments: db.planShipments,
+    shipments: db.shipments,
+    kepabeanan: db.kepabeanan,
+    suratJalanList: db.suratJalanList,
+    invoices: db.invoices,
+    alamatGudang: db.alamatGudang,
+    alamatPenagihan: db.alamatPenagihan,
+    accountingAccounts: canReadAccounting ? db.accountingAccounts || [] : [],
+    accountingEntries: canReadAccounting ? db.accountingEntries || [] : [],
+    activityLogs: db.activityLogs
+  };
+  res.json({
+    user: sanitizeUser(user),
+    snapshot
+  });
+});
+app.get("/api/users", requireAuth, (req, res) => {
+  if (req.authUser.role !== "super_admin") {
+    res.status(403).json({ error: "Hanya Super Admin yang dapat mengelola data pengguna." });
+    return;
+  }
+  res.json({ users: db.users.map(sanitizeUser) });
+});
+app.post("/api/users", requireAuth, async (req, res) => {
+  const actor = req.authUser;
+  if (actor.role !== "super_admin") {
+    res.status(403).json({ error: "Hanya Super Admin yang dapat menambah pengguna." });
+    return;
+  }
+  const body = req.body;
+  const name = String(body.name || "").trim();
+  const username = String(body.username || "").trim().toLowerCase();
+  const password = String(body.password || "").trim();
+  const role = body.role === "super_admin" || body.role === "admin" || body.role === "user" ? body.role : "user";
+  if (!name || username.length < 3 || password.length < 6) {
+    res.status(400).json({ error: "Nama, username (min 3 karakter), dan password (min 6 karakter) wajib diisi." });
+    return;
+  }
+  if (/\s/.test(username)) {
+    res.status(400).json({ error: "User Login (username) tidak boleh mengandung spasi." });
+    return;
+  }
+  if (db.users.some((u) => u.username.toLowerCase() === username)) {
+    res.status(409).json({ error: "Username sudah terdaftar." });
+    return;
+  }
+  const { hash, salt } = hashPassword(password);
+  const crudPermissions = sanitizeCrudMap(
+    role,
+    body.crudPermissions,
+    body.permissions || (role === "user" ? USER_DEFAULT_PERMISSIONS : void 0)
+  );
+  const permissions = deriveModulePermissions(crudPermissions, role);
+  const newUser = {
+    id: `usr-${crypto2.randomUUID()}`,
+    name,
+    username,
+    role,
+    active: body.active !== false,
+    permissions,
+    crudPermissions,
+    createdAt: (/* @__PURE__ */ new Date()).toISOString(),
+    passwordHash: hash,
+    salt
+  };
+  db.users.push(newUser);
+  const prevLogs = [...db.activityLogs];
+  appendLog(actor, "Manajemen User", "CREATE", `Menambah user ${newUser.name} (${newUser.username}) sebagai ${newUser.role}`);
+  try {
+    await saveDatabase();
+  } catch (err) {
+    db.users = db.users.filter((u) => u.id !== newUser.id);
+    db.activityLogs = prevLogs;
+    res.status(500).json({ error: `Gagal menyimpan user ke database server: ${err.message}` });
+    return;
+  }
+  res.json({ user: sanitizeUser(newUser), users: db.users.map(sanitizeUser) });
+});
+app.put("/api/users/:id", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat mengubah data pengguna." });
+      return;
+    }
+    const target = db.users.find((u) => u.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: "Pengguna tidak ditemukan." });
+      return;
+    }
+    const body = req.body;
+    if (body.name) target.name = String(body.name).trim();
+    if (body.username) {
+      const clean = String(body.username).trim().toLowerCase();
+      if (clean !== target.username && db.users.some((u) => u.username.toLowerCase() === clean)) {
+        res.status(409).json({ error: "Username sudah dipakai pengguna lain." });
+        return;
+      }
+      target.username = clean;
+    }
+    if (body.password && body.password.trim().length > 0) {
+      if (body.password.trim().length < 6) {
+        res.status(400).json({ error: "Password baru minimal 6 karakter." });
+        return;
+      }
+      const { hash, salt } = hashPassword(body.password.trim());
+      target.passwordHash = hash;
+      target.salt = salt;
+    }
+    if (body.role && ["super_admin", "admin", "user"].includes(body.role)) {
+      target.role = body.role;
+    }
+    if (typeof body.active === "boolean") {
+      if (target.id === actor.id && !body.active) {
+        res.status(400).json({ error: "Tidak dapat menonaktifkan akun Super Admin yang sedang login." });
+        return;
+      }
+      target.active = body.active;
+    }
+    target.crudPermissions = sanitizeCrudMap(
+      target.role,
+      body.crudPermissions ?? target.crudPermissions,
+      body.permissions ?? target.permissions
+    );
+    target.permissions = deriveModulePermissions(target.crudPermissions, target.role);
+    appendLog(actor, "Manajemen User", "UPDATE", `Memperbarui akses CRUD/profil user ${target.name} (${target.username})`);
+    await saveDatabase();
+    res.json({ user: sanitizeUser(target), users: db.users.map(sanitizeUser) });
+  } catch (err) {
+    next(err);
+  }
+});
+app.delete("/api/users/:id", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat menghapus pengguna." });
+      return;
+    }
+    if (req.params.id === actor.id) {
+      res.status(400).json({ error: "Tidak dapat menghapus akun yang sedang aktif digunakan." });
+      return;
+    }
+    const target = db.users.find((u) => u.id === req.params.id);
+    if (!target) {
+      res.status(404).json({ error: "Pengguna tidak ditemukan." });
+      return;
+    }
+    db.users = db.users.filter((u) => u.id !== req.params.id);
+    appendLog(actor, "Manajemen User", "DELETE", `Menghapus user ${target.name} (${target.username})`);
+    await saveDatabase();
+    res.json({ users: db.users.map(sanitizeUser) });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/settings", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin") {
+      res.status(403).json({ error: "Pengaturan dasar CMS hanya dapat diubah oleh Super Admin." });
+      return;
+    }
+    const nextSettings = req.body;
+    if (nextSettings.gasWebAppUrl && nextSettings.gasWebAppUrl.trim() !== "") {
+      try {
+        validateGoogleAppsScriptUrl(nextSettings.gasWebAppUrl);
+      } catch (err) {
+        res.status(400).json({ error: err.message });
+        return;
+      }
+    }
+    db.settings = {
+      ...db.settings,
+      ...nextSettings,
+      customShipmentColumns: Array.isArray(nextSettings.customShipmentColumns) ? nextSettings.customShipmentColumns : db.settings.customShipmentColumns,
+      shipmentFieldOptions: nextSettings.shipmentFieldOptions ? buildSeededFieldOptions(db.shipments, nextSettings.shipmentFieldOptions) : db.settings.shipmentFieldOptions,
+      invoiceTaxOptions: nextSettings.invoiceTaxOptions ? buildInvoiceTaxOptions(nextSettings.invoiceTaxOptions) : db.settings.invoiceTaxOptions
+    };
+    appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui konfigurasi judul/logo/kop surat/Google Sheet CMS");
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/shipments/columns", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (!hasModuleAccess(actor, "data_shipment", "update")) {
+      res.status(403).json({ error: "Anda tidak memiliki izin Update kolom pada Data Shipment." });
+      return;
+    }
+    const { customShipmentColumns } = req.body;
+    if (!Array.isArray(customShipmentColumns)) {
+      res.status(400).json({ error: "Format kolom kustom tidak valid." });
+      return;
+    }
+    db.settings.customShipmentColumns = customShipmentColumns;
+    appendLog(actor, "Data Shipment", "SETTINGS", `Mengubah struktur kolom kustom (${customShipmentColumns.length} kolom)`);
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/shipments/field-options", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (!hasModuleAccess(actor, "data_shipment", "update") && !hasModuleAccess(actor, "data_shipment", "create")) {
+      res.status(403).json({
+        error: "Anda tidak memiliki izin untuk mengatur pilihan kolom Data Shipment."
+      });
+      return;
+    }
+    const { shipmentFieldOptions } = req.body;
+    if (!shipmentFieldOptions || typeof shipmentFieldOptions !== "object") {
+      res.status(400).json({ error: "Format pengaturan pilihan kolom tidak valid." });
+      return;
+    }
+    db.settings.shipmentFieldOptions = buildSeededFieldOptions(db.shipments, shipmentFieldOptions);
+    appendLog(
+      actor,
+      "Data Shipment",
+      "SETTINGS",
+      "Memperbarui daftar pilihan kolom (User, PPJK, POD, Work Type, Vendor)"
+    );
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/invoices/tax-options", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "generator_invoice", "create") && !hasModuleAccess(actor, "generator_invoice", "update") && !hasModuleAccess(actor, "list_invoice", "update")) {
+      res.status(403).json({
+        error: "Anda tidak memiliki izin untuk mengatur daftar pilihan PPN & PPh 23."
+      });
+      return;
+    }
+    const { invoiceTaxOptions } = req.body;
+    if (!invoiceTaxOptions || typeof invoiceTaxOptions !== "object") {
+      res.status(400).json({ error: "Format daftar PPN & PPh 23 tidak valid." });
+      return;
+    }
+    db.settings.invoiceTaxOptions = buildInvoiceTaxOptions(invoiceTaxOptions);
+    appendLog(
+      actor,
+      "Finance Invoice",
+      "SETTINGS",
+      "Memperbarui daftar pilihan dropdown PPN & Potongan PPh 23"
+    );
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/plan-shipments", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    const { items, action, details } = req.body;
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: "Data Plan Shipment tidak valid." });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(actor, ["plan_shipment"], db.planShipments, items);
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.planShipments = items;
+    appendLog(actor, "Plan Shipment", action || "UPDATE", details || "Memperbarui daftar Plan Shipment");
+    await saveDatabase();
+    res.json({ planShipments: db.planShipments, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/shipments", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    const { items, planShipments, kepabeanan, action, details } = req.body;
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: "Data Shipment tidak valid." });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(actor, ["data_shipment"], db.shipments, items);
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.shipments = items;
+    if (Array.isArray(planShipments)) db.planShipments = planShipments;
+    if (Array.isArray(kepabeanan)) db.kepabeanan = kepabeanan;
+    appendLog(actor, "Data Shipment", action || "UPDATE", details || "Memperbarui database Shipment");
+    await saveDatabase();
+    res.json({
+      shipments: db.shipments,
+      planShipments: db.planShipments,
+      kepabeanan: db.kepabeanan,
+      activityLogs: db.activityLogs
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/kepabeanan", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    const { items, shipments, action, details } = req.body;
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: "Data Kepabeanan tidak valid." });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(actor, ["kepabeanan"], db.kepabeanan, items);
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.kepabeanan = items;
+    if (Array.isArray(shipments)) db.shipments = shipments;
+    appendLog(actor, "Kepabeanan (PIB)", action || "UPDATE", details || "Memperbarui data Kepabeanan PIB");
+    await saveDatabase();
+    res.json({
+      kepabeanan: db.kepabeanan,
+      shipments: db.shipments,
+      activityLogs: db.activityLogs
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/surat-jalan", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    const { items, action, details } = req.body;
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: "Data Surat Jalan tidak valid." });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(
+      actor,
+      ["generator_surat_jalan", "list_surat_jalan"],
+      db.suratJalanList,
+      items
+    );
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.suratJalanList = items;
+    appendLog(actor, "Surat Jalan", action || "UPDATE", details || "Memperbarui data Surat Jalan");
+    await saveDatabase();
+    res.json({ suratJalanList: db.suratJalanList, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/invoices", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    const { items, shipments, action, details } = req.body;
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: "Data Invoice tidak valid." });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(
+      actor,
+      ["generator_invoice", "list_invoice"],
+      db.invoices,
+      items
+    );
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.invoices = items;
+    if (Array.isArray(shipments)) db.shipments = shipments;
+    appendLog(actor, "Finance Invoice", action || "UPDATE", details || "Memperbarui daftar Invoice Jasa Import");
+    await saveDatabase();
+    res.json({
+      invoices: db.invoices,
+      shipments: db.shipments,
+      activityLogs: db.activityLogs
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/alamat-gudang", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    const { items, action, details } = req.body;
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: "Data Alamat Gudang tidak valid." });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(actor, ["alamat_gudang"], db.alamatGudang, items);
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.alamatGudang = items;
+    appendLog(actor, "Alamat Gudang", action || "UPDATE", details || "Memperbarui daftar Alamat Gudang");
+    await saveDatabase();
+    res.json({ alamatGudang: db.alamatGudang, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/alamat-penagihan", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    const { items, action, details } = req.body;
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: "Data Alamat Penagihan tidak valid." });
+      return;
+    }
+    const errMsg = checkCollectionCrudDiff(actor, ["alamat_penagihan"], db.alamatPenagihan, items);
+    if (errMsg) {
+      res.status(403).json({ error: errMsg });
+      return;
+    }
+    db.alamatPenagihan = items;
+    appendLog(actor, "Alamat Penagihan", action || "UPDATE", details || "Memperbarui daftar Alamat Penagihan");
+    await saveDatabase();
+    res.json({ alamatPenagihan: db.alamatPenagihan, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/accounting", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    const { items, accounts, invoices, action, details } = req.body;
+    if (!Array.isArray(items)) {
+      res.status(400).json({ error: "Data transaksi pembukuan tidak valid." });
+      return;
+    }
+    for (const entry of items) {
+      if (!entry || typeof entry !== "object" || !entry.id) {
+        res.status(400).json({ error: "Setiap entri pembukuan wajib memiliki ID yang valid." });
+        return;
+      }
+      const nominal = Number(entry.nominal);
+      if (!Number.isFinite(nominal) || nominal < 0) {
+        res.status(400).json({ error: "Nominal transaksi tidak boleh negatif atau tidak valid." });
+        return;
+      }
+      if (!["PEMASUKAN", "PENGELUARAN", "MUTASI"].includes(entry.tipe)) {
+        res.status(400).json({ error: "Tipe transaksi pembukuan tidak valid." });
+        return;
+      }
+      if (!["LUNAS", "PIUTANG", "HUTANG"].includes(entry.statusPembayaran)) {
+        res.status(400).json({ error: "Status pembayaran pembukuan tidak valid." });
+        return;
+      }
+    }
+    const currentEntries = db.accountingEntries || [];
+    const entriesErr = checkCollectionCrudDiff(actor, ["pembukuan"], currentEntries, items);
+    if (entriesErr) {
+      res.status(403).json({ error: entriesErr });
+      return;
+    }
+    const currentAccounts = db.accountingAccounts || [];
+    if (Array.isArray(accounts)) {
+      for (const acc of accounts) {
+        if (!acc || typeof acc !== "object" || !acc.id || !String(acc.namaAkun || "").trim()) {
+          res.status(400).json({ error: "Setiap akun Kas/Bank wajib memiliki ID dan nama akun." });
+          return;
+        }
+        if (!Number.isFinite(Number(acc.saldoAwal))) {
+          res.status(400).json({ error: "Saldo awal akun tidak valid." });
+          return;
+        }
+      }
+      const accErr = checkCollectionCrudDiff(actor, ["pembukuan"], currentAccounts, accounts);
+      if (accErr) {
+        res.status(403).json({ error: accErr });
+        return;
+      }
+    }
+    if (Array.isArray(invoices) && JSON.stringify(invoices) !== JSON.stringify(db.invoices)) {
+      const invErr = checkCollectionCrudDiff(
+        actor,
+        ["list_invoice", "generator_invoice"],
+        db.invoices,
+        invoices
+      );
+      if (invErr) {
+        res.status(403).json({
+          error: "Anda tidak memiliki izin Update status Invoice saat pelunasan."
+        });
+        return;
+      }
+    }
+    db.accountingEntries = items;
+    if (Array.isArray(accounts)) db.accountingAccounts = accounts;
+    if (Array.isArray(invoices)) db.invoices = invoices;
+    appendLog(
+      actor,
+      "Pembukuan",
+      action || "UPDATE",
+      details || "Memperbarui transaksi pembukuan & kas/bank"
+    );
+    await saveDatabase();
+    res.json({
+      accountingEntries: db.accountingEntries,
+      accountingAccounts: db.accountingAccounts,
+      invoices: db.invoices,
+      activityLogs: db.activityLogs
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/accounting/access", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin") {
+      res.status(403).json({
+        error: "Hanya Super Admin yang dapat mengatur hak akses Dashboard & Modul Pembukuan."
+      });
+      return;
+    }
+    const { updates } = req.body;
+    if (!Array.isArray(updates)) {
+      res.status(400).json({ error: "Format pengaturan akses pembukuan tidak valid." });
+      return;
+    }
+    const changedNames = [];
+    for (const item of updates) {
+      if (!item || typeof item.userId !== "string") continue;
+      const target = db.users.find((u) => u.id === item.userId);
+      if (!target || target.role === "super_admin") continue;
+      const baseCrud = sanitizeCrudMap(target.role, target.crudPermissions, target.permissions);
+      const nextPembukuan = {
+        create: Boolean(item.pembukuan?.create),
+        read: Boolean(
+          item.pembukuan?.read || item.pembukuan?.create || item.pembukuan?.update || item.pembukuan?.delete
+        ),
+        update: Boolean(item.pembukuan?.update),
+        delete: Boolean(item.pembukuan?.delete)
+      };
+      const nextDashboardRead = Boolean(item.dashboardPembukuanRead || nextPembukuan.read);
+      baseCrud.dashboard_pembukuan = {
+        create: false,
+        read: nextDashboardRead,
+        update: false,
+        delete: false
+      };
+      baseCrud.pembukuan = nextPembukuan;
+      target.crudPermissions = sanitizeCrudMap(target.role, baseCrud, target.permissions);
+      target.permissions = deriveModulePermissions(target.crudPermissions, target.role);
+      changedNames.push(target.name);
+    }
+    appendLog(
+      actor,
+      "Pembukuan",
+      "SETTINGS",
+      `Memperbarui pengaturan akses Dashboard & Modul Pembukuan (${changedNames.length} user)`
+    );
+    await saveDatabase();
+    res.json({
+      users: db.users.map(sanitizeUser),
+      activityLogs: db.activityLogs
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+app.post("/api/sheets/sync", requireAuth, async (req, res) => {
+  const actor = req.authUser;
+  const body = req.body;
+  const requestedUrl = actor.role === "super_admin" ? body.url : void 0;
+  const targetUrlStr = (requestedUrl || db.settings.gasWebAppUrl || "").trim();
+  if (!targetUrlStr) {
+    res.status(400).json({
+      error: actor.role === "super_admin" ? "URL Google Apps Script Web App belum dikonfigurasi." : "URL Google Apps Script Web App belum dikonfigurasi oleh Super Admin di Pengaturan CMS & Sheet."
+    });
+    return;
+  }
+  let validatedUrl;
+  try {
+    validatedUrl = validateGoogleAppsScriptUrl(targetUrlStr);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+    return;
+  }
+  try {
+    if (body.mode === "ping") {
+      const pingUrl = new URL(validatedUrl.toString());
+      pingUrl.searchParams.set("action", "ping");
+      const upstream = await fetch(pingUrl.toString(), { method: "GET", redirect: "follow" });
+      const text = await upstream.text();
+      res.json({ ok: upstream.ok, status: upstream.status, response: text });
+      return;
+    }
+    if (autoSyncTimer) {
+      clearTimeout(autoSyncTimer);
+      autoSyncTimer = null;
+    }
+    const result = await pushSnapshotToGoogleSheet(validatedUrl);
+    if (!result.ok) {
+      res.status(502).json({
+        error: `Google Apps Script mengembalikan status ${result.status}. Pastikan deployment Web App aktif dan akses diset ke "Anyone".`
+      });
+      return;
+    }
+    appendLog(actor, "Google Sheet Sync", "SYNC", "Sinkronisasi manual seluruh data ke Google Sheet Web App");
+    await saveDatabase(false);
+    res.json({
+      ok: result.ok,
+      status: result.status,
+      response: result.response,
+      activityLogs: db.activityLogs
+    });
+  } catch (err) {
+    res.status(502).json({ error: `Gagal terhubung ke Google Apps Script: ${err.message}` });
+  }
+});
+app.get("/api/database/status", requireAuth, async (req, res, next) => {
+  try {
+    if (req.authUser.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat melihat status database." });
+      return;
+    }
+    const status = await getDatabaseStatus(db);
+    res.json(status);
+  } catch (err) {
+    next(err);
+  }
+});
+app.post("/api/database/test", requireAuth, async (req, res, next) => {
+  try {
+    if (req.authUser.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat menguji koneksi database." });
+      return;
+    }
+    const result = await testMysqlConnection();
+    res.status(result.ok ? 200 : 502).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+app.get("/api/database/export-sql", requireAuth, (req, res) => {
+  const actor = req.authUser;
+  if (actor.role !== "super_admin") {
+    res.status(403).json({ error: "Hanya Super Admin yang dapat mengekspor dump SQL." });
+    return;
+  }
+  const includeUsers = req.query.includeUsers !== "0";
+  const sql = buildMysqlDumpSql({
+    snapshot: buildSyncSnapshotPayload(),
+    users: includeUsers ? db.users : [],
+    includeSchema: true
+  });
+  res.setHeader("Content-Type", "application/sql; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="bokatrans-cpanel-mysql.sql"');
+  res.send(sql);
+});
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "Endpoint API tidak ditemukan." });
+});
+app.use("/api", (err, _req, res, _next) => {
+  console.error("API Error:", err);
+  res.status(500).json({ error: err?.message || "Terjadi kesalahan internal pada server." });
+});
+async function startServer() {
+  db = await initStorage();
+  SESSION_SECRET = await resolveStorageSessionSecret();
+  await syncEnvSuperAdmin();
+  const rawPort = process.env.PORT;
+  const port = rawPort && /^\d+$/.test(rawPort) ? Number(rawPort) : rawPort || 3e3;
+  if (process.env.NODE_ENV !== "production") {
+    let viteMiddleware = null;
+    app.use((req, res, next) => {
+      if (viteMiddleware) {
+        viteMiddleware(req, res, next);
+      } else if (req.path.startsWith("/api/")) {
+        next();
+      } else {
+        res.status(503).send("Menyiapkan aplikasi, silakan muat ulang sebentar lagi...");
+      }
+    });
+    app.listen(typeof port === "number" ? port : 3e3, "0.0.0.0", () => {
+      console.log(`BOKATRANS Operational CMS running on http://0.0.0.0:${port}`);
+    });
+    const { createServer: createViteServer } = await import("vite");
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: "spa"
+    });
+    viteMiddleware = vite.middlewares;
+  } else {
+    const currentFileDir = path2.dirname(fileURLToPath(import.meta.url));
+    const distCandidates = [
+      path2.resolve(currentFileDir, "dist"),
+      path2.resolve(process.cwd(), "dist")
+    ];
+    const distDir = distCandidates.find((dir) => fs2.existsSync(dir)) || distCandidates[1];
+    app.use(express.static(distDir));
+    app.get("*", (_req, res) => {
+      res.sendFile(path2.join(distDir, "index.html"));
+    });
+    if (typeof port === "string") {
+      app.listen(port, () => {
+        console.log(`BOKATRANS Operational CMS running on socket ${port}`);
+      });
+    } else {
+      app.listen(port, "0.0.0.0", () => {
+        console.log(`BOKATRANS Operational CMS running on http://0.0.0.0:${port}`);
+      });
+    }
+  }
+}
+startServer().catch((err) => {
+  console.error("Gagal memulai server BOKATRANS CMS:", err);
+  process.exit(1);
+});
