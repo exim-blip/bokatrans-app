@@ -92,12 +92,20 @@
   }
 
   .print-a4-sheet {
-    width: 100% !important;
     max-width: none !important;
     margin: 0 !important;
     padding: 0 !important;
     box-shadow: none !important;
     border: none !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+
+  .print-a4-sheet tr {
+    page-break-inside: avoid;
+    break-inside: avoid;
   }
 
   .print-a5-half {
