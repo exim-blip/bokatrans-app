@@ -196,7 +196,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
         isPrint
           ? {
               zoom: printScale,
-              width: '198mm',
+              width: '190mm',
               ...(isPreparingPrint
                 ? {
                     display: 'block',
@@ -747,7 +747,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       return;
     }
 
-    const availableHeight = (278 * 96) / 25.4;
+    const availableHeight = (273 * 96) / 25.4;
     const contentHeight = sheet.getBoundingClientRect().height;
     const scale =
       contentHeight > 0 ? Math.min(1, availableHeight / contentHeight) : 1;
