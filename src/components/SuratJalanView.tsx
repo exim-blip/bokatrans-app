@@ -98,42 +98,47 @@ const SuratJalanA5Copy: React.FC<{
 
         {/* INFORMASI PENGIRIMAN: Kiri (Detail Shipment/Cont) & Kanan (Tujuan Bongkar) */}
         <div className="grid grid-cols-12 gap-3 mb-2.5">
-          <div className="col-span-7 grid grid-cols-2 gap-x-3 gap-y-0.5 text-[9.5px]">
-            <div className="flex justify-between gap-1">
-              <span className="text-slate-500">Importir:</span>
-              <span className="font-semibold text-right truncate">{data.importir || '-'}</span>
+          <div className="col-span-7 border border-slate-300 rounded p-2">
+            <div className="font-bold text-slate-800 uppercase text-[8.5px] mb-1">
+              Referensi Shipment
             </div>
-            <div className="flex justify-between gap-1">
-              <span className="text-slate-500">No. Cont:</span>
-              <span className="font-mono font-bold text-right">{data.noContainer || '-'}</span>
-            </div>
-            <div className="flex justify-between gap-1">
-              <span className="text-slate-500">POL:</span>
-              <span className="text-right truncate">{data.pol || '-'}</span>
-            </div>
-            <div className="flex justify-between gap-1">
-              <span className="text-slate-500">No. Seal:</span>
-              <span className="font-mono text-right">{data.noSeal || '-'}</span>
-            </div>
-            <div className="flex justify-between gap-1">
-              <span className="text-slate-500">Vessel:</span>
-              <span className="text-right truncate">{data.vessel || '-'}</span>
-            </div>
-            <div className="flex justify-between gap-1">
-              <span className="text-slate-500">No. BL:</span>
-              <span className="font-mono text-right">{data.noBl || '-'}</span>
-            </div>
-            <div className="flex justify-between gap-1">
-              <span className="text-slate-500">ETA:</span>
-              <span className="font-mono text-right">{formatDateId(data.eta)}</span>
-            </div>
-            <div className="flex justify-between gap-1">
-              <span className="text-slate-500">Party:</span>
-              <span className="font-mono font-semibold text-right">{data.party || '-'}</span>
-            </div>
-            <div className="col-span-2 flex justify-between gap-1 border-t border-slate-200 pt-0.5 mt-0.5">
-              <span className="text-slate-500">No. Polisi Truck:</span>
-              <span className="font-mono font-bold text-right">{data.noPolisiTruck || '-'}</span>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[9.5px]">
+              <div className="flex justify-between gap-1">
+                <span className="text-slate-500">Importir:</span>
+                <span className="font-semibold text-right truncate">{data.importir || '-'}</span>
+              </div>
+              <div className="flex justify-between gap-1">
+                <span className="text-slate-500">No. Cont:</span>
+                <span className="font-mono font-bold text-right">{data.noContainer || '-'}</span>
+              </div>
+              <div className="flex justify-between gap-1">
+                <span className="text-slate-500">POL:</span>
+                <span className="text-right truncate">{data.pol || '-'}</span>
+              </div>
+              <div className="flex justify-between gap-1">
+                <span className="text-slate-500">No. Seal:</span>
+                <span className="font-mono text-right">{data.noSeal || '-'}</span>
+              </div>
+              <div className="flex justify-between gap-1">
+                <span className="text-slate-500">Vessel:</span>
+                <span className="text-right truncate">{data.vessel || '-'}</span>
+              </div>
+              <div className="flex justify-between gap-1">
+                <span className="text-slate-500">No. BL:</span>
+                <span className="font-mono text-right">{data.noBl || '-'}</span>
+              </div>
+              <div className="flex justify-between gap-1">
+                <span className="text-slate-500">ETA:</span>
+                <span className="font-mono text-right">{formatDateId(data.eta)}</span>
+              </div>
+              <div className="flex justify-between gap-1">
+                <span className="text-slate-500">Party:</span>
+                <span className="font-mono font-semibold text-right">{data.party || '-'}</span>
+              </div>
+              <div className="col-span-2 flex justify-between gap-1 border-t border-slate-200 pt-0.5 mt-0.5">
+                <span className="text-slate-500">No. Polisi Truck:</span>
+                <span className="font-mono font-bold text-right">{data.noPolisiTruck || '-'}</span>
+              </div>
             </div>
           </div>
 
@@ -150,25 +155,21 @@ const SuratJalanA5Copy: React.FC<{
                 <div className="text-slate-600 mt-0.5">PIC: {data.tujuanBongkarPic}</div>
               )}
             </div>
-            <div className="border border-slate-300 rounded p-2 text-[9.5px]">
-              <div className="font-bold text-slate-800 uppercase text-[8.5px] mb-0.5">
-                Detail Container
-              </div>
-              <div className="space-y-0.5">
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">PKGS:</span>
-                  <span className="font-semibold text-right">{data.pkgsSummary || '-'}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">GW:</span>
-                  <span className="font-semibold text-right">{data.gwSummary || '-'}</span>
-                </div>
-                <div className="flex justify-between gap-2">
-                  <span className="text-slate-500">CBM:</span>
-                  <span className="font-semibold text-right">{data.cbmSummary || '-'}</span>
-                </div>
-              </div>
-            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 divide-x divide-slate-300 border border-slate-300 rounded mb-2.5 text-[9.5px]">
+          <div className="px-2 py-1 flex justify-between gap-2">
+            <span className="text-slate-500">PKGS:</span>
+            <span className="font-semibold text-right">{data.pkgsSummary || '-'}</span>
+          </div>
+          <div className="px-2 py-1 flex justify-between gap-2">
+            <span className="text-slate-500">GW:</span>
+            <span className="font-semibold text-right">{data.gwSummary || '-'}</span>
+          </div>
+          <div className="px-2 py-1 flex justify-between gap-2">
+            <span className="text-slate-500">CBM:</span>
+            <span className="font-semibold text-right">{data.cbmSummary || '-'}</span>
           </div>
         </div>
 
