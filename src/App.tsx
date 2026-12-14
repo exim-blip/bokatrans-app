@@ -80,9 +80,19 @@ import { getModuleCrud, OPERATIONAL_MODULE_DEFS } from './utils/permissions.ts';
 import { createInitialSnapshot } from './utils/seedData.ts';
 
 type MenuGroupKey = 'job_control' | 'finance' | 'pembukuan' | 'surat_jalan' | 'alamat' | 'admin';
+const AUTH_TOKEN_STORAGE_KEY = 'bokatrans.auth-token';
+
+function getInitialPage(user: UserAccount): ModulePermission {
+  if (user.role !== 'super_admin' && !getModuleCrud(user, 'dashboard').read) {
+    const firstReadable = OPERATIONAL_MODULE_DEFS.find((module) => getModuleCrud(user, module.key).read);
+    return firstReadable ? firstReadable.key : 'data_shipment';
+  }
+  return 'dashboard';
+}
 
 export default function App() {
   const [authChecked, setAuthChecked] = useState(false);
+  const [sessionRestoring, setSessionRestoring] = useState(true);
   const [needsBootstrap, setNeedsBootstrap] = useState(false);
   const [serverReachable, setServerReachable] = useState(true);
   const [authToken, setAuthToken] = useState<string>('');
@@ -109,6 +119,8 @@ export default function App() {
   });
 
   const checkAuthStatus = useCallback(async () => {
+    setAuthChecked(false);
+    setSessionRestoring(true);
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const res = await fetch('/api/auth/status', { cache: 'no-store' });
@@ -136,6 +148,7 @@ export default function App() {
   }, [checkAuthStatus]);
 
   const handleSessionExpired = useCallback((message?: string) => {
+    sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
     setAuthToken('');
     setCurrentUser(null);
     setUsers([]);
@@ -204,24 +217,104 @@ export default function App() {
     [handleSessionExpired]
   );
 
+  useEffect(() => {
+    if (!authChecked) return;
+
+    let cancelled = false;
+    const restoreSession = async () => {
+      const token = sessionStorage.getItem(AUTH_TOKEN_STORAGE_KEY);
+      if (!token || needsBootstrap || !serverReachable) {
+        setSessionRestoring(false);
+        return;
+      }
+
+      try {
+        const res = await fetch('/api/snapshot', {
+          headers: { Authorization: `Bearer ${token}` },
+          cache: 'no-store',
+        });
+        if (res.status === 401) {
+          sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
+          if (!cancelled) {
+            setAuthNotice('Sesi login telah berakhir. Silakan masuk kembali.');
+          }
+          return;
+        }
+        if (!res.ok) {
+          throw new Error(`Gagal memulihkan sesi (HTTP ${res.status}).`);
+        }
+
+        const data = (await res.json()) as {
+          user?: UserAccount;
+          snapshot?: CmsDatabaseSnapshot;
+        };
+        if (!data.user || !data.snapshot) {
+          throw new Error('Respons pemulihan sesi tidak lengkap.');
+        }
+        if (cancelled) return;
+
+        setAuthToken(token);
+        setCurrentUser(data.user);
+        setSnapshot(data.snapshot);
+        setActivePage(getInitialPage(data.user));
+        document.title = data.snapshot.settings.appTitle || 'BOKATRANS CMS';
+
+        if (data.user.role === 'super_admin') {
+          const usersRes = await fetch('/api/users', {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
+          });
+          if (usersRes.status === 401) {
+            handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
+            return;
+          }
+          if (!usersRes.ok) {
+            throw new Error(`Gagal memuat daftar pengguna (HTTP ${usersRes.status}).`);
+          }
+          const usersData = (await usersRes.json()) as { users?: UserAccount[] };
+          if (!cancelled) setUsers(usersData.users || []);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setAuthNotice(
+            error instanceof Error
+              ? error.message
+              : 'Terjadi kesalahan saat memulihkan sesi login.'
+          );
+        }
+      } finally {
+        if (!cancelled) setSessionRestoring(false);
+      }
+    };
+
+    void restoreSession();
+    return () => {
+      cancelled = true;
+    };
+  }, [authChecked, handleSessionExpired, needsBootstrap, serverReachable]);
+
   function canAccess(perm: ModulePermission): boolean {
     return getModuleCrud(currentUser, perm).read;
   }
 
   function handleAuthenticated(token: string, user: UserAccount) {
+    let sessionPersistenceFailed = false;
+    try {
+      sessionStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    } catch {
+      sessionPersistenceFailed = true;
+    }
     setAuthToken(token);
     setCurrentUser(user);
     setAuthNotice(null);
     setNeedsBootstrap(false);
-    setActionError(null);
+    setActionError(
+      sessionPersistenceFailed
+        ? 'Login berhasil, tetapi sesi tidak dapat disimpan untuk pemulihan setelah reload.'
+        : null
+    );
     setShipmentStatusShortcut('ALL');
-    // Pick first allowed page
-    if (user.role !== 'super_admin' && !getModuleCrud(user, 'dashboard').read) {
-      const firstReadable = OPERATIONAL_MODULE_DEFS.find((m) => getModuleCrud(user, m.key).read);
-      setActivePage(firstReadable ? firstReadable.key : 'data_shipment');
-    } else {
-      setActivePage('dashboard');
-    }
+    setActivePage(getInitialPage(user));
     loadSnapshot(token, user);
   }
 
@@ -232,6 +325,7 @@ export default function App() {
         headers: { Authorization: `Bearer ${authToken}` },
       }).catch(() => {});
     }
+    sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
     setAuthToken('');
     setCurrentUser(null);
     setUsers([]);
@@ -361,7 +455,7 @@ export default function App() {
     setActivePage(page);
   }
 
-  if (!authChecked) {
+  if (!authChecked || sessionRestoring) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm font-medium">
         Memuat sistem...
