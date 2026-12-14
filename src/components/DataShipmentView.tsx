@@ -3527,7 +3527,7 @@ export const DataShipmentView: React.FC<DataShipmentViewProps> = ({
                       key={it.id}
                       className="grid grid-cols-1 md:grid-cols-12 gap-2 p-2.5 border border-slate-200 rounded-lg bg-slate-50/50 items-center"
                     >
-                      <div className="md:col-span-4">
+                      <div className="md:col-span-6">
                         <input
                           type="text"
                           value={it.description}
@@ -3541,7 +3541,7 @@ export const DataShipmentView: React.FC<DataShipmentViewProps> = ({
                           className="w-full border border-slate-300 bg-white rounded px-2.5 py-1.5"
                         />
                       </div>
-                      <div className="md:col-span-2">
+                      <div className="md:col-span-3">
                         <input
                           type="text"
                           value={it.hsCode}
@@ -3555,52 +3555,7 @@ export const DataShipmentView: React.FC<DataShipmentViewProps> = ({
                           className="w-full border border-slate-300 bg-white rounded px-2.5 py-1.5 font-mono"
                         />
                       </div>
-                      <div className="md:col-span-2">
-                        <input
-                          type="text"
-                          value={it.pkgs}
-                          onChange={(e) => {
-                            const next = editing.items.map((x) =>
-                              x.id === it.id ? { ...x, pkgs: e.target.value } : x
-                            );
-                            setEditing({ ...editing, items: next });
-                          }}
-                          placeholder="PKGS"
-                          className="w-full border border-slate-300 bg-white rounded px-2.5 py-1.5"
-                        />
-                      </div>
-                      <div className="md:col-span-1">
-                        <input
-                          type="number"
-                          value={it.grossWeight}
-                          onChange={(e) => {
-                            const next = editing.items.map((x) =>
-                              x.id === it.id
-                                ? { ...x, grossWeight: Number(e.target.value) }
-                                : x
-                            );
-                            setEditing({ ...editing, items: next });
-                          }}
-                          placeholder="GW"
-                          className="w-full border border-slate-300 bg-white rounded px-2 py-1.5 font-mono"
-                        />
-                      </div>
-                      <div className="md:col-span-1">
-                        <input
-                          type="number"
-                          step="0.01"
-                          value={it.cbm}
-                          onChange={(e) => {
-                            const next = editing.items.map((x) =>
-                              x.id === it.id ? { ...x, cbm: Number(e.target.value) } : x
-                            );
-                            setEditing({ ...editing, items: next });
-                          }}
-                          placeholder="CBM"
-                          className="w-full border border-slate-300 bg-white rounded px-2 py-1.5 font-mono"
-                        />
-                      </div>
-                      <div className="md:col-span-2 flex items-center gap-1.5">
+                      <div className="md:col-span-3 flex items-center gap-1.5">
                         <input
                           type="text"
                           value={it.keterangan}
