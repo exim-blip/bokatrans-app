@@ -391,7 +391,6 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
                 }`}
               >
                 <div className="font-medium text-slate-900">{it.deskripsi || '-'}</div>
-                <div className="text-[10px] text-slate-500">{it.kategori}</div>
               </td>
               <td
                 className={`border px-2 py-1.5 text-center font-mono ${
