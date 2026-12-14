@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Anchor,
   Check,
@@ -130,6 +130,9 @@ interface InvoiceDocumentSheetProps {
   shipments: Shipment[];
   planShipments: PlanShipment[];
   variant: 'preview' | 'print';
+  printRef?: React.Ref<HTMLDivElement>;
+  printScale?: number;
+  isPreparingPrint?: boolean;
 }
 
 const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
@@ -138,6 +141,9 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
   shipments,
   planShipments,
   variant,
+  printRef,
+  printScale = 1,
+  isPreparingPrint = false,
 }) => {
   const isPrint = variant === 'print';
   const docType = resolveInvoiceDocType(doc);
@@ -180,10 +186,29 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
 
   return (
     <div
+      ref={isPrint ? printRef : undefined}
       className={
         isPrint
           ? 'hidden print-only print-a4-sheet p-5 text-[11px] text-slate-900 space-y-3.5'
           : 'bg-white border border-slate-200 rounded-xl p-6 text-xs space-y-4'
+      }
+      style={
+        isPrint
+          ? {
+              zoom: printScale,
+              width: `${198 / printScale}mm`,
+              ...(isPreparingPrint
+                ? {
+                    display: 'block',
+                    position: 'fixed',
+                    left: '-10000px',
+                    top: 0,
+                    padding: 0,
+                    visibility: 'hidden',
+                  }
+                : {}),
+            }
+          : undefined
       }
     >
       {/* KOP SURAT */}
@@ -431,9 +456,11 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
       </div>
 
       {/* BANK INFORMATION (Kiri) & PEMBUAT INVOICE + TANDA TANGAN + STEMPEL (Kanan) */}
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-stretch">
+      <div
+        className={`grid ${isPrint ? 'grid-cols-12' : 'grid-cols-1 md:grid-cols-12'} gap-4 items-stretch`}
+      >
         <div
-          className={`md:col-span-7 border rounded-lg p-3 ${
+          className={`${isPrint ? 'col-span-7' : 'md:col-span-7'} border rounded-lg p-3 ${
             isPrint ? 'border-slate-400' : 'border-slate-200 bg-slate-50/50'
           }`}
         >
@@ -463,7 +490,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
         </div>
 
         <div
-          className={`md:col-span-5 border rounded-lg p-3 flex flex-col justify-between text-center ${
+          className={`${isPrint ? 'col-span-5' : 'md:col-span-5'} border rounded-lg p-3 flex flex-col justify-between text-center ${
             isPrint ? 'border-slate-400' : 'border-slate-200'
           }`}
         >
@@ -703,7 +730,49 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   const [searchList, setSearchList] = useState('');
   const [listTypeFilter, setListTypeFilter] = useState<'ALL' | InvoiceDocType>('ALL');
   const [printTarget, setPrintTarget] = useState<InvoiceRecord | null>(null);
+  const [isPreparingPrint, setIsPreparingPrint] = useState(false);
+  const [isPrintReady, setIsPrintReady] = useState(false);
+  const [printScale, setPrintScale] = useState(1);
+  const [printError, setPrintError] = useState<string | null>(null);
+  const printSheetRef = useRef<HTMLDivElement>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!isPreparingPrint) return;
+
+    const sheet = printSheetRef.current;
+    if (!sheet) {
+      setIsPreparingPrint(false);
+      setPrintError('Dokumen cetak gagal disiapkan. Muat ulang halaman lalu coba kembali.');
+      return;
+    }
+
+    const availableHeight = (278 * 96) / 25.4;
+    const contentHeight = sheet.getBoundingClientRect().height;
+    const scale =
+      contentHeight > 0 ? Math.min(1, availableHeight / contentHeight) : 1;
+
+    setPrintScale(scale);
+    setIsPreparingPrint(false);
+    setIsPrintReady(true);
+  }, [isPreparingPrint]);
+
+  useEffect(() => {
+    if (isPrintReady) window.print();
+  }, [isPrintReady]);
+
+  useEffect(() => {
+    const handleAfterPrint = () => {
+      setPrintTarget(null);
+      setIsPreparingPrint(false);
+      setIsPrintReady(false);
+      setPrintScale(1);
+      setPrintError(null);
+    };
+
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => window.removeEventListener('afterprint', handleAfterPrint);
+  }, []);
 
   // Customizable Tax Options Modal State
   const [showTaxModal, setShowTaxModal] = useState(false);
@@ -964,11 +1033,18 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
     return normalizedForm;
   }
 
+  function prepareInvoicePrint(doc: InvoiceRecord) {
+    setPrintError(null);
+    setPrintTarget(doc);
+    setPrintScale(1);
+    setIsPrintReady(false);
+    setIsPreparingPrint(true);
+  }
+
   async function handleSaveAndPrint() {
     const saved = await saveInvoiceRecord();
     if (!saved) return;
-    setPrintTarget(saved);
-    setTimeout(() => window.print(), 120);
+    prepareInvoicePrint(saved);
   }
 
   async function handleTogglePaid(inv: InvoiceRecord) {
@@ -1017,6 +1093,11 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
 
   return (
     <div className="space-y-5">
+      {printError && (
+        <div role="alert" className="no-print rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          {printError}
+        </div>
+      )}
       {/* Header */}
       <div className="no-print flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
@@ -1814,10 +1895,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
               )}
               <button
                 type="button"
-                onClick={() => {
-                  setPrintTarget(form);
-                  setTimeout(() => window.print(), 120);
-                }}
+                onClick={() => prepareInvoicePrint(form)}
                 className="w-full px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
@@ -1956,10 +2034,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                             )}
                             <button
                               type="button"
-                              onClick={() => {
-                                setPrintTarget(inv);
-                                setTimeout(() => window.print(), 120);
-                              }}
+                              onClick={() => prepareInvoicePrint(inv)}
                               className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
                               title="Cetak Invoice A4"
                             >
@@ -2215,6 +2290,9 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
         shipments={shipments}
         planShipments={planShipments}
         variant="print"
+        printRef={printSheetRef}
+        printScale={printScale}
+        isPreparingPrint={isPreparingPrint}
       />
     </div>
   );
