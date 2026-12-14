@@ -196,7 +196,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
         isPrint
           ? {
               zoom: printScale,
-              width: `${198 / printScale}mm`,
+              width: '198mm',
               ...(isPreparingPrint
                 ? {
                     display: 'block',
