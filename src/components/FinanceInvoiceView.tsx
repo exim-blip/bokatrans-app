@@ -1572,25 +1572,8 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                         updateLineItems(next);
                       }}
                       placeholder="Uraian Biaya Jasa"
-                      className="col-span-5 border border-slate-300 bg-white rounded px-2 py-1.5"
+                      className="col-span-8 border border-slate-300 bg-white rounded px-2 py-1.5"
                     />
-                    <select
-                      value={it.kategori}
-                      onChange={(e) => {
-                        const next = form.items.map((x) =>
-                          x.id === it.id
-                            ? { ...x, kategori: e.target.value as InvoiceLineItem['kategori'] }
-                            : x
-                        );
-                        updateLineItems(next);
-                      }}
-                      className="col-span-3 border border-slate-300 bg-white rounded px-1.5 py-1.5"
-                    >
-                      <option value="Jasa Import / Clearance">Jasa Import</option>
-                      <option value="Trucking & Handling">Trucking</option>
-                      <option value="Reimbursement">Reimbursement</option>
-                      <option value="Lainnya">Lainnya</option>
-                    </select>
                     <input
                       type="number"
                       min={1}
