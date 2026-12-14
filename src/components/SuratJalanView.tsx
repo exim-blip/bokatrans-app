@@ -151,16 +151,13 @@ const SuratJalanA5Copy: React.FC<{
           </div>
         </div>
 
-        {/* TABEL DESKRIPSI BARANG (FIXED 5 BARIS) */}
+        {/* TABEL DESKRIPSI BARANG & HS CODE (FIXED 5 BARIS) */}
         <table className="w-full border-collapse border border-slate-400 text-[9px]">
           <thead>
             <tr className="bg-slate-100 text-slate-800">
               <th className="border border-slate-400 px-1.5 py-1 w-6 text-center">No</th>
               <th className="border border-slate-400 px-1.5 py-1 text-left">Deskripsi Barang</th>
               <th className="border border-slate-400 px-1.5 py-1 w-20 text-left">HS Code</th>
-              <th className="border border-slate-400 px-1.5 py-1 w-20 text-right">PKGS</th>
-              <th className="border border-slate-400 px-1.5 py-1 w-16 text-right">GW (KGS)</th>
-              <th className="border border-slate-400 px-1.5 py-1 w-14 text-right">CBM</th>
               <th className="border border-slate-400 px-1.5 py-1 w-24 text-left">Keterangan</th>
             </tr>
           </thead>
@@ -172,15 +169,6 @@ const SuratJalanA5Copy: React.FC<{
                 </td>
                 <td className="border border-slate-300 px-1.5 py-0.5">{row.description}</td>
                 <td className="border border-slate-300 px-1.5 py-0.5 font-mono">{row.hsCode}</td>
-                <td className="border border-slate-300 px-1.5 py-0.5 text-right font-mono">
-                  {row.pkgs}
-                </td>
-                <td className="border border-slate-300 px-1.5 py-0.5 text-right font-mono">
-                  {row.grossWeight}
-                </td>
-                <td className="border border-slate-300 px-1.5 py-0.5 text-right font-mono">
-                  {row.cbm}
-                </td>
                 <td className="border border-slate-300 px-1.5 py-0.5">{row.keterangan}</td>
               </tr>
             ))}
@@ -628,7 +616,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
             {/* Editable 5 Rows Description */}
             <div className="pt-2 border-t border-slate-100 space-y-2">
               <div className="font-semibold text-slate-700">
-                Rincian Tabel Barang (5 Baris Tetap)
+                Deskripsi Barang &amp; HS Code (5 Baris Tetap)
               </div>
               {form.items.map((row, idx) => (
                 <div key={idx} className="grid grid-cols-12 gap-1.5 items-center">
@@ -645,7 +633,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
                       setForm({ ...form, items: next });
                     }}
                     placeholder="Deskripsi"
-                    className="col-span-5 border border-slate-300 rounded px-2 py-1"
+                    className="col-span-7 border border-slate-300 rounded px-2 py-1"
                   />
                   <input
                     type="text"
@@ -657,31 +645,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
                       setForm({ ...form, items: next });
                     }}
                     placeholder="HS Code"
-                    className="col-span-2 border border-slate-300 rounded px-2 py-1 font-mono"
-                  />
-                  <input
-                    type="text"
-                    value={row.pkgs}
-                    onChange={(e) => {
-                      const next = form.items.map((r, i) =>
-                        i === idx ? { ...r, pkgs: e.target.value } : r
-                      );
-                      setForm({ ...form, items: next });
-                    }}
-                    placeholder="PKGS"
-                    className="col-span-2 border border-slate-300 rounded px-2 py-1"
-                  />
-                  <input
-                    type="text"
-                    value={row.grossWeight}
-                    onChange={(e) => {
-                      const next = form.items.map((r, i) =>
-                        i === idx ? { ...r, grossWeight: e.target.value } : r
-                      );
-                      setForm({ ...form, items: next });
-                    }}
-                    placeholder="GW"
-                    className="col-span-2 border border-slate-300 rounded px-2 py-1 font-mono"
+                    className="col-span-4 border border-slate-300 rounded px-2 py-1 font-mono"
                   />
                 </div>
               ))}
