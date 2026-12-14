@@ -252,7 +252,9 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
       </div>
 
       {/* DITAGIHKAN KEPADA + DIKIRIMKAN KEPADA (Kiri) & REFERENSI SHIPMENT (Kanan) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-stretch">
+      <div
+        className={`grid ${isPrint ? 'grid-cols-2' : 'grid-cols-1 md:grid-cols-2'} gap-3.5 items-stretch`}
+      >
         <div className="flex flex-col gap-3">
           <div
             className={`border rounded-lg p-3 flex-1 ${
