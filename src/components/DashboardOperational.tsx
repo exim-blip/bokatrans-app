@@ -154,6 +154,21 @@ const PLAN_PROGRESS_CATEGORIES: {
   },
 ];
 
+const TRACKING_ACCENTS: Record<string, string> = {
+  DRAFT: 'border-t-slate-400',
+  SPJM: 'border-t-rose-500',
+  SPJK: 'border-t-amber-500',
+  SPPB: 'border-t-emerald-500',
+  DELIVERY: 'border-t-blue-500',
+};
+
+const PLAN_PROGRESS_ACCENTS: Record<string, string> = {
+  Rendah: 'border-t-amber-500',
+  Sedang: 'border-t-blue-500',
+  Tinggi: 'border-t-indigo-500',
+  Selesai: 'border-t-emerald-500',
+};
+
 export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
   shipments,
   planShipments,
@@ -296,26 +311,33 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
   return (
     <div className="space-y-7">
       {/* Executive Corporate Header Band */}
-      <div className="bg-slate-900 text-white rounded-2xl p-6 lg:p-7 border border-slate-800 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div className="space-y-1.5">
-          <div className="text-xs font-medium text-slate-400">
+      <div className="relative isolate overflow-hidden bg-gradient-to-br from-blue-950 via-slate-900 to-indigo-950 text-white rounded-2xl p-6 lg:p-7 border border-blue-900/70 shadow-lg shadow-blue-950/10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div aria-hidden="true" className="absolute -right-10 -top-24 h-72 w-72 rounded-full bg-blue-400/15 blur-3xl" />
+        <div aria-hidden="true" className="absolute right-1/3 -bottom-28 h-56 w-56 rounded-full bg-indigo-400/15 blur-3xl" />
+        <div className="relative z-10 space-y-1.5">
+          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-blue-200/80">
             Ringkasan Kinerja &amp; Operasional Kepabeanan
           </div>
           <h1 className="font-display text-2xl lg:text-3xl font-bold tracking-tight text-white">
             Dashboard Operational
           </h1>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-300 pt-0.5">
-            <span>Periode {selectedMonth === 'ALL' ? `Tahun ${selectedYear}` : `${selectedMonth} ${selectedYear}`}</span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className="font-mono">{totalShipmentsYtd} Total Shipment</span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className="font-mono">{totalContainerYtd} Total Container</span>
-            <span aria-hidden="true" className="text-slate-600">·</span>
-            <span className="font-mono text-amber-300">{urgentEtaShipments.length} Prioritas ETA &lt; 4 Hari</span>
+          <div className="flex flex-wrap items-center gap-2 text-[11px] pt-1.5">
+            <span className="rounded-full border border-white/10 bg-white/10 px-2.5 py-1 text-slate-100">
+              Periode {selectedMonth === 'ALL' ? `Tahun ${selectedYear}` : `${selectedMonth} ${selectedYear}`}
+            </span>
+            <span className="rounded-full border border-blue-300/20 bg-blue-400/10 px-2.5 py-1 font-mono text-blue-100">
+              {totalShipmentsYtd} Shipment
+            </span>
+            <span className="rounded-full border border-indigo-300/20 bg-indigo-400/10 px-2.5 py-1 font-mono text-indigo-100">
+              {totalContainerYtd} Container
+            </span>
+            <span className="rounded-full border border-amber-300/20 bg-amber-400/10 px-2.5 py-1 font-mono text-amber-100">
+              {urgentEtaShipments.length} Prioritas ETA &lt; 4 Hari
+            </span>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="relative z-10 flex flex-wrap items-center gap-2.5 shrink-0">
           <select
             aria-label="Filter Bulan"
             value={selectedMonth}
@@ -378,7 +400,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                 key={cat.key}
                 type="button"
                 onClick={() => onNavigate('data_shipment', cat.key)}
-                className="group bg-white border border-slate-200/90 hover:border-slate-300 rounded-xl p-5 text-left transition-all duration-150 hover:-translate-y-0.5 flex flex-col justify-between cursor-pointer"
+                className={`group bg-gradient-to-br from-white via-white to-slate-50 border border-slate-200/90 border-t-4 ${TRACKING_ACCENTS[cat.key]} hover:border-slate-300 rounded-xl p-5 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 flex flex-col justify-between cursor-pointer`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -402,7 +424,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
 
                 <div className="mt-5 pt-3 border-t border-slate-100">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-mono text-3xl font-bold text-slate-900 tabular-nums">
+                    <span className={`font-mono text-3xl font-bold ${cat.accentText} tabular-nums`}>
                       {count}
                     </span>
                     <span className="font-mono text-[11px] text-slate-500 tabular-nums">
@@ -455,7 +477,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                 key={cat.key}
                 type="button"
                 onClick={() => onNavigate('plan_shipment')}
-                className="group bg-white border border-slate-200/90 hover:border-slate-300 rounded-xl p-5 text-left transition-all duration-150 hover:-translate-y-0.5 flex flex-col justify-between cursor-pointer"
+                className={`group bg-gradient-to-br from-white via-white to-slate-50 border border-slate-200/90 border-t-4 ${PLAN_PROGRESS_ACCENTS[cat.key]} hover:border-slate-300 rounded-xl p-5 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 flex flex-col justify-between cursor-pointer`}
               >
                 <div>
                   <div className="flex items-center justify-between gap-2">
@@ -479,7 +501,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
 
                 <div className="mt-5 pt-3 border-t border-slate-100">
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-mono text-3xl font-bold text-slate-900 tabular-nums">
+                    <span className={`font-mono text-3xl font-bold ${cat.accentText} tabular-nums`}>
                       {count}
                     </span>
                     <span className="font-mono text-[11px] text-slate-500 tabular-nums">
@@ -502,8 +524,8 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
       {/* BAGIAN PERTAMA (B): 1 Baris Horizontal — TOTAL SHIPMENT (Kiri) & TOTAL CONTAINER (Kanan) */}
       <section className="grid grid-cols-1 xl:grid-cols-2 gap-6">
         {/* KIRI: TOTAL SHIPMENT PER BULAN + KPI */}
-        <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-6 py-5 border-b border-slate-200">
+        <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
+          <div className="px-6 py-5 border-b border-blue-100 bg-gradient-to-r from-blue-50/80 via-white to-white">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-base font-bold text-slate-900">
@@ -513,21 +535,21 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                   Distribusi volume order pengiriman bulanan
                 </p>
               </div>
-              <div className="w-9 h-9 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-blue-100 text-blue-800 flex items-center justify-center shrink-0">
                 <Ship className="w-4 h-4" />
               </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-3 divide-x divide-slate-200 pt-4 border-t border-slate-100">
+            <div className="mt-5 grid grid-cols-3 divide-x divide-blue-100 pt-4 border-t border-blue-100">
               <div className="pr-3">
                 <div className="text-[11px] font-medium text-slate-500">Total Shipment YTD</div>
-                <div className="font-mono text-2xl font-bold text-slate-900 tabular-nums mt-0.5">
+                <div className="font-mono text-2xl font-bold text-blue-950 tabular-nums mt-0.5">
                   {totalShipmentsYtd}
                 </div>
               </div>
               <div className="px-4">
                 <div className="text-[11px] font-medium text-slate-500">Rata-rata / Bulan</div>
-                <div className="font-mono text-2xl font-bold text-slate-900 tabular-nums mt-0.5">
+                <div className="font-mono text-2xl font-bold text-blue-950 tabular-nums mt-0.5">
                   {avgShipmentsPerMonth}
                 </div>
               </div>
@@ -544,7 +566,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
 
           <div className="overflow-x-auto flex-1">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold">
+              <thead className="bg-blue-50/70 border-b border-blue-100 text-slate-600 font-semibold">
                 <tr>
                   <th className="px-5 py-2.5">Bulan</th>
                   <th className="px-5 py-2.5 text-right">Total Shipment</th>
@@ -556,7 +578,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                   const maxVal = Math.max(...monthlyStats.map((m) => m.shipmentCount), 1);
                   const widthPct = Math.round((row.shipmentCount / maxVal) * 100);
                   return (
-                    <tr key={row.month} className="hover:bg-slate-50/80 transition-colors">
+                    <tr key={row.month} className="hover:bg-blue-50/40 transition-colors">
                       <td className="px-5 py-2 font-medium text-slate-800">{row.month}</td>
                       <td className="px-5 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">
                         {row.shipmentCount}
@@ -564,7 +586,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                       <td className="px-5 py-2">
                         <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-slate-800 rounded-full transition-all"
+                            className="h-full bg-gradient-to-r from-blue-400 to-blue-700 rounded-full transition-all"
                             style={{ width: `${widthPct}%` }}
                           />
                         </div>
@@ -578,8 +600,8 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
         </div>
 
         {/* KANAN: TOTAL CONTAINER PER BULAN + KPI */}
-        <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-6 py-5 border-b border-slate-200">
+        <div className="bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
+          <div className="px-6 py-5 border-b border-indigo-100 bg-gradient-to-r from-indigo-50/80 via-white to-white">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-base font-bold text-slate-900">
@@ -589,15 +611,15 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                   Rincian kapasitas kontainer 20ft, 40ft, dan LCL
                 </p>
               </div>
-              <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-800 flex items-center justify-center shrink-0">
+              <div className="w-9 h-9 rounded-lg bg-indigo-100 text-indigo-800 flex items-center justify-center shrink-0">
                 <Box className="w-4 h-4" />
               </div>
             </div>
 
-            <div className="mt-5 grid grid-cols-4 divide-x divide-slate-200 pt-4 border-t border-slate-100">
+            <div className="mt-5 grid grid-cols-4 divide-x divide-indigo-100 pt-4 border-t border-indigo-100">
               <div className="pr-3">
                 <div className="text-[11px] font-medium text-slate-500">Total Box</div>
-                <div className="font-mono text-2xl font-bold text-slate-900 tabular-nums mt-0.5">
+                <div className="font-mono text-2xl font-bold text-indigo-950 tabular-nums mt-0.5">
                   {totalContainerYtd}
                 </div>
               </div>
@@ -609,7 +631,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
               </div>
               <div className="px-3">
                 <div className="text-[11px] font-medium text-slate-500">40ft</div>
-                <div className="font-mono text-2xl font-bold text-blue-800 tabular-nums mt-0.5">
+                <div className="font-mono text-2xl font-bold text-indigo-800 tabular-nums mt-0.5">
                   {total40ftYtd}
                 </div>
               </div>
@@ -624,7 +646,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
 
           <div className="overflow-x-auto flex-1">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50/80 border-b border-slate-200 text-slate-600 font-semibold">
+              <thead className="bg-indigo-50/70 border-b border-indigo-100 text-slate-600 font-semibold">
                 <tr>
                   <th className="px-5 py-2.5">Bulan</th>
                   <th className="px-4 py-2.5 text-right">20ft</th>
@@ -635,7 +657,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {monthlyStats.map((row) => (
-                  <tr key={row.month} className="hover:bg-slate-50/80 transition-colors">
+                  <tr key={row.month} className="hover:bg-indigo-50/40 transition-colors">
                     <td className="px-5 py-2 font-medium text-slate-800">{row.month}</td>
                     <td className="px-4 py-2 text-right font-mono text-slate-600 tabular-nums">
                       {row.c20}
@@ -659,7 +681,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
 
       {/* BAGIAN KEDUA: Kartu Status SELESAI & INVOICE */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-white border border-slate-200/90 rounded-xl p-6 flex items-center justify-between gap-4">
+        <div className="bg-gradient-to-r from-emerald-50 via-white to-teal-50/60 border border-emerald-200/70 border-l-4 border-l-emerald-500 rounded-xl p-6 shadow-sm flex items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700">
               <CheckCircle2 className="w-4 h-4" />
@@ -681,7 +703,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
           </button>
         </div>
 
-        <div className="bg-slate-900 text-white border border-slate-800 rounded-xl p-6 flex items-center justify-between gap-4">
+        <div className="bg-gradient-to-br from-amber-950 via-slate-900 to-rose-950 text-white border border-amber-900/70 border-l-4 border-l-amber-400 rounded-xl p-6 shadow-md shadow-amber-950/10 flex items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
               <Receipt className="w-4 h-4" />
@@ -710,8 +732,8 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
       {/* BAGIAN KETIGA: Kiri = Prioritas Operasional & ETA | Kanan = LOG Pengguna */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* KIRI (5 cols): Persiapan Operasional ETA < 4 Hari & Quick Actions */}
-        <div className="xl:col-span-5 bg-white border border-slate-200/90 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="xl:col-span-5 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
+          <div className="px-6 py-4 border-b border-amber-100 bg-gradient-to-r from-amber-50/80 via-white to-white flex items-center justify-between">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900">
                 Prioritas Operasional &amp; ETA Kapal
@@ -808,8 +830,8 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
         </div>
 
         {/* KANAN (7 cols): LOG Pengguna Perubahan Database */}
-        <div className="xl:col-span-7 bg-white border border-slate-200/90 rounded-xl overflow-hidden flex flex-col">
-          <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="xl:col-span-7 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
+          <div className="px-6 py-4 border-b border-blue-100 bg-gradient-to-r from-blue-50/80 via-white to-white flex items-center justify-between">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900">
                 Log Aktivitas Pengguna Database
@@ -825,7 +847,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
 
           <div className="overflow-x-auto max-h-96 overflow-y-auto">
             <table className="w-full text-xs text-left">
-              <thead className="bg-slate-50/90 border-b border-slate-200 text-slate-600 font-semibold sticky top-0">
+              <thead className="bg-blue-50/70 border-b border-blue-100 text-slate-600 font-semibold sticky top-0">
                 <tr>
                   <th className="px-5 py-2.5 whitespace-nowrap">Tanggal &amp; Waktu</th>
                   <th className="px-4 py-2.5 whitespace-nowrap">Pengguna</th>
@@ -842,7 +864,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                   </tr>
                 ) : (
                   activityLogs.slice(0, 40).map((log) => (
-                    <tr key={log.id} className="hover:bg-slate-50/80 transition-colors">
+                    <tr key={log.id} className="hover:bg-blue-50/40 transition-colors">
                       <td className="px-5 py-3 font-mono text-slate-600 whitespace-nowrap">
                         <div>{log.dateStr}</div>
                         <div className="text-slate-400">{log.timeStr}</div>
