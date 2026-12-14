@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Anchor,
   ChevronDown,
@@ -18,18 +18,45 @@ import {
   Users,
   Wallet,
 } from 'lucide-react';
-import { AccountingDashboardView } from './components/AccountingDashboardView.tsx';
-import { AlamatGudangView, AlamatPenagihanView } from './components/AlamatView.tsx';
-import { CmsSettingsView } from './components/CmsSettingsView.tsx';
-import { DashboardOperational } from './components/DashboardOperational.tsx';
-import { DataShipmentView } from './components/DataShipmentView.tsx';
-import { FinanceInvoiceView } from './components/FinanceInvoiceView.tsx';
-import { KepabeananView } from './components/KepabeananView.tsx';
 import { LoginScreen } from './components/LoginScreen.tsx';
-import { PembukuanView } from './components/PembukuanView.tsx';
-import { PlanShipmentView } from './components/PlanShipmentView.tsx';
-import { SuratJalanView } from './components/SuratJalanView.tsx';
-import { UserManagementView } from './components/UserManagementView.tsx';
+
+// Lazy-loaded module views: each chunk is only fetched when its page is opened.
+const AccountingDashboardView = lazy(() =>
+  import('./components/AccountingDashboardView.tsx').then((m) => ({ default: m.AccountingDashboardView }))
+);
+const AlamatGudangView = lazy(() =>
+  import('./components/AlamatView.tsx').then((m) => ({ default: m.AlamatGudangView }))
+);
+const AlamatPenagihanView = lazy(() =>
+  import('./components/AlamatView.tsx').then((m) => ({ default: m.AlamatPenagihanView }))
+);
+const CmsSettingsView = lazy(() =>
+  import('./components/CmsSettingsView.tsx').then((m) => ({ default: m.CmsSettingsView }))
+);
+const DashboardOperational = lazy(() =>
+  import('./components/DashboardOperational.tsx').then((m) => ({ default: m.DashboardOperational }))
+);
+const DataShipmentView = lazy(() =>
+  import('./components/DataShipmentView.tsx').then((m) => ({ default: m.DataShipmentView }))
+);
+const FinanceInvoiceView = lazy(() =>
+  import('./components/FinanceInvoiceView.tsx').then((m) => ({ default: m.FinanceInvoiceView }))
+);
+const KepabeananView = lazy(() =>
+  import('./components/KepabeananView.tsx').then((m) => ({ default: m.KepabeananView }))
+);
+const PembukuanView = lazy(() =>
+  import('./components/PembukuanView.tsx').then((m) => ({ default: m.PembukuanView }))
+);
+const PlanShipmentView = lazy(() =>
+  import('./components/PlanShipmentView.tsx').then((m) => ({ default: m.PlanShipmentView }))
+);
+const SuratJalanView = lazy(() =>
+  import('./components/SuratJalanView.tsx').then((m) => ({ default: m.SuratJalanView }))
+);
+const UserManagementView = lazy(() =>
+  import('./components/UserManagementView.tsx').then((m) => ({ default: m.UserManagementView }))
+);
 import type {
   AccountingAccount,
   AccountingEntry,
@@ -747,7 +774,14 @@ export default function App() {
               <span>Memuat database operasional...</span>
             </div>
           ) : (
-            <>
+            <Suspense
+              fallback={
+                <div className="py-12 text-center text-sm text-slate-500 flex items-center justify-center gap-2">
+                  <FileSpreadsheet className="w-4 h-4 animate-spin" />
+                  <span>Memuat modul...</span>
+                </div>
+              }
+            >
               {activePage === 'dashboard' && canAccess('dashboard') && (
                 <DashboardOperational
                   shipments={snapshot.shipments}
@@ -1088,7 +1122,7 @@ export default function App() {
                   }}
                 />
               )}
-            </>
+            </Suspense>
           )}
         </main>
       </div>
