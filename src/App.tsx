@@ -19,6 +19,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { LoginScreen } from './components/LoginScreen.tsx';
+import { ExcelDataActions } from './components/ExcelDataActions.tsx';
 
 // Lazy-loaded module views: each chunk is only fetched when its page is opened.
 const AccountingDashboardView = lazy(() =>
@@ -78,6 +79,7 @@ import type {
 import { formatDateId, getDaysUntilEta } from './utils/formatters.ts';
 import { getModuleCrud, OPERATIONAL_MODULE_DEFS } from './utils/permissions.ts';
 import { createInitialSnapshot } from './utils/seedData.ts';
+import { EXCEL_TEMPLATES } from './utils/excelTemplates.ts';
 
 type MenuGroupKey = 'job_control' | 'finance' | 'pembukuan' | 'surat_jalan' | 'alamat' | 'admin';
 const AUTH_TOKEN_STORAGE_KEY = 'bokatrans.auth-token';
@@ -88,6 +90,29 @@ function getInitialPage(user: UserAccount): ModulePermission {
     return firstReadable ? firstReadable.key : 'data_shipment';
   }
   return 'dashboard';
+}
+
+function canImportModule(user: UserAccount, ...modules: ModulePermission[]): boolean {
+  return modules.some((module) => {
+    const permission = getModuleCrud(user, module);
+    return permission.create && permission.update;
+  });
+}
+
+function canReadPage(user: UserAccount, page: ModulePermission): boolean {
+  if (page === 'list_surat_jalan') {
+    return (
+      getModuleCrud(user, 'list_surat_jalan').read ||
+      getModuleCrud(user, 'generator_surat_jalan').read
+    );
+  }
+  if (page === 'list_invoice') {
+    return (
+      getModuleCrud(user, 'list_invoice').read ||
+      getModuleCrud(user, 'generator_invoice').read
+    );
+  }
+  return getModuleCrud(user, page).read;
 }
 
 export default function App() {
@@ -102,6 +127,7 @@ export default function App() {
   const [snapshot, setSnapshot] = useState<CmsDatabaseSnapshot>(createInitialSnapshot);
   const [users, setUsers] = useState<UserAccount[]>([]);
   const [loadingData, setLoadingData] = useState(false);
+  const [refreshingData, setRefreshingData] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [syncingSheet, setSyncingSheet] = useState(false);
   const [syncSuccess, setSyncSuccess] = useState<string | null>(null);
@@ -411,6 +437,63 @@ export default function App() {
     onSuccess(data as T);
   }
 
+  async function handleRefreshData() {
+    if (!authToken || refreshingData) return;
+    setRefreshingData(true);
+    setActionError(null);
+    setSyncSuccess(null);
+    try {
+      const res = await fetch('/api/snapshot', {
+        headers: { Authorization: `Bearer ${authToken}` },
+        cache: 'no-store',
+      });
+      if (res.status === 401) {
+        handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
+        return;
+      }
+      if (!res.ok) throw new Error(`Gagal memuat ulang data (HTTP ${res.status}).`);
+
+      const data = (await res.json()) as {
+        user?: UserAccount;
+        snapshot?: CmsDatabaseSnapshot;
+      };
+      if (!data.user || !data.snapshot) {
+        throw new Error('Respons server untuk pemuatan ulang data tidak lengkap.');
+      }
+      setSnapshot(data.snapshot);
+      setCurrentUser(data.user);
+      document.title = data.snapshot.settings.appTitle || 'BOKATRANS CMS';
+      if (!canReadPage(data.user, activePage)) {
+        setActivePage(getInitialPage(data.user));
+      }
+
+      if (data.user.role === 'super_admin') {
+        const usersRes = await fetch('/api/users', {
+          headers: { Authorization: `Bearer ${authToken}` },
+          cache: 'no-store',
+        });
+        if (usersRes.status === 401) {
+          handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
+          return;
+        }
+        if (!usersRes.ok) {
+          throw new Error(`Gagal memuat ulang daftar pengguna (HTTP ${usersRes.status}).`);
+        }
+        const usersData = (await usersRes.json()) as { users?: UserAccount[] };
+        setUsers(usersData.users || []);
+      } else {
+        setUsers([]);
+      }
+      setSyncSuccess('Data terbaru berhasil dimuat dari server.');
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Terjadi kesalahan saat memuat ulang data.'
+      );
+    } finally {
+      setRefreshingData(false);
+    }
+  }
+
   // Footer running text: shipments with ETA < 4 days and not SELESAI
   const etaAlerts = useMemo(() => {
     return snapshot.shipments
@@ -530,6 +613,18 @@ export default function App() {
         </div>
 
         <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+          <button
+            type="button"
+            disabled={refreshingData || loadingData}
+            onClick={handleRefreshData}
+            title="Muat ulang data terbaru dari server"
+            aria-label="Muat ulang data"
+            className="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshingData ? 'animate-spin' : ''}`} />
+            <span className="hidden lg:inline">{refreshingData ? 'Memuat...' : 'Refresh Data'}</span>
+          </button>
+
           <button
             type="button"
             disabled={syncingSheet}
@@ -838,6 +933,306 @@ export default function App() {
 
         {/* Main Content Viewport */}
         <main className="flex-1 min-w-0 p-5 lg:p-7 overflow-x-hidden">
+          <div className={`no-print mb-4 space-y-2 ${loadingData ? 'hidden' : ''}`}>
+            {activePage === 'plan_shipment' && (
+              <ExcelDataActions
+                title="Plan Shipment"
+                fileName="plan-shipment"
+                records={snapshot.planShipments}
+                template={EXCEL_TEMPLATES.planShipments}
+                requiredFields={['noInvoice', 'namaImportir']}
+                canImport={canImportModule(currentUser, 'plan_shipment')}
+                onImport={async (items, summary) =>
+                  mutateEndpoint<{
+                    planShipments: PlanShipment[];
+                    activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                  }>(
+                    '/api/plan-shipments',
+                    {
+                      items,
+                      action: 'UPDATE',
+                      details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                    },
+                    (data) =>
+                      setSnapshot((prev) => ({
+                        ...prev,
+                        planShipments: data.planShipments,
+                        activityLogs: data.activityLogs,
+                      }))
+                  )
+                }
+              />
+            )}
+            {activePage === 'data_shipment' && (
+              <ExcelDataActions
+                title="Shipment"
+                fileName="data-shipment"
+                records={snapshot.shipments}
+                template={EXCEL_TEMPLATES.shipments}
+                requiredFields={['noOrder', 'cnee']}
+                canImport={canImportModule(currentUser, 'data_shipment')}
+                onImport={async (items, summary) =>
+                  mutateEndpoint<{
+                    shipments: Shipment[];
+                    planShipments: PlanShipment[];
+                    kepabeanan: KepabeananPib[];
+                    activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                  }>(
+                    '/api/shipments',
+                    {
+                      items,
+                      action: 'UPDATE',
+                      details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                    },
+                    (data) =>
+                      setSnapshot((prev) => ({
+                        ...prev,
+                        shipments: data.shipments,
+                        planShipments: data.planShipments,
+                        kepabeanan: data.kepabeanan,
+                        activityLogs: data.activityLogs,
+                      }))
+                  )
+                }
+              />
+            )}
+            {activePage === 'kepabeanan' && (
+              <ExcelDataActions
+                title="Kepabeanan"
+                fileName="kepabeanan"
+                records={snapshot.kepabeanan}
+                template={EXCEL_TEMPLATES.kepabeanan}
+                requiredFields={['noOrder', 'shipmentId']}
+                canImport={canImportModule(currentUser, 'kepabeanan')}
+                onImport={async (items, summary) =>
+                  mutateEndpoint<{
+                    kepabeanan: KepabeananPib[];
+                    shipments: Shipment[];
+                    activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                  }>(
+                    '/api/kepabeanan',
+                    {
+                      items,
+                      action: 'UPDATE',
+                      details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                    },
+                    (data) =>
+                      setSnapshot((prev) => ({
+                        ...prev,
+                        kepabeanan: data.kepabeanan,
+                        shipments: data.shipments,
+                        activityLogs: data.activityLogs,
+                      }))
+                  )
+                }
+              />
+            )}
+            {activePage === 'list_surat_jalan' && (
+              <ExcelDataActions
+                title="Surat Jalan"
+                fileName="surat-jalan"
+                records={snapshot.suratJalanList}
+                template={EXCEL_TEMPLATES.suratJalan}
+                requiredFields={['noSurat', 'shipmentId']}
+                canImport={canImportModule(
+                  currentUser,
+                  'generator_surat_jalan',
+                  'list_surat_jalan'
+                )}
+                onImport={async (items, summary) =>
+                  mutateEndpoint<{
+                    suratJalanList: SuratJalan[];
+                    activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                  }>(
+                    '/api/surat-jalan',
+                    {
+                      items,
+                      action: 'UPDATE',
+                      details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                    },
+                    (data) =>
+                      setSnapshot((prev) => ({
+                        ...prev,
+                        suratJalanList: data.suratJalanList,
+                        activityLogs: data.activityLogs,
+                      }))
+                  )
+                }
+              />
+            )}
+            {activePage === 'list_invoice' && (
+              <ExcelDataActions
+                title="Invoice"
+                fileName="invoice"
+                records={snapshot.invoices}
+                template={EXCEL_TEMPLATES.invoices}
+                requiredFields={['noInvoice', 'shipmentId']}
+                canImport={canImportModule(
+                  currentUser,
+                  'generator_invoice',
+                  'list_invoice'
+                )}
+                onImport={async (items, summary) =>
+                  mutateEndpoint<{
+                    invoices: InvoiceRecord[];
+                    shipments: Shipment[];
+                    activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                  }>(
+                    '/api/invoices',
+                    {
+                      items,
+                      action: 'UPDATE',
+                      details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                    },
+                    (data) =>
+                      setSnapshot((prev) => ({
+                        ...prev,
+                        invoices: data.invoices,
+                        shipments: data.shipments,
+                        activityLogs: data.activityLogs,
+                      }))
+                  )
+                }
+              />
+            )}
+            {activePage === 'alamat_gudang' && (
+              <ExcelDataActions
+                title="Alamat Gudang"
+                fileName="alamat-gudang"
+                records={snapshot.alamatGudang}
+                template={EXCEL_TEMPLATES.alamatGudang}
+                requiredFields={['namaGudang']}
+                canImport={canImportModule(currentUser, 'alamat_gudang')}
+                onImport={async (items, summary) =>
+                  mutateEndpoint<{
+                    alamatGudang: AlamatGudang[];
+                    activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                  }>(
+                    '/api/alamat-gudang',
+                    {
+                      items,
+                      action: 'UPDATE',
+                      details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                    },
+                    (data) =>
+                      setSnapshot((prev) => ({
+                        ...prev,
+                        alamatGudang: data.alamatGudang,
+                        activityLogs: data.activityLogs,
+                      }))
+                  )
+                }
+              />
+            )}
+            {activePage === 'alamat_penagihan' && (
+              <ExcelDataActions
+                title="Alamat Penagihan"
+                fileName="alamat-penagihan"
+                records={snapshot.alamatPenagihan}
+                template={EXCEL_TEMPLATES.alamatPenagihan}
+                requiredFields={['cnee']}
+                canImport={canImportModule(currentUser, 'alamat_penagihan')}
+                onImport={async (items, summary) =>
+                  mutateEndpoint<{
+                    alamatPenagihan: AlamatPenagihan[];
+                    activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                  }>(
+                    '/api/alamat-penagihan',
+                    {
+                      items,
+                      action: 'UPDATE',
+                      details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                    },
+                    (data) =>
+                      setSnapshot((prev) => ({
+                        ...prev,
+                        alamatPenagihan: data.alamatPenagihan,
+                        activityLogs: data.activityLogs,
+                      }))
+                  )
+                }
+              />
+            )}
+            {activePage === 'pembukuan' && (
+              <>
+                <ExcelDataActions
+                  title="Transaksi Pembukuan"
+                  fileName="transaksi-pembukuan"
+                  records={snapshot.accountingEntries || []}
+                  template={EXCEL_TEMPLATES.accountingEntries}
+                  requiredFields={[
+                    'noBukti',
+                    'tanggal',
+                    'tipe',
+                    'kategori',
+                    'akunId',
+                    'nominal',
+                    'statusPembayaran',
+                    'pihakTerkait',
+                    'metodePembayaran',
+                    'uraian',
+                  ]}
+                  canImport={canImportModule(currentUser, 'pembukuan')}
+                  onImport={async (items, summary) =>
+                    mutateEndpoint<{
+                      accountingEntries: AccountingEntry[];
+                      accountingAccounts: AccountingAccount[];
+                      invoices: InvoiceRecord[];
+                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                    }>(
+                      '/api/accounting',
+                      {
+                        items,
+                        action: 'UPDATE',
+                        details: `Impor Excel transaksi: ${summary.added} baru, ${summary.updated} diperbarui`,
+                      },
+                      (data) =>
+                        setSnapshot((prev) => ({
+                          ...prev,
+                          accountingEntries: data.accountingEntries,
+                          accountingAccounts: data.accountingAccounts,
+                          invoices: data.invoices,
+                          activityLogs: data.activityLogs,
+                        }))
+                    )
+                  }
+                />
+                <ExcelDataActions
+                  title="Akun Kas/Bank"
+                  fileName="akun-kas-bank"
+                  records={snapshot.accountingAccounts || []}
+                  template={EXCEL_TEMPLATES.accountingAccounts}
+                  requiredFields={['kodeAkun', 'namaAkun', 'tipe', 'saldoAwal', 'mataUang']}
+                  canImport={canImportModule(currentUser, 'pembukuan')}
+                  onImport={async (accounts, summary) =>
+                    mutateEndpoint<{
+                      accountingEntries: AccountingEntry[];
+                      accountingAccounts: AccountingAccount[];
+                      invoices: InvoiceRecord[];
+                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                    }>(
+                      '/api/accounting',
+                      {
+                        items: snapshot.accountingEntries || [],
+                        accounts,
+                        action: 'UPDATE',
+                        details: `Impor Excel akun: ${summary.added} baru, ${summary.updated} diperbarui`,
+                      },
+                      (data) =>
+                        setSnapshot((prev) => ({
+                          ...prev,
+                          accountingEntries: data.accountingEntries,
+                          accountingAccounts: data.accountingAccounts,
+                          invoices: data.invoices,
+                          activityLogs: data.activityLogs,
+                        }))
+                    )
+                  }
+                />
+              </>
+            )}
+          </div>
+
           {syncSuccess && (
             <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center justify-between gap-3">
               <span>{syncSuccess}</span>
