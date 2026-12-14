@@ -19,7 +19,9 @@
 
 ## Decisions, constraints & rationale
 
-- Struktur project: file utama berada di folder `remix-bokatrans-operational-cms`, bukan root — menyebabkan error "package.json tidak ditemukan" di terminal; bukan kerusakan aplikasi.
+- Struktur project: seluruh isi folder `remix-bokatrans-operational-cms` telah dipindahkan ke root; file `package.json` kini berada di lokasi yang dicari terminal, error "package.json tidak ditemukan" teratasi.
+- Konflik versi antara dua package pembangun aplikasi diperbaiki dengan penyelarasan versi; `npm install` kini sukses tanpa celah keamanan, build dan pemeriksaan kode lolos.
+- Ukuran bundle build > 500 KB (peringatan build, tidak memengaruhi fungsi); potensi optimasi kode-splitting belum dikerjakan.
 - Data awal disediakan sebagai seed agar aplikasi tidak kosong saat pertama dibuka.
 - Autentikasi/session dikelola secara aman; kredensial tidak pernah disimpan dalam memori atau file project yang terekspos.
 
@@ -27,3 +29,4 @@
 
 - Asumsi: peran selain super admin ada, tapi detail matriks izin per modul belum dikonfirmasi.
 - Belum dikonfirmasi: prioritas pengembangan berikutnya (perubahan/fitur baru) dan detail koneksi Google Sheets/MySQL di environment produksi.
+- Belum diputuskan: apakah optimasi ukuran bundle (> 500 KB) akan dikerjakan.
