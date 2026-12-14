@@ -1,0 +1,164 @@
+import type {
+  CrudAction,
+  CrudPermission,
+  ModuleCrudMap,
+  ModulePermission,
+  UserAccount,
+  UserRole,
+} from '../types.ts';
+
+export const FULL_CRUD: CrudPermission = {
+  create: true,
+  read: true,
+  update: true,
+  delete: true,
+};
+
+export const NO_CRUD: CrudPermission = {
+  create: false,
+  read: false,
+  update: false,
+  delete: false,
+};
+
+export interface ModuleDefinition {
+  key: ModulePermission;
+  label: string;
+  readOnlyModule?: boolean;
+  restrictedByDefault?: boolean;
+}
+
+export const OPERATIONAL_MODULE_DEFS: ModuleDefinition[] = [
+  { key: 'dashboard', label: 'Dashboard Operational', readOnlyModule: true },
+  { key: 'plan_shipment', label: 'Job Control: Plan Shipment' },
+  { key: 'data_shipment', label: 'Job Control: Data Shipment' },
+  { key: 'kepabeanan', label: 'Job Control: Data Kepabeanan (PIB)' },
+  { key: 'generator_invoice', label: 'Finance: Generator Invoice' },
+  { key: 'list_invoice', label: 'Finance: List Invoice' },
+  { key: 'generator_surat_jalan', label: 'Surat Jalan: Generator' },
+  { key: 'list_surat_jalan', label: 'Surat Jalan: List' },
+  { key: 'alamat_gudang', label: 'Alamat: Gudang' },
+  { key: 'alamat_penagihan', label: 'Alamat: Penagihan' },
+  {
+    key: 'dashboard_pembukuan',
+    label: 'Pembukuan: Dashboard Pembukuan',
+    readOnlyModule: true,
+    restrictedByDefault: true,
+  },
+  {
+    key: 'pembukuan',
+    label: 'Pembukuan: Transaksi & Buku Besar',
+    restrictedByDefault: true,
+  },
+];
+
+export function sanitizeCrudMap(
+  role: UserRole,
+  inputMap?: ModuleCrudMap,
+  fallbackPermissions?: ModulePermission[]
+): ModuleCrudMap {
+  const result: ModuleCrudMap = {};
+
+  if (role === 'super_admin') {
+    for (const m of OPERATIONAL_MODULE_DEFS) {
+      result[m.key] = m.readOnlyModule
+        ? { create: false, read: true, update: false, delete: false }
+        : { ...FULL_CRUD };
+    }
+    result.manajemen_user = { ...FULL_CRUD };
+    result.pengaturan_cms = { ...FULL_CRUD };
+    return result;
+  }
+
+  for (const m of OPERATIONAL_MODULE_DEFS) {
+    const raw = inputMap?.[m.key];
+    if (raw) {
+      const hasMutation = Boolean(raw.create || raw.update || raw.delete);
+      result[m.key] = {
+        create: m.readOnlyModule ? false : Boolean(raw.create),
+        read: Boolean(raw.read || hasMutation),
+        update: m.readOnlyModule ? false : Boolean(raw.update),
+        delete: m.readOnlyModule ? false : Boolean(raw.delete),
+      };
+    } else if (role === 'admin' && !inputMap && !m.restrictedByDefault) {
+      result[m.key] = m.readOnlyModule
+        ? { create: false, read: true, update: false, delete: false }
+        : { ...FULL_CRUD };
+    } else if (fallbackPermissions && fallbackPermissions.includes(m.key)) {
+      result[m.key] = m.readOnlyModule
+        ? { create: false, read: true, update: false, delete: false }
+        : { ...FULL_CRUD };
+    } else {
+      result[m.key] = { ...NO_CRUD };
+    }
+  }
+
+  return result;
+}
+
+export function deriveModulePermissions(crudMap: ModuleCrudMap, role: UserRole): ModulePermission[] {
+  if (role === 'super_admin') {
+    return [
+      ...OPERATIONAL_MODULE_DEFS.map((m) => m.key),
+      'manajemen_user',
+      'pengaturan_cms',
+    ];
+  }
+  const list: ModulePermission[] = [];
+  for (const m of OPERATIONAL_MODULE_DEFS) {
+    const c = crudMap[m.key];
+    if (c && (c.read || c.create || c.update || c.delete)) {
+      list.push(m.key);
+    }
+  }
+  return list;
+}
+
+export function getModuleCrud(
+  user: Pick<UserAccount, 'role' | 'permissions' | 'crudPermissions'> | null | undefined,
+  module: ModulePermission
+): CrudPermission {
+  if (!user) return NO_CRUD;
+  if (user.role === 'super_admin') return FULL_CRUD;
+  if (module === 'manajemen_user' || module === 'pengaturan_cms') return NO_CRUD;
+
+  if (user.crudPermissions && typeof user.crudPermissions === 'object') {
+    const explicit = user.crudPermissions[module];
+    if (explicit) {
+      return {
+        create: Boolean(explicit.create),
+        read: Boolean(explicit.read || explicit.create || explicit.update || explicit.delete),
+        update: Boolean(explicit.update),
+        delete: Boolean(explicit.delete),
+      };
+    }
+    return NO_CRUD;
+  }
+
+  const def = OPERATIONAL_MODULE_DEFS.find((m) => m.key === module);
+  if (user.role === 'admin' && !def?.restrictedByDefault) return FULL_CRUD;
+  if (Array.isArray(user.permissions) && user.permissions.includes(module)) {
+    return def?.readOnlyModule
+      ? { create: false, read: true, update: false, delete: false }
+      : FULL_CRUD;
+  }
+  return NO_CRUD;
+}
+
+export function canPerformCrud(
+  user: Pick<UserAccount, 'role' | 'permissions' | 'crudPermissions'> | null | undefined,
+  module: ModulePermission,
+  action: CrudAction
+): boolean {
+  return getModuleCrud(user, module)[action];
+}
+
+export function formatCrudShort(crud: CrudPermission, readOnlyModule?: boolean): string {
+  if (readOnlyModule) return crud.read ? 'R' : '-';
+  const letters: string[] = [];
+  if (crud.create) letters.push('C');
+  if (crud.read) letters.push('R');
+  if (crud.update) letters.push('U');
+  if (crud.delete) letters.push('D');
+  return letters.length > 0 ? letters.join('/') : '-';
+}

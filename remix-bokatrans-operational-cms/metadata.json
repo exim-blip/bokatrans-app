@@ -1,0 +1,8 @@
+{
+  "name": "Remix BOKATRANS Operational CMS",
+  "description": "Custom Import-Export Customs, Job Control, Surat Jalan, and Billing CMS with Google Sheets relational database integration.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
