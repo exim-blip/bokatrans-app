@@ -45,21 +45,12 @@ function padFiveRows(items: SuratJalanItemRow[]): SuratJalanItemRow[] {
   return padded;
 }
 
-function splitQuantitySummary(summary: string): { quantity: string; unit: string } {
-  const [quantity, ...unitParts] = summary.trim().split(/\s+/);
-  return {
-    quantity: quantity || '-',
-    unit: unitParts.join(' ') || '-',
-  };
-}
-
 const SuratJalanA5Copy: React.FC<{
   data: SuratJalan;
   settings: CmsSettings;
   copyLabel: string;
 }> = ({ data, settings, copyLabel }) => {
   const logo = settings.kopLogoUrl || settings.appLogoUrl;
-  const quantitySummary = splitQuantitySummary(data.pkgsSummary);
   return (
     <div className="print-a5-half border border-slate-400 bg-white p-4 text-[10px] leading-tight text-slate-900 flex flex-col justify-between">
       {/* KOP SURAT JALAN */}
@@ -167,14 +158,10 @@ const SuratJalanA5Copy: React.FC<{
           </div>
         </div>
 
-        <div className="grid grid-cols-4 divide-x divide-slate-300 border border-slate-300 rounded mb-2.5 text-[9.5px]">
+        <div className="grid grid-cols-3 divide-x divide-slate-300 border border-slate-300 rounded mb-2.5 text-[9.5px]">
           <div className="px-2 py-1 flex justify-between gap-2">
-            <span className="text-slate-500">Jml Quantity:</span>
-            <span className="font-semibold text-right">{quantitySummary.quantity}</span>
-          </div>
-          <div className="px-2 py-1 flex justify-between gap-2">
-            <span className="text-slate-500">Satuan Quantity:</span>
-            <span className="font-semibold text-right">{quantitySummary.unit}</span>
+            <span className="text-slate-500">Quantity:</span>
+            <span className="font-semibold text-right">{data.pkgsSummary || '-'}</span>
           </div>
           <div className="px-2 py-1 flex justify-between gap-2">
             <span className="text-slate-500">GW:</span>
@@ -296,11 +283,6 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
     () => shipments.find((s) => s.id === form.shipmentId),
     [shipments, form.shipmentId]
   );
-  const selectedContainer = selectedShipment?.containers.find(
-    (container) => container.id === form.containerId
-  );
-  const quantitySummary = splitQuantitySummary(form.pkgsSummary);
-
   function applyShipmentAndContainer(
     shipment: Shipment,
     containerIdx: number,
@@ -557,18 +539,10 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
 
             {/* Selected Container Summary Strip */}
             {form.noContainer && (
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg grid grid-cols-4 gap-2 font-mono">
+              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg grid grid-cols-3 gap-2 font-mono">
                 <div>
-                  <div className="text-[10px] text-slate-500">Jml Quantity</div>
-                  <div className="font-bold text-slate-900">
-                    {selectedContainer?.pkgsCount ?? quantitySummary.quantity}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-[10px] text-slate-500">Satuan Quantity</div>
-                  <div className="font-bold text-slate-900">
-                    {selectedContainer?.pkgsUnit || quantitySummary.unit}
-                  </div>
+                  <div className="text-[10px] text-slate-500">Quantity</div>
+                  <div className="font-bold text-slate-900">{form.pkgsSummary || '-'}</div>
                 </div>
                 <div>
                   <div className="text-[10px] text-slate-500">Gross Weight</div>
