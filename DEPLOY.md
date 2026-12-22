@@ -1,4 +1,4 @@
-# Deploy otomatis BOKATRANS ke app.cpanel.gratis
+# Deploy otomatis BOKATRANS ke bokamuaratransco.web-id.id
 
 Setiap kali Anda `git push` ke branch `main`, GitHub akan:
 
@@ -39,7 +39,7 @@ Akan terbentuk dua file:
    - **Passphrase**: **kosongkan**
 3. Kembali ke **Manage SSH Keys** → klik **Manage** → **Authorize** untuk key tersebut
 
-> Jika cPanel Anda tidak punya menu SSH Access, berarti SSH belum aktif — hubungi penyedia hosting `app.cpanel.gratis`.
+> Jika cPanel Anda tidak punya menu SSH Access, berarti SSH belum aktif — hubungi penyedia hosting Anda (`web-id.id`).
 
 ## 3. Catat informasi server
 

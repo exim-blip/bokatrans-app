@@ -1,4 +1,4 @@
-name: Deploy ke cPanel (app.cpanel.gratis)
+name: Deploy ke cPanel (bokamuaratransco.web-id.id)
 
 # Setiap push ke branch main akan: build -> minta persetujuan Anda -> kirim ke hosting.
 # Deploy hanya berjalan setelah Anda menekan "Review deployments" > "Approve" di GitHub.
@@ -55,7 +55,7 @@ jobs:
     # Environment "production" inilah yang memicu tombol persetujuan manual.
     environment:
       name: production
-      url: https://app.cpanel.gratis
+      url: https://bokamuaratransco.web-id.id
     steps:
       - name: Checkout
         uses: actions/checkout@v4

@@ -848,7 +848,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
             <p className="text-slate-600 leading-relaxed max-w-3xl">
               Gunakan fitur ini untuk memindahkan seluruh data operasional saat ini (Shipment, PIB,
               Surat Jalan, Invoice, Pembukuan, Alamat, Pengaturan, dan User) ke database MySQL di{' '}
-              <span className="font-mono font-semibold">app.cpanel.gratis</span> lewat menu{' '}
+              <span className="font-mono font-semibold">bokamuaratransco.web-id.id</span> lewat menu{' '}
               <strong>phpMyAdmin → Import</strong>.
             </p>
             <label className="flex items-center gap-2 cursor-pointer text-slate-700">
@@ -894,7 +894,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
           {/* Step-by-step cPanel Deploy Guide */}
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 text-xs">
             <h2 className="font-display text-base font-bold text-slate-900">
-              Panduan Deploy &amp; Integrasi MySQL di app.cpanel.gratis
+              Panduan Deploy &amp; Integrasi MySQL di bokamuaratransco.web-id.id
             </h2>
             <ol className="list-decimal list-inside space-y-2.5 text-slate-700 leading-relaxed">
               <li>
