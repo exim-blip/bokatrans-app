@@ -2,21 +2,27 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowUpRight,
+  BarChart3,
   Box,
   CheckCircle2,
+  ClipboardList,
   Clock,
   FileEdit,
   FileSearch,
   FileText,
   PackageCheck,
+  PieChart,
   Receipt,
   ShieldCheck,
   Ship,
+  Table2,
   Truck,
+  X,
 } from 'lucide-react';
 import type {
   ActivityLog,
   InvoiceRecord,
+  KepabeananPib,
   ModulePermission,
   PlanProgressLevel,
   PlanShipment,
@@ -37,6 +43,7 @@ interface DashboardOperationalProps {
   planShipments: PlanShipment[];
   invoices: InvoiceRecord[];
   activityLogs: ActivityLog[];
+  kepabeanan: KepabeananPib[];
   onNavigate: (page: ModulePermission, filterStatus?: ShipmentStatus) => void;
 }
 
@@ -169,11 +176,52 @@ const PLAN_PROGRESS_ACCENTS: Record<string, string> = {
   Selesai: 'border-t-emerald-500',
 };
 
+const NHI_RESPON_KEY = 'NHI';
+
+const NHI_CATEGORY: {
+  label: string;
+  subtitle: string;
+  barColor: string;
+  iconBg: string;
+  iconText: string;
+  accentText: string;
+  accent: string;
+  Icon: React.ComponentType<{ className?: string }>;
+} = {
+  label: 'NHI',
+  subtitle: 'Nota Hasil Intelejen · Respon awal',
+  barColor: 'bg-violet-600',
+  iconBg: 'bg-violet-50',
+  iconText: 'text-violet-700',
+  accentText: 'text-violet-700',
+  accent: 'border-t-violet-500',
+  Icon: ClipboardList,
+};
+
+interface TrackingDetailRow {
+  noOrder: string;
+  noAju: string;
+  pod: string;
+  tglRespon: string;
+}
+
+interface TrackingDetailState {
+  title: string;
+  subtitle: string;
+  accentText: string;
+  rows: TrackingDetailRow[];
+}
+
+function normalizeRespon(value?: string): string {
+  return (value || '').trim().toUpperCase();
+}
+
 export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
   shipments,
   planShipments,
   invoices,
   activityLogs,
+  kepabeanan,
   onNavigate,
 }) => {
   const availableYears = useMemo(() => {
@@ -186,6 +234,9 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
 
   const [selectedYear, setSelectedYear] = useState<number>(availableYears[0] || 2026);
   const [selectedMonth, setSelectedMonth] = useState<string>('ALL');
+  const [trackingDetail, setTrackingDetail] = useState<TrackingDetailState | null>(null);
+  const [showShipmentChart, setShowShipmentChart] = useState(true);
+  const [showContainerChart, setShowContainerChart] = useState(true);
 
   const shipmentsInYear = useMemo(
     () => shipments.filter((s) => s.tahun === selectedYear),
@@ -199,6 +250,87 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
       return m === selectedMonth;
     });
   }, [shipmentsInYear, selectedMonth]);
+
+  const podByOrder = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const s of shipments) {
+      if (s.noOrder && !map[s.noOrder]) map[s.noOrder] = s.pod || '';
+    }
+    return map;
+  }, [shipments]);
+
+  const kepabeananInPeriod = useMemo(() => {
+    return kepabeanan.filter((k) => {
+      const linked = k.shipmentId ? shipments.find((s) => s.id === k.shipmentId) : undefined;
+      const year = linked?.tahun ?? Number((k.tglResponPib || k.tglPib || '').slice(0, 4));
+      if (year !== selectedYear) return false;
+      if (selectedMonth === 'ALL') return true;
+      const month =
+        linked?.bulan ||
+        getMonthNameFromDate(k.tglResponPib || k.tglPib || k.tglNhi || linked?.eta || '');
+      return month === selectedMonth;
+    });
+  }, [kepabeanan, shipments, selectedYear, selectedMonth]);
+
+  const nhiRows = useMemo<TrackingDetailRow[]>(() => {
+    return kepabeananInPeriod
+      .filter((k) => normalizeRespon(k.respon) === NHI_RESPON_KEY)
+      .map((k) => ({
+        noOrder: k.noOrder || '-',
+        noAju: k.noAju || '-',
+        pod: podByOrder[k.noOrder] || '-',
+        tglRespon: k.tglResponPib || k.tglNhi || '',
+      }))
+      .sort((a, b) => a.noOrder.localeCompare(b.noOrder));
+  }, [kepabeananInPeriod, podByOrder]);
+
+  const responRows = useMemo<TrackingDetailRow[]>(() => {
+    return kepabeananInPeriod
+      .map((k) => ({
+        noOrder: k.noOrder || '-',
+        noAju: k.noAju || '-',
+        pod: podByOrder[k.noOrder] || '-',
+        tglRespon: k.tglResponPib || k.tglNhi || '',
+      }))
+      .sort((a, b) => a.noOrder.localeCompare(b.noOrder));
+  }, [kepabeananInPeriod, podByOrder]);
+
+  const periodLabel =
+    selectedMonth === 'ALL' ? `Tahun ${selectedYear}` : `${selectedMonth} ${selectedYear}`;
+
+  const toDetailRows = (list: Shipment[]): TrackingDetailRow[] =>
+    list
+      .map((s) => {
+        const pib = kepabeanan.find((k) => k.shipmentId === s.id);
+        return {
+          noOrder: s.noOrder || '-',
+          noAju: s.noAju || pib?.noAju || '-',
+          pod: s.pod || '-',
+          tglRespon: pib?.tglResponPib || pib?.tglNhi || '',
+        };
+      })
+      .sort((a, b) => a.noOrder.localeCompare(b.noOrder));
+
+  function openTrackingDetail(kind: ShipmentStatus | 'nhi') {
+    if (kind === 'nhi') {
+      setTrackingDetail({
+        title: 'Shipment Respon NHI',
+        subtitle: `${nhiRows.length} shipment · ${periodLabel}`,
+        accentText: NHI_CATEGORY.accentText,
+        rows: nhiRows,
+      });
+      return;
+    }
+
+    const category = TRACKING_CATEGORIES.find((cat) => cat.key === kind);
+    const matched = filteredTrackingShipments.filter((s) => s.status === kind);
+    setTrackingDetail({
+      title: `Shipment ${category?.label || kind}`,
+      subtitle: `${matched.length} shipment · ${periodLabel}`,
+      accentText: category?.accentText || 'text-blue-800',
+      rows: toDetailRows(matched),
+    });
+  }
 
   const trackingCounts = useMemo(() => {
     const counts: Record<string, number> = {
@@ -259,6 +391,39 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
   const total40ftYtd = monthlyStats.reduce((sum, m) => sum + m.c40, 0);
   const totalLclYtd = monthlyStats.reduce((sum, m) => sum + m.cLcl, 0);
   const totalContainerYtd = monthlyStats.reduce((sum, m) => sum + m.totalBoxes, 0);
+
+  // Data grafik: donut shipment per bulan & batang container per bulan
+  const SHIPMENT_PIE_COLORS = [
+    '#1d4ed8',
+    '#2563eb',
+    '#3b82f6',
+    '#60a5fa',
+    '#0ea5e9',
+    '#0284c7',
+    '#0369a1',
+    '#0d9488',
+    '#0f766e',
+    '#4f46e5',
+    '#4338ca',
+    '#3730a3',
+  ];
+
+  const shipmentPieSlices = useMemo(() => {
+    const total = monthlyStats.reduce((sum, m) => sum + m.shipmentCount, 0);
+    let cumulative = 0;
+    return monthlyStats
+      .map((m, index) => ({ ...m, color: SHIPMENT_PIE_COLORS[index % SHIPMENT_PIE_COLORS.length] }))
+      .filter((m) => m.shipmentCount > 0)
+      .map((m) => {
+        const pct = total > 0 ? (m.shipmentCount / total) * 100 : 0;
+        const slice = { ...m, pct, offset: cumulative };
+        cumulative += pct;
+        return slice;
+      });
+  }, [monthlyStats]);
+
+  const shipmentPieTotal = monthlyStats.reduce((sum, m) => sum + m.shipmentCount, 0);
+  const containerBarMax = Math.max(...monthlyStats.map((m) => m.totalBoxes), 1);
 
   // Bagian Kedua: Status SELESAI & INVOICE
   const selesaiShipments = useMemo(
@@ -388,7 +553,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
           {TRACKING_CATEGORIES.map((cat) => {
             const count = trackingCounts[cat.key] || 0;
             const sharePct =
@@ -399,7 +564,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
               <button
                 key={cat.key}
                 type="button"
-                onClick={() => onNavigate('data_shipment', cat.key)}
+                onClick={() => openTrackingDetail(cat.key)}
                 className={`group bg-gradient-to-br from-white via-white to-slate-50 border border-slate-200/90 border-t-4 ${TRACKING_ACCENTS[cat.key]} hover:border-slate-300 rounded-xl p-5 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 flex flex-col justify-between cursor-pointer`}
               >
                 <div>
@@ -441,6 +606,65 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
               </button>
             );
           })}
+
+          {(() => {
+            const count = nhiRows.length;
+            const sharePct =
+              totalTrackingActive > 0 ? Math.round((count / totalTrackingActive) * 100) : 0;
+            const Icon = NHI_CATEGORY.Icon;
+            return (
+              <button
+                type="button"
+                onClick={() => openTrackingDetail('nhi')}
+                title="Lihat daftar shipment respon NHI"
+                className={`group bg-gradient-to-br from-white via-white to-violet-50/60 border border-slate-200/90 border-t-4 ${NHI_CATEGORY.accent} hover:border-slate-300 rounded-xl p-5 text-left shadow-sm transition-all duration-150 hover:-translate-y-0.5 flex flex-col justify-between cursor-pointer`}
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <div
+                      className={`w-9 h-9 rounded-lg ${NHI_CATEGORY.iconBg} ${NHI_CATEGORY.iconText} flex items-center justify-center shrink-0`}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-slate-300 group-hover:text-violet-700 transition-colors" />
+                  </div>
+
+                  <div className="mt-4">
+                    <div
+                      className={`font-display text-xs font-bold tracking-wider ${NHI_CATEGORY.accentText}`}
+                    >
+                      {NHI_CATEGORY.label}
+                    </div>
+                    <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">
+                      {NHI_CATEGORY.subtitle}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-5 pt-3 border-t border-slate-100">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span
+                      className={`font-mono text-3xl font-bold ${NHI_CATEGORY.accentText} tabular-nums`}
+                    >
+                      {count}
+                    </span>
+                    <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                      {sharePct}%
+                    </span>
+                  </div>
+                  <div className="mt-2.5 w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all duration-300 ${NHI_CATEGORY.barColor}`}
+                      style={{ width: `${sharePct}%` }}
+                    />
+                  </div>
+                  <div className="mt-2 text-[10px] font-semibold text-violet-700">
+                    Klik untuk lihat daftar
+                  </div>
+                </div>
+              </button>
+            );
+          })()}
         </div>
       </section>
 
@@ -540,6 +764,29 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
               </div>
             </div>
 
+            <div className="mt-4 inline-flex rounded-lg border border-blue-200 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => setShowShipmentChart(true)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                  showShipmentChart ? 'bg-blue-700 text-white' : 'text-slate-600 hover:bg-blue-50'
+                }`}
+              >
+                <PieChart className="w-3.5 h-3.5" />
+                <span>Diagram</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowShipmentChart(false)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                  showShipmentChart ? 'text-slate-600 hover:bg-blue-50' : 'bg-blue-700 text-white'
+                }`}
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                <span>Tabel</span>
+              </button>
+            </div>
+
             <div className="mt-5 grid grid-cols-3 divide-x divide-blue-100 pt-4 border-t border-blue-100">
               <div className="pr-3">
                 <div className="text-[11px] font-medium text-slate-500">Total Shipment YTD</div>
@@ -565,37 +812,99 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
           </div>
 
           <div className="overflow-x-auto flex-1">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-blue-50/70 border-b border-blue-100 text-slate-600 font-semibold">
-                <tr>
-                  <th className="px-5 py-2.5">Bulan</th>
-                  <th className="px-5 py-2.5 text-right">Total Shipment</th>
-                  <th className="px-5 py-2.5 w-44">Proporsi Bulanan</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {monthlyStats.map((row) => {
-                  const maxVal = Math.max(...monthlyStats.map((m) => m.shipmentCount), 1);
-                  const widthPct = Math.round((row.shipmentCount / maxVal) * 100);
-                  return (
-                    <tr key={row.month} className="hover:bg-blue-50/40 transition-colors">
-                      <td className="px-5 py-2 font-medium text-slate-800">{row.month}</td>
-                      <td className="px-5 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                        {row.shipmentCount}
-                      </td>
-                      <td className="px-5 py-2">
-                        <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                          <div
-                            className="h-full bg-gradient-to-r from-blue-400 to-blue-700 rounded-full transition-all"
-                            style={{ width: `${widthPct}%` }}
+            {showShipmentChart ? (
+              <div className="p-5 space-y-5">
+                <div className="flex flex-col sm:flex-row items-center gap-6">
+                  <div className="relative shrink-0">
+                    <svg
+                      viewBox="0 0 42 42"
+                      className="w-44 h-44 -rotate-90"
+                      role="img"
+                      aria-label="Grafik lingkaran total shipment per bulan"
+                    >
+                      <circle cx="21" cy="21" r="15.9155" fill="transparent" stroke="#e2e8f0" strokeWidth="6" />
+                      {shipmentPieSlices.map((slice) => (
+                        <circle
+                          key={slice.month}
+                          cx="21"
+                          cy="21"
+                          r="15.9155"
+                          fill="transparent"
+                          stroke={slice.color}
+                          strokeWidth="6"
+                          strokeDasharray={`${slice.pct} ${100 - slice.pct}`}
+                          strokeDashoffset={-slice.offset}
+                        />
+                      ))}
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                      <span className="font-mono text-2xl font-bold text-blue-950 tabular-nums">
+                        {shipmentPieTotal}
+                      </span>
+                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                        Shipment
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="w-full grid grid-cols-2 gap-x-4 gap-y-2">
+                    {shipmentPieSlices.length === 0 ? (
+                      <div className="col-span-2 text-xs text-slate-500 py-6 text-center">
+                        Belum ada data shipment pada periode ini.
+                      </div>
+                    ) : (
+                      shipmentPieSlices.map((slice) => (
+                        <div key={slice.month} className="flex items-center gap-2 text-xs">
+                          <span
+                            className="w-2.5 h-2.5 rounded-sm shrink-0"
+                            style={{ backgroundColor: slice.color }}
                           />
+                          <span className="text-slate-700 flex-1 truncate">{slice.month}</span>
+                          <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                            {slice.shipmentCount}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-500 tabular-nums w-10 text-right">
+                            {slice.pct.toFixed(1)}%
+                          </span>
                         </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      ))
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <table className="w-full text-xs text-left">
+                <thead className="bg-blue-50/70 border-b border-blue-100 text-slate-600 font-semibold">
+                  <tr>
+                    <th className="px-5 py-2.5">Bulan</th>
+                    <th className="px-5 py-2.5 text-right">Total Shipment</th>
+                    <th className="px-5 py-2.5 w-44">Proporsi Bulanan</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {monthlyStats.map((row) => {
+                    const maxVal = Math.max(...monthlyStats.map((m) => m.shipmentCount), 1);
+                    const widthPct = Math.round((row.shipmentCount / maxVal) * 100);
+                    return (
+                      <tr key={row.month} className="hover:bg-blue-50/40 transition-colors">
+                        <td className="px-5 py-2 font-medium text-slate-800">{row.month}</td>
+                        <td className="px-5 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">
+                          {row.shipmentCount}
+                        </td>
+                        <td className="px-5 py-2">
+                          <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                            <div
+                              className="h-full bg-gradient-to-r from-blue-400 to-blue-700 rounded-full transition-all"
+                              style={{ width: `${widthPct}%` }}
+                            />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
 
@@ -614,6 +923,29 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
               <div className="w-9 h-9 rounded-lg bg-indigo-100 text-indigo-800 flex items-center justify-center shrink-0">
                 <Box className="w-4 h-4" />
               </div>
+            </div>
+
+            <div className="mt-4 inline-flex rounded-lg border border-indigo-200 bg-white p-0.5">
+              <button
+                type="button"
+                onClick={() => setShowContainerChart(true)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                  showContainerChart ? 'bg-indigo-700 text-white' : 'text-slate-600 hover:bg-indigo-50'
+                }`}
+              >
+                <BarChart3 className="w-3.5 h-3.5" />
+                <span>Diagram</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowContainerChart(false)}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
+                  showContainerChart ? 'text-slate-600 hover:bg-indigo-50' : 'bg-indigo-700 text-white'
+                }`}
+              >
+                <Table2 className="w-3.5 h-3.5" />
+                <span>Tabel</span>
+              </button>
             </div>
 
             <div className="mt-5 grid grid-cols-4 divide-x divide-indigo-100 pt-4 border-t border-indigo-100">
@@ -645,36 +977,108 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
           </div>
 
           <div className="overflow-x-auto flex-1">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-indigo-50/70 border-b border-indigo-100 text-slate-600 font-semibold">
-                <tr>
-                  <th className="px-5 py-2.5">Bulan</th>
-                  <th className="px-4 py-2.5 text-right">20ft</th>
-                  <th className="px-4 py-2.5 text-right">40ft</th>
-                  <th className="px-4 py-2.5 text-right">LCL</th>
-                  <th className="px-5 py-2.5 text-right">Total Container</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {monthlyStats.map((row) => (
-                  <tr key={row.month} className="hover:bg-indigo-50/40 transition-colors">
-                    <td className="px-5 py-2 font-medium text-slate-800">{row.month}</td>
-                    <td className="px-4 py-2 text-right font-mono text-slate-600 tabular-nums">
-                      {row.c20}
-                    </td>
-                    <td className="px-4 py-2 text-right font-mono text-blue-800 font-medium tabular-nums">
-                      {row.c40}
-                    </td>
-                    <td className="px-4 py-2 text-right font-mono text-slate-600 tabular-nums">
-                      {row.cLcl}
-                    </td>
-                    <td className="px-5 py-2 text-right font-mono font-bold text-slate-900 tabular-nums">
-                      {row.totalBoxes}
-                    </td>
+            {showContainerChart ? (
+              <div className="p-5 space-y-3">
+                <div className="flex flex-wrap items-center gap-4 text-[11px] font-medium text-slate-600">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#4f46e5' }} />
+                    <span>20ft</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#1d4ed8' }} />
+                    <span>40ft</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#94a3b8' }} />
+                    <span>LCL</span>
+                  </span>
+                </div>
+
+                {totalContainerYtd === 0 ? (
+                  <div className="text-xs text-slate-500 py-16 text-center">
+                    Belum ada data container pada periode ini.
+                  </div>
+                ) : (
+                  <div className="flex items-end justify-between gap-1.5 h-52 border-b border-slate-200 pb-1">
+                    {monthlyStats.map((row) => {
+                      const totalH = (row.totalBoxes / containerBarMax) * 100;
+                      const seg = (val: number) =>
+                        row.totalBoxes > 0 ? (val / row.totalBoxes) * totalH : 0;
+                      return (
+                        <div
+                          key={row.month}
+                          className="relative flex-1 h-full flex items-end justify-center group"
+                          title={`${row.month}: ${row.totalBoxes} container (20ft ${row.c20} · 40ft ${row.c40} · LCL ${row.cLcl})`}
+                        >
+                          <span className="absolute top-0 left-0 right-0 text-center font-mono text-[10px] font-semibold text-slate-600 tabular-nums opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
+                            {row.totalBoxes}
+                          </span>
+                          <div
+                            className="w-full max-w-8 flex flex-col justify-end rounded-t-sm overflow-hidden"
+                            style={{ height: `${Math.max(totalH, row.totalBoxes > 0 ? 2 : 0)}%` }}
+                          >
+                            <div
+                              className="w-full"
+                              style={{ height: `${seg(row.cLcl)}%`, backgroundColor: '#94a3b8' }}
+                            />
+                            <div
+                              className="w-full"
+                              style={{ height: `${seg(row.c40)}%`, backgroundColor: '#1d4ed8' }}
+                            />
+                            <div
+                              className="w-full"
+                              style={{ height: `${seg(row.c20)}%`, backgroundColor: '#4f46e5' }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                <div className="flex items-start justify-between gap-1.5">
+                  {monthlyStats.map((row) => (
+                    <div
+                      key={row.month}
+                      className="flex-1 text-center text-[10px] font-medium text-slate-500 truncate"
+                    >
+                      {row.month.slice(0, 3)}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <table className="w-full text-xs text-left">
+                <thead className="bg-indigo-50/70 border-b border-indigo-100 text-slate-600 font-semibold">
+                  <tr>
+                    <th className="px-5 py-2.5">Bulan</th>
+                    <th className="px-4 py-2.5 text-right">20ft</th>
+                    <th className="px-4 py-2.5 text-right">40ft</th>
+                    <th className="px-4 py-2.5 text-right">LCL</th>
+                    <th className="px-5 py-2.5 text-right">Total Container</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {monthlyStats.map((row) => (
+                    <tr key={row.month} className="hover:bg-indigo-50/40 transition-colors">
+                      <td className="px-5 py-2 font-medium text-slate-800">{row.month}</td>
+                      <td className="px-4 py-2 text-right font-mono text-slate-600 tabular-nums">
+                        {row.c20}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono text-blue-800 font-medium tabular-nums">
+                        {row.c40}
+                      </td>
+                      <td className="px-4 py-2 text-right font-mono text-slate-600 tabular-nums">
+                        {row.cLcl}
+                      </td>
+                      <td className="px-5 py-2 text-right font-mono font-bold text-slate-900 tabular-nums">
+                        {row.totalBoxes}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </div>
         </div>
       </section>
@@ -900,6 +1304,84 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
           </div>
         </div>
       </section>
+
+      {trackingDetail && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"
+            onClick={() => setTrackingDetail(null)}
+          />
+          <div className="relative w-full max-w-3xl max-h-[85vh] bg-white rounded-xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 bg-gradient-to-r from-slate-50 via-white to-white flex items-start justify-between gap-4">
+              <div>
+                <h3 className={`font-display text-base font-bold ${trackingDetail.accentText}`}>
+                  {trackingDetail.title}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">{trackingDetail.subtitle}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTrackingDetail(null)}
+                aria-label="Tutup"
+                className="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="overflow-auto flex-1">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0">
+                  <tr>
+                    <th className="px-5 py-3">NO ORDER</th>
+                    <th className="px-4 py-3">NO AJU</th>
+                    <th className="px-4 py-3">POD</th>
+                    <th className="px-5 py-3">TGL RESPON</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {trackingDetail.rows.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} className="px-5 py-10 text-center text-slate-500">
+                        Belum ada data shipment pada periode ini.
+                      </td>
+                    </tr>
+                  ) : (
+                    trackingDetail.rows.map((row, index) => (
+                      <tr
+                        key={`${row.noOrder}-${index}`}
+                        className="hover:bg-blue-50/40 transition-colors"
+                      >
+                        <td className="px-5 py-2.5 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                          {row.noOrder}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-slate-700">{row.noAju}</td>
+                        <td className="px-4 py-2.5 text-slate-700">{row.pod}</td>
+                        <td className="px-5 py-2.5 font-mono text-slate-700 whitespace-nowrap">
+                          {row.tglRespon ? formatDateId(row.tglRespon) : '-'}
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+              <span className="text-[11px] text-slate-500">
+                {trackingDetail.rows.length} baris data
+              </span>
+              <button
+                type="button"
+                onClick={() => setTrackingDetail(null)}
+                className="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

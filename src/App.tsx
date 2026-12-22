@@ -1506,6 +1506,18 @@ export default function App() {
               </button>
             )}
 
+            {/* Dashboard Pembukuan */}
+            {canAccess('dashboard_pembukuan') && (
+              <button
+                type="button"
+                onClick={() => handleNavigate('dashboard_pembukuan')}
+                className={navBtnClass(activePage === 'dashboard_pembukuan')}
+              >
+                <Wallet className="w-4 h-4 shrink-0" />
+                <span>Dashboard Pembukuan</span>
+              </button>
+            )}
+
             {/* Job Control Group */}
             {(canAccess('plan_shipment') ||
               canAccess('data_shipment') ||
@@ -1603,8 +1615,8 @@ export default function App() {
               </div>
             )}
 
-            {/* Pembukuan & Dashboard Pembukuan Group */}
-            {(canAccess('dashboard_pembukuan') || canAccess('pembukuan')) && (
+            {/* Pembukuan Group */}
+            {canAccess('pembukuan') && (
               <div className="pt-1">
                 <button
                   type="button"
@@ -1623,24 +1635,13 @@ export default function App() {
                 </button>
                 {openGroups.pembukuan && (
                   <div className="mt-1 space-y-0.5">
-                    {canAccess('dashboard_pembukuan') && (
-                      <button
-                        type="button"
-                        onClick={() => handleNavigate('dashboard_pembukuan')}
-                        className={subNavBtnClass(activePage === 'dashboard_pembukuan')}
-                      >
-                        Dashboard Pembukuan
-                      </button>
-                    )}
-                    {canAccess('pembukuan') && (
-                      <button
-                        type="button"
-                        onClick={() => handleNavigate('pembukuan')}
-                        className={subNavBtnClass(activePage === 'pembukuan')}
-                      >
-                        Buku Kas, Jurnal &amp; Laporan
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => handleNavigate('pembukuan')}
+                      className={subNavBtnClass(activePage === 'pembukuan')}
+                    >
+                      Buku Kas, Jurnal &amp; Laporan
+                    </button>
                   </div>
                 )}
               </div>
@@ -2448,6 +2449,7 @@ export default function App() {
                   planShipments={snapshot.planShipments}
                   invoices={snapshot.invoices}
                   activityLogs={snapshot.activityLogs}
+                  kepabeanan={snapshot.kepabeanan}
                   onNavigate={handleNavigate}
                 />
               )}
