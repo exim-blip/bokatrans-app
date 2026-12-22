@@ -1,5 +1,9 @@
 node_modules/
 .env
+dist/
+release.tar.gz
+.deploy-package-hash
+scripts/deploy/deploy.config.ps1
 vite.config.js.timestamp-*.mjs
 vite.config.mjs.timestamp-*.mjs
 vite.config.cjs.timestamp-*.mjs

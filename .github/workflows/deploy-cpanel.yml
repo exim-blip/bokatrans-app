@@ -1,0 +1,84 @@
+name: Deploy ke cPanel (app.cpanel.gratis)
+
+# Setiap push ke branch main akan: build -> minta persetujuan Anda -> kirim ke hosting.
+# Deploy hanya berjalan setelah Anda menekan "Review deployments" > "Approve" di GitHub.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-cpanel-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build & verifikasi
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Type-check
+        run: npm run lint
+
+      - name: Build produksi
+        run: npm run build:cpanel
+
+      - name: Paketkan rilis
+        run: tar czf release.tar.gz server.js package.json package-lock.json dist
+
+      - name: Unggah artefak rilis
+        uses: actions/upload-artifact@v4
+        with:
+          name: bokatrans-release
+          path: release.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy ke hosting
+    needs: build
+    runs-on: ubuntu-latest
+    # Environment "production" inilah yang memicu tombol persetujuan manual.
+    environment:
+      name: production
+      url: https://app.cpanel.gratis
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Ambil artefak rilis
+        uses: actions/download-artifact@v4
+        with:
+          name: bokatrans-release
+
+      - name: Siapkan kunci SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+      - name: Kirim & aktifkan di cPanel
+        env:
+          DEPLOY_HOST: ${{ secrets.SSH_HOST }}
+          DEPLOY_USER: ${{ secrets.SSH_USER }}
+          DEPLOY_PORT: ${{ secrets.SSH_PORT || '22' }}
+          DEPLOY_PATH: ${{ secrets.APP_DIR || 'bokatrans-cms' }}
+          DEPLOY_NODE_VERSION: ${{ secrets.NODE_VERSION || '22' }}
+        run: sh scripts/deploy/deploy.sh
