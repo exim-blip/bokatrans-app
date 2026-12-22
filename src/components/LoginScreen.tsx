@@ -99,9 +99,11 @@ export const LoginScreen: React.FC<LoginScreenProps> = ({
     } catch (err) {
       const msg = (err as Error)?.message || '';
       setError(
-        msg.includes('HTTP')
-          ? msg
-          : 'Tidak dapat terhubung ke server backend. Pastikan server berjalan lalu coba lagi.'
+        (err as Error)?.name === 'AbortError'
+          ? 'Server terlalu lama merespons. Periksa koneksi database atau coba lagi beberapa saat.'
+          : msg.includes('HTTP')
+            ? msg
+            : 'Tidak dapat terhubung ke server backend. Pastikan server berjalan lalu coba lagi.'
       );
       if (onRetryConnection) onRetryConnection();
     } finally {

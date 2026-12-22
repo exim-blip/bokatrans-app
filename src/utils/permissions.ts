@@ -39,15 +39,16 @@ export const OPERATIONAL_MODULE_DEFS: ModuleDefinition[] = [
   { key: 'list_surat_jalan', label: 'Surat Jalan: List' },
   { key: 'alamat_gudang', label: 'Alamat: Gudang' },
   { key: 'alamat_penagihan', label: 'Alamat: Penagihan' },
+  { key: 'excel_import_export', label: 'Export & Import Excel' },
   {
     key: 'dashboard_pembukuan',
-    label: 'Pembukuan: Dashboard Pembukuan',
+    label: 'Accounting: Dashboard Accounting',
     readOnlyModule: true,
     restrictedByDefault: true,
   },
   {
     key: 'pembukuan',
-    label: 'Pembukuan: Transaksi & Buku Besar',
+    label: 'Accounting: Transaksi & Buku Besar',
     restrictedByDefault: true,
   },
 ];

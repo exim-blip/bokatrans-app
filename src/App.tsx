@@ -4,19 +4,26 @@ import {
   ChevronDown,
   ChevronRight,
   Database,
+  ExternalLink,
   FileSpreadsheet,
   LayoutDashboard,
   LogOut,
   MapPin,
   PanelLeftClose,
   PanelLeftOpen,
+  Pencil,
+  Plus,
   Receipt,
   RefreshCw,
   Settings,
+  Ship,
   ShieldCheck,
+  SlidersHorizontal,
+  Trash2,
   Truck,
   Users,
   Wallet,
+  X,
 } from 'lucide-react';
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { ExcelDataActions } from './components/ExcelDataActions.tsx';
@@ -65,6 +72,9 @@ import type {
   AlamatPenagihan,
   CmsDatabaseSnapshot,
   CmsSettings,
+  HeaderQuickLink,
+  HeaderQuickLinkCategory,
+  InvoiceNoteOptions,
   InvoiceRecord,
   InvoiceTaxOptions,
   KepabeananPib,
@@ -73,6 +83,7 @@ import type {
   Shipment,
   ShipmentFieldOptions,
   ShipmentStatus,
+  ShipmentTrackingLink,
   SuratJalan,
   UserAccount,
 } from './types.ts';
@@ -83,6 +94,50 @@ import { EXCEL_TEMPLATES } from './utils/excelTemplates.ts';
 
 type MenuGroupKey = 'job_control' | 'finance' | 'pembukuan' | 'surat_jalan' | 'alamat' | 'admin';
 const AUTH_TOKEN_STORAGE_KEY = 'bokatrans.auth-token';
+
+// Requests abort after this delay so a stalled database surfaces a clear timeout message.
+const API_REQUEST_TIMEOUT_MS = 60_000;
+const API_RETRY_TIMEOUT_MS = 60_000;
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError';
+}
+
+/** Runs a fetch with an abort timeout, retrying while the server reports 503 (database warming up). */
+async function fetchWithRetry(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  timeoutMs = 15_000,
+  totalTimeoutMs = API_RETRY_TIMEOUT_MS
+): Promise<Response> {
+  const startedAt = Date.now();
+  for (;;) {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+    let response: Response;
+    try {
+      response = await fetch(input, { ...init, signal: controller.signal });
+    } finally {
+      window.clearTimeout(timer);
+    }
+
+    if (response.status !== 503) return response;
+
+    const retryAfterSeconds = Number(response.headers.get('Retry-After'));
+    const waitMs =
+      Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0
+        ? Math.min(retryAfterSeconds * 1000, 5_000)
+        : 2_000;
+    const remaining = totalTimeoutMs - (Date.now() - startedAt);
+    if (remaining <= 0) {
+      const payload = (await response.json().catch(() => null)) as { error?: unknown } | null;
+      const detail = payload && typeof payload.error === 'string' ? payload.error : 'Database belum siap.';
+      throw new Error(`${detail} Waktu tunggu habis; periksa koneksi MySQL di cPanel.`);
+    }
+    await response.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, Math.min(waitMs, remaining)));
+  }
+}
 
 function getInitialPage(user: UserAccount): ModulePermission {
   if (user.role !== 'super_admin' && !getModuleCrud(user, 'dashboard').read) {
@@ -115,6 +170,465 @@ function canReadPage(user: UserAccount, page: ModulePermission): boolean {
   return getModuleCrud(user, page).read;
 }
 
+const HEADER_QUICK_LINK_CATEGORIES: { value: HeaderQuickLinkCategory; label: string }[] = [
+  { value: 'storage', label: 'Storage' },
+  { value: 'depo-jakarta', label: 'Depo — Jakarta' },
+  { value: 'depo-semarang', label: 'Depo — Semarang' },
+  { value: 'depo-surabaya', label: 'Depo — Surabaya' },
+];
+
+interface HeaderQuickLinksModalProps {
+  links: HeaderQuickLink[];
+  onSave: (nextLinks: HeaderQuickLink[]) => Promise<void>;
+  onClose: () => void;
+}
+
+function HeaderQuickLinksModal({ links, onSave, onClose }: HeaderQuickLinksModalProps) {
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const [category, setCategory] = useState<HeaderQuickLinkCategory>('storage');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function resetForm() {
+    setEditingId(null);
+    setName('');
+    setUrl('');
+    setCategory('storage');
+    setError(null);
+  }
+
+  async function persist(nextLinks: HeaderQuickLink[]): Promise<boolean> {
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(nextLinks);
+      return true;
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Gagal menyimpan tautan Storage dan Depo.'
+      );
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nextName = name.trim();
+    const nextUrl = url.trim();
+    if (!nextName || !nextUrl) {
+      setError('Nama dan URL wajib diisi.');
+      return;
+    }
+    const nextLink: HeaderQuickLink = {
+      id: editingId || `header-link-${crypto.randomUUID()}`,
+      name: nextName,
+      url: nextUrl,
+      category,
+    };
+    const ok = await persist(
+      editingId ? links.map((l) => (l.id === editingId ? nextLink : l)) : [...links, nextLink]
+    );
+    if (ok) resetForm();
+  }
+
+  async function handleDelete(link: HeaderQuickLink) {
+    if (!window.confirm(`Hapus tautan ${link.name}?`)) return;
+    const ok = await persist(links.filter((l) => l.id !== link.id));
+    if (ok && editingId === link.id) resetForm();
+  }
+
+  return (
+    <div className="no-print fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="header-quick-links-title"
+        className="flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 id="header-quick-links-title" className="font-display text-base font-bold text-slate-900">
+              Kelola Tautan Storage &amp; Depo
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Tambahkan tautan baru atau ubah tautan yang sudah ada. URL harus menggunakan HTTPS.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Tutup pengelolaan tautan"
+            onClick={onClose}
+            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3 border-b border-slate-100 p-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-slate-700">
+              Kategori
+              <select
+                value={category}
+                onChange={(e) => {
+                  const found = HEADER_QUICK_LINK_CATEGORIES.find(
+                    (c) => c.value === e.target.value
+                  );
+                  if (found) setCategory(found.value);
+                }}
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {HEADER_QUICK_LINK_CATEGORIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              Nama tautan
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setError(null);
+                }}
+                maxLength={80}
+                required
+                placeholder="Contoh: NPCT1"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </label>
+          </div>
+          <label className="block text-xs font-semibold text-slate-700">
+            URL (HTTPS)
+            <input
+              type="url"
+              value={url}
+              onChange={(e) => {
+                setUrl(e.target.value);
+                setError(null);
+              }}
+              maxLength={2048}
+              required
+              placeholder="https://..."
+              className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </label>
+          {error && (
+            <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {error}
+            </div>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={saving || (!editingId && links.length >= 100)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {editingId ? <Pencil className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              {saving ? 'Menyimpan...' : editingId ? 'Simpan perubahan' : 'Tambah tautan'}
+            </button>
+          </div>
+        </form>
+
+        <div className="overflow-y-auto p-4">
+          <div className="mb-2 text-[11px] font-semibold text-slate-500">
+            DAFTAR TAUTAN ({links.length})
+          </div>
+          <div className="space-y-3">
+            {HEADER_QUICK_LINK_CATEGORIES.map((c) => {
+              const groupLinks = links.filter((l) => l.category === c.value);
+              return (
+                <section key={c.value}>
+                  <h3 className="mb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    {c.label}
+                  </h3>
+                  {groupLinks.length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-slate-200 px-3 py-2 text-[11px] text-slate-400">
+                      Belum ada tautan
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+                      {groupLinks.map((link) => (
+                        <div key={link.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-slate-800">{link.name}</div>
+                            <div className="truncate text-[11px] text-slate-500">{link.url}</div>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => {
+                                setEditingId(link.id);
+                                setName(link.name);
+                                setUrl(link.url);
+                                setCategory(link.category);
+                                setError(null);
+                              }}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 disabled:opacity-50"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              Ubah
+                            </button>
+                            <button
+                              type="button"
+                              disabled={saving}
+                              onClick={() => void handleDelete(link)}
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-800 disabled:opacity-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              Hapus
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </section>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="flex justify-end border-t border-slate-200 p-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            Selesai
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+interface TrackingLinksModalProps {
+  links: ShipmentTrackingLink[];
+  onSave: (nextLinks: ShipmentTrackingLink[]) => Promise<void>;
+  onClose: () => void;
+}
+
+function TrackingLinksModal({ links, onSave, onClose }: TrackingLinksModalProps) {
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  function resetForm() {
+    setEditingId(null);
+    setName('');
+    setUrl('');
+    setError(null);
+  }
+
+  async function persist(nextLinks: ShipmentTrackingLink[]): Promise<boolean> {
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(nextLinks);
+      return true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menyimpan tautan tracking.');
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nextName = name.trim();
+    const nextUrl = url.trim();
+    if (!nextName || !nextUrl) {
+      setError('Nama dan URL wajib diisi.');
+      return;
+    }
+    const nextLink: ShipmentTrackingLink = {
+      id: editingId || `tracking-link-${crypto.randomUUID()}`,
+      name: nextName,
+      url: nextUrl,
+    };
+    const ok = await persist(
+      editingId ? links.map((l) => (l.id === editingId ? nextLink : l)) : [...links, nextLink]
+    );
+    if (ok) resetForm();
+  }
+
+  async function handleDelete(link: ShipmentTrackingLink) {
+    if (!window.confirm(`Hapus tautan ${link.name}?`)) return;
+    const ok = await persist(links.filter((l) => l.id !== link.id));
+    if (ok && editingId === link.id) resetForm();
+  }
+
+  return (
+    <div className="no-print fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/50 p-4">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tracking-links-title"
+        className="flex max-h-[85vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl"
+      >
+        <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-5 py-4">
+          <div>
+            <h2 id="tracking-links-title" className="font-display text-base font-bold text-slate-900">
+              Kelola Tautan Tracking Shipment
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              Tambahkan atau ubah tautan pelayaran. Tautan harus menggunakan HTTPS.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Tutup pengelolaan tautan tracking"
+            onClick={() => {
+              resetForm();
+              onClose();
+            }}
+            className="rounded-md p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3 border-b border-slate-100 p-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="block text-xs font-semibold text-slate-700">
+              Nama pelayaran
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  setError(null);
+                }}
+                maxLength={80}
+                required
+                placeholder="Contoh: COSCO"
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </label>
+            <label className="block text-xs font-semibold text-slate-700">
+              URL tracking (HTTPS)
+              <input
+                type="url"
+                value={url}
+                onChange={(e) => {
+                  setUrl(e.target.value);
+                  setError(null);
+                }}
+                maxLength={2048}
+                required
+                placeholder="https://..."
+                className="mt-1.5 w-full rounded-lg border border-slate-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-500"
+              />
+            </label>
+          </div>
+          {error && (
+            <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-700">
+              {error}
+            </div>
+          )}
+          <div className="flex flex-wrap justify-end gap-2">
+            {editingId && (
+              <button
+                type="button"
+                onClick={resetForm}
+                className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Batal
+              </button>
+            )}
+            <button
+              type="submit"
+              disabled={saving || (!editingId && links.length >= 100)}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {editingId ? <Pencil className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
+              {saving ? 'Menyimpan...' : editingId ? 'Simpan perubahan' : 'Tambah tautan'}
+            </button>
+          </div>
+        </form>
+
+        <div className="overflow-y-auto p-4">
+          <div className="mb-2 text-[11px] font-semibold text-slate-500">
+            DAFTAR TAUTAN ({links.length})
+          </div>
+          {links.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-slate-300 px-3 py-5 text-center text-xs text-slate-500">
+              Belum ada tautan. Tambahkan tautan tracking pelayaran di atas.
+            </div>
+          ) : (
+            <div className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+              {links.map((link) => (
+                <div key={link.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-800">{link.name}</div>
+                    <div className="truncate text-[11px] text-slate-500">{link.url}</div>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => {
+                        setEditingId(link.id);
+                        setName(link.name);
+                        setUrl(link.url);
+                        setError(null);
+                      }}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 disabled:opacity-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Ubah
+                    </button>
+                    <button
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void handleDelete(link)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-rose-600 hover:text-rose-800 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Hapus
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="flex justify-end border-t border-slate-200 p-4">
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            Selesai
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [authChecked, setAuthChecked] = useState(false);
   const [sessionRestoring, setSessionRestoring] = useState(true);
@@ -135,6 +649,12 @@ export default function App() {
   const [activePage, setActivePage] = useState<ModulePermission>('dashboard');
   const [shipmentStatusShortcut, setShipmentStatusShortcut] = useState<ShipmentStatus | 'ALL'>('ALL');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [openTrackingMenu, setOpenTrackingMenu] = useState(false);
+  const [openStorageMenu, setOpenStorageMenu] = useState(false);
+  const [openDepoMenu, setOpenDepoMenu] = useState(false);
+  const [openDepoCategory, setOpenDepoCategory] = useState<HeaderQuickLinkCategory | null>(null);
+  const [showHeaderLinksModal, setShowHeaderLinksModal] = useState(false);
+  const [showTrackingLinksModal, setShowTrackingLinksModal] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<MenuGroupKey, boolean>>({
     job_control: true,
     finance: true,
@@ -149,7 +669,7 @@ export default function App() {
     setSessionRestoring(true);
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const res = await fetch('/api/auth/status', { cache: 'no-store' });
+        const res = await fetchWithRetry('/api/auth/status', { cache: 'no-store' }, 15_000);
         if (res.ok) {
           const data = await res.json();
           setNeedsBootstrap(Boolean(data.needsBootstrap));
@@ -188,9 +708,11 @@ export default function App() {
   const refreshUsers = useCallback(async () => {
     if (!authToken || currentUser?.role !== 'super_admin') return;
     try {
-      const uRes = await fetch('/api/users', {
-        headers: { Authorization: `Bearer ${authToken}` },
-      });
+      const uRes = await fetchWithRetry(
+        '/api/users',
+        { headers: { Authorization: `Bearer ${authToken}` } },
+        15_000
+      );
       if (uRes.status === 401) {
         handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
         return;
@@ -207,26 +729,39 @@ export default function App() {
   const loadSnapshot = useCallback(
     async (token: string, user: UserAccount) => {
       setLoadingData(true);
+      setActionError(null);
+      setSyncSuccess(null);
       try {
-        const res = await fetch('/api/snapshot', {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await fetchWithRetry(
+          '/api/snapshot',
+          { headers: { Authorization: `Bearer ${token}` } },
+          API_REQUEST_TIMEOUT_MS
+        );
         if (res.status === 401) {
           handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
           return;
         }
-        if (res.ok) {
-          const data = await res.json();
-          setSnapshot(data.snapshot);
-          if (data.user) {
-            setCurrentUser(data.user);
-            document.title = data.snapshot.settings.appTitle || 'BOKATRANS CMS';
-          }
+        if (!res.ok) {
+          throw new Error(`Gagal memuat data aplikasi (HTTP ${res.status}).`);
         }
+        const data = (await res.json()) as {
+          user?: UserAccount;
+          snapshot?: CmsDatabaseSnapshot;
+        };
+        if (!data.snapshot) {
+          throw new Error('Respons data aplikasi tidak lengkap.');
+        }
+        setSnapshot(data.snapshot);
+        if (data.user) {
+          setCurrentUser(data.user);
+        }
+        document.title = data.snapshot.settings.appTitle || 'BOKATRANS CMS';
         if (user.role === 'super_admin') {
-          const uRes = await fetch('/api/users', {
-            headers: { Authorization: `Bearer ${token}` },
-          });
+          const uRes = await fetchWithRetry(
+            '/api/users',
+            { headers: { Authorization: `Bearer ${token}` } },
+            15_000
+          );
           if (uRes.status === 401) {
             handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
             return;
@@ -236,6 +771,14 @@ export default function App() {
             setUsers(uData.users || []);
           }
         }
+      } catch (error) {
+        setActionError(
+          isAbortError(error)
+            ? 'Server terlalu lama memuat data. Periksa koneksi database lalu coba refresh data.'
+            : error instanceof Error
+              ? error.message
+              : 'Gagal memuat data aplikasi.'
+        );
       } finally {
         setLoadingData(false);
       }
@@ -255,10 +798,14 @@ export default function App() {
       }
 
       try {
-        const res = await fetch('/api/snapshot', {
-          headers: { Authorization: `Bearer ${token}` },
-          cache: 'no-store',
-        });
+        const res = await fetchWithRetry(
+          '/api/snapshot',
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: 'no-store',
+          },
+          API_REQUEST_TIMEOUT_MS
+        );
         if (res.status === 401) {
           sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
           if (!cancelled) {
@@ -286,10 +833,14 @@ export default function App() {
         document.title = data.snapshot.settings.appTitle || 'BOKATRANS CMS';
 
         if (data.user.role === 'super_admin') {
-          const usersRes = await fetch('/api/users', {
-            headers: { Authorization: `Bearer ${token}` },
-            cache: 'no-store',
-          });
+          const usersRes = await fetchWithRetry(
+            '/api/users',
+            {
+              headers: { Authorization: `Bearer ${token}` },
+              cache: 'no-store',
+            },
+            15_000
+          );
           if (usersRes.status === 401) {
             handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
             return;
@@ -304,7 +855,9 @@ export default function App() {
         if (!cancelled) {
           setAuthNotice(
             error instanceof Error
-              ? error.message
+              ? isAbortError(error)
+                ? 'Pemulihan sesi terlalu lama. Periksa koneksi database lalu coba hubungkan ulang.'
+                : error.message
               : 'Terjadi kesalahan saat memulihkan sesi login.'
           );
         }
@@ -437,16 +990,41 @@ export default function App() {
     onSuccess(data as T);
   }
 
+  // Header quick links (Storage & Depo) + tracking links helpers
+  const headerQuickLinks = useMemo(
+    () => snapshot.settings.headerQuickLinks ?? [],
+    [snapshot.settings.headerQuickLinks]
+  );
+  const trackingLinks = useMemo(
+    () => snapshot.settings.shipmentTrackingLinks ?? [],
+    [snapshot.settings.shipmentTrackingLinks]
+  );
+  const quickLinksByCategory = useCallback(
+    (category: HeaderQuickLinkCategory) => headerQuickLinks.filter((l) => l.category === category),
+    [headerQuickLinks]
+  );
+
+  function closeHeaderMenus() {
+    setOpenTrackingMenu(false);
+    setOpenStorageMenu(false);
+    setOpenDepoMenu(false);
+    setOpenDepoCategory(null);
+  }
+
   async function handleRefreshData() {
     if (!authToken || refreshingData) return;
     setRefreshingData(true);
     setActionError(null);
     setSyncSuccess(null);
     try {
-      const res = await fetch('/api/snapshot', {
-        headers: { Authorization: `Bearer ${authToken}` },
-        cache: 'no-store',
-      });
+      const res = await fetchWithRetry(
+        '/api/snapshot',
+        {
+          headers: { Authorization: `Bearer ${authToken}` },
+          cache: 'no-store',
+        },
+        API_REQUEST_TIMEOUT_MS
+      );
       if (res.status === 401) {
         handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
         return;
@@ -468,10 +1046,14 @@ export default function App() {
       }
 
       if (data.user.role === 'super_admin') {
-        const usersRes = await fetch('/api/users', {
-          headers: { Authorization: `Bearer ${authToken}` },
-          cache: 'no-store',
-        });
+        const usersRes = await fetchWithRetry(
+          '/api/users',
+          {
+            headers: { Authorization: `Bearer ${authToken}` },
+            cache: 'no-store',
+          },
+          15_000
+        );
         if (usersRes.status === 401) {
           handleSessionExpired('Sesi login telah berakhir. Silakan masuk kembali.');
           return;
@@ -487,7 +1069,11 @@ export default function App() {
       setSyncSuccess('Data terbaru berhasil dimuat dari server.');
     } catch (error) {
       setActionError(
-        error instanceof Error ? error.message : 'Terjadi kesalahan saat memuat ulang data.'
+        error instanceof Error
+          ? isAbortError(error)
+            ? 'Server terlalu lama memuat data. Periksa koneksi database lalu coba lagi.'
+            : error.message
+          : 'Terjadi kesalahan saat memuat ulang data.'
       );
     } finally {
       setRefreshingData(false);
@@ -612,7 +1198,250 @@ export default function App() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2.5 sm:gap-3.5 shrink-0">
+        <div className="flex items-center gap-1 sm:gap-3.5 shrink-0">
+          <a
+            href="https://insw.go.id/intr"
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Buka INSW untuk mencari HS Code"
+            aria-label="Cek HS Code di INSW"
+            className="px-2 sm:px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <ExternalLink className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Cek HS Code</span>
+          </a>
+
+          {/* Dropdown Tautan Tracking Pelayaran */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenTrackingMenu((v) => !v);
+                setOpenStorageMenu(false);
+                setOpenDepoMenu(false);
+                setOpenDepoCategory(null);
+              }}
+              aria-expanded={openTrackingMenu}
+              aria-haspopup="menu"
+              aria-label="Buka tautan tracking shipment"
+              title="Tautan tracking shipment"
+              className="px-2 sm:px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <Ship className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Tracking</span>
+              <ChevronDown className="hidden sm:block w-3 h-3" />
+            </button>
+            {openTrackingMenu && (
+              <div
+                role="menu"
+                aria-label="Tautan tracking shipment"
+                className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-xl"
+              >
+                <div className="px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Tracking Pelayaran
+                </div>
+                {trackingLinks.length === 0 ? (
+                  <div className="px-2 py-3 text-xs text-slate-500">
+                    Belum ada tautan tracking yang tersedia.
+                  </div>
+                ) : (
+                  trackingLinks.map((link) => (
+                    <a
+                      key={link.id}
+                      role="menuitem"
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => setOpenTrackingMenu(false)}
+                      className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-blue-50 hover:text-blue-800"
+                    >
+                      <span className="truncate">{link.name}</span>
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    </a>
+                  ))
+                )}
+                {currentUser.role === 'super_admin' && (
+                  <div className="mt-1 border-t border-slate-100 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenTrackingMenu(false);
+                        setShowTrackingLinksModal(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-blue-700 hover:bg-blue-50"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      Kelola tautan tracking
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Dropdown Tautan Storage */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenStorageMenu((v) => (v ? false : true));
+                setOpenTrackingMenu(false);
+                setOpenDepoMenu(false);
+                setOpenDepoCategory(null);
+              }}
+              aria-expanded={openStorageMenu}
+              aria-haspopup="menu"
+              aria-label="Buka tautan Storage"
+              title="Tautan Storage"
+              className="px-2 sm:px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Storage</span>
+              <ChevronDown className="hidden sm:block w-3 h-3" />
+            </button>
+            {openStorageMenu && (
+              <div
+                role="menu"
+                aria-label="Tautan Storage"
+                className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-xl"
+              >
+                <div className="px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Storage
+                </div>
+                {quickLinksByCategory('storage').length === 0 ? (
+                  <div className="px-2 py-2 text-xs text-slate-400">Belum ada tautan</div>
+                ) : (
+                  quickLinksByCategory('storage').map((link) => (
+                    <a
+                      key={link.id}
+                      role="menuitem"
+                      href={link.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={closeHeaderMenus}
+                      className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-emerald-50 hover:text-emerald-800"
+                    >
+                      <span className="truncate">{link.name}</span>
+                      <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                    </a>
+                  ))
+                )}
+                {currentUser.role === 'super_admin' && (
+                  <div className="mt-1 border-t border-slate-100 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenStorageMenu(false);
+                        setShowHeaderLinksModal(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-emerald-700 hover:bg-emerald-50"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      Kelola tautan lokasi
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Dropdown Tautan Depo */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setOpenDepoMenu((v) => !v);
+                setOpenDepoCategory(null);
+                setOpenTrackingMenu(false);
+                setOpenStorageMenu(false);
+              }}
+              aria-expanded={openDepoMenu}
+              aria-haspopup="menu"
+              aria-label="Buka tautan Depo"
+              title="Tautan Depo"
+              className="px-2 sm:px-3 py-1.5 rounded-lg border border-violet-200 bg-violet-50 hover:bg-violet-100 text-violet-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+            >
+              <MapPin className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Depo</span>
+              <ChevronDown className="hidden sm:block w-3 h-3" />
+            </button>
+            {openDepoMenu && (
+              <div
+                role="menu"
+                aria-label="Tautan Depo"
+                className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-xl border border-slate-200 bg-white p-2 shadow-xl"
+              >
+                <div className="px-2 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                  Pilih Lokasi Depo
+                </div>
+                {(
+                  [
+                    ['depo-jakarta', 'Jakarta'],
+                    ['depo-semarang', 'Semarang'],
+                    ['depo-surabaya', 'Surabaya'],
+                  ] as const
+                ).map(([category, label]) => {
+                  const links = quickLinksByCategory(category);
+                  const expanded = openDepoCategory === category;
+                  return (
+                    <div key={category}>
+                      <button
+                        type="button"
+                        aria-expanded={expanded}
+                        onClick={() => setOpenDepoCategory(expanded ? null : category)}
+                        className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-slate-700 hover:bg-violet-50 hover:text-violet-800"
+                      >
+                        <span>{label}</span>
+                        <ChevronDown
+                          className={`h-3.5 w-3.5 transition-transform ${expanded ? 'rotate-180' : ''}`}
+                        />
+                      </button>
+                      {expanded && (
+                        <div className="ml-2 border-l border-slate-200 pl-2">
+                          {links.length === 0 ? (
+                            <div className="px-2.5 py-2 text-[11px] text-slate-400">
+                              Belum ada tautan
+                            </div>
+                          ) : (
+                            links.map((link) => (
+                              <a
+                                key={link.id}
+                                role="menuitem"
+                                href={link.url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={closeHeaderMenus}
+                                className="flex items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-xs font-semibold text-slate-700 hover:bg-violet-50 hover:text-violet-800"
+                              >
+                                <span className="truncate">{link.name}</span>
+                                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                              </a>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {currentUser.role === 'super_admin' && (
+                  <div className="mt-1 border-t border-slate-100 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        closeHeaderMenus();
+                        setShowHeaderLinksModal(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-semibold text-violet-700 hover:bg-violet-50"
+                    >
+                      <SlidersHorizontal className="h-3.5 w-3.5" />
+                      Kelola tautan lokasi
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
             disabled={refreshingData || loadingData}
@@ -903,6 +1732,20 @@ export default function App() {
               </div>
             )}
 
+            {/* Export & Import Excel */}
+            {canAccess('excel_import_export') && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('excel_import_export')}
+                  className={navBtnClass(activePage === 'excel_import_export')}
+                >
+                  <FileSpreadsheet className="w-4 h-4 shrink-0" />
+                  <span>Export &amp; Import Excel</span>
+                </button>
+              </div>
+            )}
+
             {/* Administrasi CMS (Hanya Super Admin) */}
             {currentUser.role === 'super_admin' && (
               <div className="pt-2 mt-2 border-t border-slate-800 space-y-1">
@@ -933,7 +1776,7 @@ export default function App() {
 
         {/* Main Content Viewport */}
         <main className="flex-1 min-w-0 p-5 lg:p-7 overflow-x-hidden">
-          <div className={`no-print mb-4 space-y-2 ${loadingData ? 'hidden' : ''}`}>
+          <div className="hidden">
             {activePage === 'plan_shipment' && (
               <ExcelDataActions
                 title="Plan Shipment"
@@ -1271,6 +2114,334 @@ export default function App() {
                 </div>
               }
             >
+              {activePage === 'excel_import_export' && canAccess('excel_import_export') && (
+                <div className="space-y-4">
+                  <div className="bg-white border border-slate-200 rounded-xl px-5 py-4">
+                    <h1 className="font-display text-xl font-bold text-slate-900">
+                      Export &amp; Import Excel
+                    </h1>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Pusat unduh template/export dan impor data berdasarkan modul yang memiliki
+                      izin akses.
+                    </p>
+                  </div>
+
+                  {canAccess('plan_shipment') && (
+                    <ExcelDataActions
+                      title="Plan Shipment"
+                      description="Ekspor rencana pengiriman atau impor data Plan Shipment secara massal."
+                      fileName="plan-shipment"
+                      records={snapshot.planShipments}
+                      template={EXCEL_TEMPLATES.planShipments}
+                      requiredFields={['noInvoice', 'namaImportir']}
+                      canImport={canImportModule(currentUser, 'plan_shipment')}
+                      onImport={async (items, summary) =>
+                        mutateEndpoint<{
+                          planShipments: PlanShipment[];
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/plan-shipments',
+                          {
+                            items,
+                            action: 'UPDATE',
+                            details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                          },
+                          (data) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              planShipments: data.planShipments,
+                              activityLogs: data.activityLogs,
+                            }))
+                        )
+                      }
+                    />
+                  )}
+
+                  {canAccess('data_shipment') && (
+                    <ExcelDataActions
+                      title="Data Shipment"
+                      description="Ekspor shipment aktif atau impor pembaruan dan shipment baru melalui Excel."
+                      fileName="data-shipment"
+                      records={snapshot.shipments}
+                      template={EXCEL_TEMPLATES.shipments}
+                      requiredFields={['noOrder', 'cnee']}
+                      canImport={canImportModule(currentUser, 'data_shipment')}
+                      onImport={async (items, summary) =>
+                        mutateEndpoint<{
+                          shipments: Shipment[];
+                          planShipments: PlanShipment[];
+                          kepabeanan: KepabeananPib[];
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/shipments',
+                          {
+                            items,
+                            action: 'UPDATE',
+                            details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                          },
+                          (data) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              shipments: data.shipments,
+                              planShipments: data.planShipments,
+                              kepabeanan: data.kepabeanan,
+                              activityLogs: data.activityLogs,
+                            }))
+                        )
+                      }
+                    />
+                  )}
+
+                  {canAccess('kepabeanan') && (
+                    <ExcelDataActions
+                      title="Data Kepabeanan (PIB)"
+                      description="Ekspor atau impor data kepabeanan, nomor PIB, respon, dan tahapan proses."
+                      fileName="kepabeanan"
+                      records={snapshot.kepabeanan}
+                      template={EXCEL_TEMPLATES.kepabeanan}
+                      requiredFields={['noOrder', 'shipmentId']}
+                      canImport={canImportModule(currentUser, 'kepabeanan')}
+                      onImport={async (items, summary) =>
+                        mutateEndpoint<{
+                          kepabeanan: KepabeananPib[];
+                          shipments: Shipment[];
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/kepabeanan',
+                          {
+                            items,
+                            action: 'UPDATE',
+                            details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                          },
+                          (data) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              kepabeanan: data.kepabeanan,
+                              shipments: data.shipments,
+                              activityLogs: data.activityLogs,
+                            }))
+                        )
+                      }
+                    />
+                  )}
+
+                  {(canAccess('generator_surat_jalan') || canAccess('list_surat_jalan')) && (
+                    <ExcelDataActions
+                      title="Surat Jalan"
+                      description="Ekspor daftar surat jalan atau impor data surat jalan dan item pengiriman."
+                      fileName="surat-jalan"
+                      records={snapshot.suratJalanList}
+                      template={EXCEL_TEMPLATES.suratJalan}
+                      requiredFields={['noSurat', 'shipmentId']}
+                      canImport={canImportModule(
+                        currentUser,
+                        'generator_surat_jalan',
+                        'list_surat_jalan'
+                      )}
+                      onImport={async (items, summary) =>
+                        mutateEndpoint<{
+                          suratJalanList: SuratJalan[];
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/surat-jalan',
+                          {
+                            items,
+                            action: 'UPDATE',
+                            details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                          },
+                          (data) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              suratJalanList: data.suratJalanList,
+                              activityLogs: data.activityLogs,
+                            }))
+                        )
+                      }
+                    />
+                  )}
+
+                  {(canAccess('generator_invoice') || canAccess('list_invoice')) && (
+                    <ExcelDataActions
+                      title="Invoice"
+                      description="Ekspor atau impor data Invoice dan Debit Note beserta nominal serta statusnya."
+                      fileName="invoice"
+                      records={snapshot.invoices}
+                      template={EXCEL_TEMPLATES.invoices}
+                      requiredFields={['noInvoice', 'shipmentId']}
+                      canImport={canImportModule(
+                        currentUser,
+                        'generator_invoice',
+                        'list_invoice'
+                      )}
+                      onImport={async (items, summary) =>
+                        mutateEndpoint<{
+                          invoices: InvoiceRecord[];
+                          shipments: Shipment[];
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/invoices',
+                          {
+                            items,
+                            action: 'UPDATE',
+                            details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                          },
+                          (data) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              invoices: data.invoices,
+                              shipments: data.shipments,
+                              activityLogs: data.activityLogs,
+                            }))
+                        )
+                      }
+                    />
+                  )}
+
+                  {canAccess('alamat_gudang') && (
+                    <ExcelDataActions
+                      title="Alamat Gudang"
+                      description="Ekspor master alamat gudang atau impor alamat gudang baru secara massal."
+                      fileName="alamat-gudang"
+                      records={snapshot.alamatGudang}
+                      template={EXCEL_TEMPLATES.alamatGudang}
+                      requiredFields={['namaGudang']}
+                      canImport={canImportModule(currentUser, 'alamat_gudang')}
+                      onImport={async (items, summary) =>
+                        mutateEndpoint<{
+                          alamatGudang: AlamatGudang[];
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/alamat-gudang',
+                          {
+                            items,
+                            action: 'UPDATE',
+                            details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                          },
+                          (data) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              alamatGudang: data.alamatGudang,
+                              activityLogs: data.activityLogs,
+                            }))
+                        )
+                      }
+                    />
+                  )}
+
+                  {canAccess('alamat_penagihan') && (
+                    <ExcelDataActions
+                      title="Alamat Penagihan"
+                      description="Ekspor master CNEE dan NPWP atau impor alamat penagihan baru."
+                      fileName="alamat-penagihan"
+                      records={snapshot.alamatPenagihan}
+                      template={EXCEL_TEMPLATES.alamatPenagihan}
+                      requiredFields={['cnee']}
+                      canImport={canImportModule(currentUser, 'alamat_penagihan')}
+                      onImport={async (items, summary) =>
+                        mutateEndpoint<{
+                          alamatPenagihan: AlamatPenagihan[];
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/alamat-penagihan',
+                          {
+                            items,
+                            action: 'UPDATE',
+                            details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
+                          },
+                          (data) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              alamatPenagihan: data.alamatPenagihan,
+                              activityLogs: data.activityLogs,
+                            }))
+                        )
+                      }
+                    />
+                  )}
+
+                  {canAccess('pembukuan') && (
+                    <>
+                      <ExcelDataActions
+                        title="Transaksi Accounting"
+                        description="Ekspor buku transaksi atau impor jurnal, kas, dan laporan pembukuan."
+                        fileName="transaksi-pembukuan"
+                        records={snapshot.accountingEntries || []}
+                        template={EXCEL_TEMPLATES.accountingEntries}
+                        requiredFields={[
+                          'noBukti',
+                          'tanggal',
+                          'tipe',
+                          'kategori',
+                          'akunId',
+                          'nominal',
+                          'statusPembayaran',
+                          'pihakTerkait',
+                          'metodePembayaran',
+                          'uraian',
+                        ]}
+                        canImport={canImportModule(currentUser, 'pembukuan')}
+                        onImport={async (items, summary) =>
+                          mutateEndpoint<{
+                            accountingEntries: AccountingEntry[];
+                            accountingAccounts: AccountingAccount[];
+                            invoices: InvoiceRecord[];
+                            activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                          }>(
+                            '/api/accounting',
+                            {
+                              items,
+                              action: 'UPDATE',
+                              details: `Impor Excel transaksi: ${summary.added} baru, ${summary.updated} diperbarui`,
+                            },
+                            (data) =>
+                              setSnapshot((prev) => ({
+                                ...prev,
+                                accountingEntries: data.accountingEntries,
+                                accountingAccounts: data.accountingAccounts,
+                                invoices: data.invoices,
+                                activityLogs: data.activityLogs,
+                              }))
+                          )
+                        }
+                      />
+                      <ExcelDataActions
+                        title="Akun Kas/Bank"
+                        description="Ekspor akun kas dan bank atau impor konfigurasi akun accounting."
+                        fileName="akun-kas-bank"
+                        records={snapshot.accountingAccounts || []}
+                        template={EXCEL_TEMPLATES.accountingAccounts}
+                        requiredFields={['kodeAkun', 'namaAkun', 'tipe', 'saldoAwal', 'mataUang']}
+                        canImport={canImportModule(currentUser, 'pembukuan')}
+                        onImport={async (accounts, summary) =>
+                          mutateEndpoint<{
+                            accountingEntries: AccountingEntry[];
+                            accountingAccounts: AccountingAccount[];
+                            invoices: InvoiceRecord[];
+                            activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                          }>(
+                            '/api/accounting',
+                            {
+                              items: snapshot.accountingEntries || [],
+                              accounts,
+                              action: 'UPDATE',
+                              details: `Impor Excel akun: ${summary.added} baru, ${summary.updated} diperbarui`,
+                            },
+                            (data) =>
+                              setSnapshot((prev) => ({
+                                ...prev,
+                                accountingEntries: data.accountingEntries,
+                                accountingAccounts: data.accountingAccounts,
+                                invoices: data.invoices,
+                                activityLogs: data.activityLogs,
+                              }))
+                          )
+                        }
+                      />
+                    </>
+                  )}
+                </div>
+              )}
+
               {activePage === 'dashboard' && canAccess('dashboard') && (
                 <DashboardOperational
                   shipments={snapshot.shipments}
@@ -1366,6 +2537,7 @@ export default function App() {
                   shipments={snapshot.shipments}
                   userId={currentUser.id}
                   workTypeOptions={snapshot.settings.shipmentFieldOptions?.workTypes}
+                  responOptions={snapshot.settings.kepabeananResponOptions}
                   crud={getModuleCrud(currentUser, 'kepabeanan')}
                   onSaveKepabeanan={async (
                     nextItems: KepabeananPib[],
@@ -1385,6 +2557,21 @@ export default function App() {
                           ...prev,
                           kepabeanan: d.kepabeanan,
                           shipments: d.shipments,
+                          activityLogs: d.activityLogs,
+                        }))
+                    );
+                  }}
+                  onSaveResponOptions={async (nextResponOptions: string[]) => {
+                    await mutateEndpoint<{
+                      settings: CmsSettings;
+                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                    }>(
+                      '/api/kepabeanan/respon-options',
+                      { options: nextResponOptions },
+                      (d) =>
+                        setSnapshot((prev) => ({
+                          ...prev,
+                          settings: d.settings,
                           activityLogs: d.activityLogs,
                         }))
                     );
@@ -1467,6 +2654,21 @@ export default function App() {
                       }>(
                         '/api/invoices/tax-options',
                         { invoiceTaxOptions: nextTaxOptions },
+                        (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            settings: d.settings,
+                            activityLogs: d.activityLogs,
+                          }))
+                      );
+                    }}
+                    onSaveNoteOptions={async (nextNoteOptions: InvoiceNoteOptions) => {
+                      await mutateEndpoint<{
+                        settings: CmsSettings;
+                        activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                      }>(
+                        '/api/invoices/note-options',
+                        { invoiceNoteOptions: nextNoteOptions },
                         (d) =>
                           setSnapshot((prev) => ({
                             ...prev,
@@ -1640,6 +2842,50 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {showHeaderLinksModal && currentUser.role === 'super_admin' && (
+        <HeaderQuickLinksModal
+          links={headerQuickLinks}
+          onClose={() => setShowHeaderLinksModal(false)}
+          onSave={async (nextLinks) => {
+            await mutateEndpoint<{
+              settings: CmsSettings;
+              activityLogs: CmsDatabaseSnapshot['activityLogs'];
+            }>(
+              '/api/settings/header-quick-links',
+              { headerQuickLinks: nextLinks },
+              (d) =>
+                setSnapshot((prev) => ({
+                  ...prev,
+                  settings: d.settings,
+                  activityLogs: d.activityLogs,
+                }))
+            );
+          }}
+        />
+      )}
+
+      {showTrackingLinksModal && currentUser.role === 'super_admin' && (
+        <TrackingLinksModal
+          links={trackingLinks}
+          onClose={() => setShowTrackingLinksModal(false)}
+          onSave={async (nextLinks) => {
+            await mutateEndpoint<{
+              settings: CmsSettings;
+              activityLogs: CmsDatabaseSnapshot['activityLogs'];
+            }>(
+              '/api/settings/shipment-tracking-links',
+              { shipmentTrackingLinks: nextLinks },
+              (d) =>
+                setSnapshot((prev) => ({
+                  ...prev,
+                  settings: d.settings,
+                  activityLogs: d.activityLogs,
+                }))
+            );
+          }}
+        />
+      )}
     </div>
   );
 }

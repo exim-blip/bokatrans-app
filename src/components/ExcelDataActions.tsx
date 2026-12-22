@@ -12,6 +12,7 @@ interface ImportSummary {
 
 interface ExcelDataActionsProps<T extends IdentifiedRecord> {
   title: string;
+  description?: string;
   fileName: string;
   records: T[];
   template?: T;
@@ -203,6 +204,7 @@ export function prepareImport<T extends IdentifiedRecord>(
 
 export function ExcelDataActions<T extends IdentifiedRecord>({
   title,
+  description,
   fileName,
   records,
   template,
@@ -330,78 +332,86 @@ export function ExcelDataActions<T extends IdentifiedRecord>({
   }
 
   return (
-    <div className="inline-flex flex-wrap items-center gap-2">
-      <button
-        type="button"
-        onClick={() => void exportExcel()}
-        disabled={busy}
-        className="px-3 py-2 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-      >
-        <Download className="w-3.5 h-3.5" />
-        <span>Ekspor Excel</span>
-      </button>
-      {canImport && (
-        <>
-          <input
-            ref={fileInput}
-            type="file"
-            accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-            onChange={handleFileChange}
-            className="hidden"
-          />
-          <button
-            type="button"
-            onClick={() => fileInput.current?.click()}
-            disabled={busy}
-            className="px-3 py-2 border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            <span>{busy ? 'Memproses...' : 'Impor Excel'}</span>
-          </button>
-        </>
-      )}
-      {pendingImport && (
-        <div className="basis-full flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          <span>
-            {pendingImport.summary.added} baris baru dan {pendingImport.summary.updated} pembaruan
-            untuk {title}. Data lain tidak dihapus.
-          </span>
-          <span className="inline-flex gap-2">
+    <div className="w-full bg-white border border-slate-200 rounded-xl p-4">
+      <div className="mb-3">
+        <h2 className="font-display text-sm font-bold text-slate-900">{title}</h2>
+        <p className="mt-1 text-xs text-slate-500">
+          {description || `Ekspor atau impor data ${title} dalam format Excel (.xlsx).`}
+        </p>
+      </div>
+      <div className="inline-flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={() => void exportExcel()}
+          disabled={busy}
+          className="px-3 py-2 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+        >
+          <Download className="w-3.5 h-3.5" />
+          <span>Ekspor Excel</span>
+        </button>
+        {canImport && (
+          <>
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              onChange={handleFileChange}
+              className="hidden"
+            />
             <button
               type="button"
-              onClick={() => setPendingImport(null)}
+              onClick={() => fileInput.current?.click()}
               disabled={busy}
-              className="rounded border border-amber-300 bg-white px-2.5 py-1 font-semibold cursor-pointer disabled:opacity-60"
+              className="px-3 py-2 border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
-              Batal
+              <Upload className="w-3.5 h-3.5" />
+              <span>{busy ? 'Memproses...' : 'Impor Excel'}</span>
             </button>
-            <button
-              type="button"
-              onClick={confirmImport}
-              disabled={busy}
-              className="rounded bg-amber-800 px-2.5 py-1 font-semibold text-white cursor-pointer disabled:opacity-60"
-            >
-              {busy ? 'Menyimpan...' : 'Konfirmasi Impor'}
-            </button>
-          </span>
-        </div>
-      )}
-      {message && (
-        <p role="status" className="basis-full text-xs text-emerald-700">
-          <FileSpreadsheet className="mr-1 inline h-3.5 w-3.5" />
-          {message}
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="basis-full text-xs text-red-700">
-          {error}
-        </p>
-      )}
-      {canImport && (
-        <p className="basis-full text-[11px] text-slate-500">
-          Impor memperbarui data dengan ID yang sama, ID kosong dibuat baru, dan tidak menghapus data lainnya.
-        </p>
-      )}
+          </>
+        )}
+        {pendingImport && (
+          <div className="basis-full flex flex-wrap items-center justify-between gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            <span>
+              {pendingImport.summary.added} baris baru dan {pendingImport.summary.updated} pembaruan
+              untuk {title}. Data lain tidak dihapus.
+            </span>
+            <span className="inline-flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingImport(null)}
+                disabled={busy}
+                className="rounded border border-amber-300 bg-white px-2.5 py-1 font-semibold cursor-pointer disabled:opacity-60"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={confirmImport}
+                disabled={busy}
+                className="rounded bg-amber-800 px-2.5 py-1 font-semibold text-white cursor-pointer disabled:opacity-60"
+              >
+                {busy ? 'Menyimpan...' : 'Konfirmasi Impor'}
+              </button>
+            </span>
+          </div>
+        )}
+        {message && (
+          <p role="status" className="basis-full text-xs text-emerald-700">
+            <FileSpreadsheet className="mr-1 inline h-3.5 w-3.5" />
+            {message}
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="basis-full text-xs text-red-700">
+            {error}
+          </p>
+        )}
+        {canImport && (
+          <p className="basis-full text-[11px] text-slate-500">
+            Impor memperbarui data dengan ID yang sama, ID kosong dibuat baru, dan tidak menghapus data lainnya.
+          </p>
+        )}
+      </div>
     </div>
   );
 }

@@ -11,6 +11,7 @@ export type ModulePermission =
   | 'list_surat_jalan'
   | 'alamat_gudang'
   | 'alamat_penagihan'
+  | 'excel_import_export'
   | 'dashboard_pembukuan'
   | 'pembukuan'
   | 'manajemen_user'
