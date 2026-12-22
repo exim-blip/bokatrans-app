@@ -6,6 +6,7 @@ import dotenv from 'dotenv';
 import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import {
+  buildInvoiceNoteOptions,
   buildInvoiceTaxOptions,
   buildSeededFieldOptions,
   getDatabaseStatus,
@@ -26,6 +27,9 @@ import type {
   CmsSettings,
   CrudAction,
   CrudPermission,
+  HeaderQuickLink,
+  HeaderQuickLinkCategory,
+  InvoiceNoteOptions,
   InvoiceRecord,
   InvoiceTaxOptions,
   KepabeananPib,
@@ -34,6 +38,7 @@ import type {
   PlanShipment,
   Shipment,
   ShipmentFieldOptions,
+  ShipmentTrackingLink,
   SuratJalan,
   UserAccount,
   UserRole,
@@ -367,8 +372,22 @@ function validateGoogleAppsScriptUrl(rawUrl: string): URL {
   return parsed;
 }
 
+let storageReady = false;
+
 const app = express();
 app.use(express.json({ limit: '5mb' }));
+
+// Selama storage belum siap, balas 503 (bukan crash) supaya Passenger bisa retry.
+app.use('/api', (_req, res, next) => {
+  if (!storageReady) {
+    res.setHeader('Retry-After', '2');
+    res.status(503).json({
+      error: 'Server sedang menyiapkan koneksi database. Coba kembali sebentar lagi.',
+    });
+    return;
+  }
+  next();
+});
 
 // 1. Auth Status (public)
 app.get('/api/auth/status', (_req, res) => {
@@ -739,8 +758,141 @@ app.put('/api/settings', requireAuth, async (req: AuthedRequest, res, next) => {
       invoiceTaxOptions: nextSettings.invoiceTaxOptions
         ? buildInvoiceTaxOptions(nextSettings.invoiceTaxOptions)
         : db.settings.invoiceTaxOptions,
+      invoiceNoteOptions: nextSettings.invoiceNoteOptions
+        ? buildInvoiceNoteOptions(nextSettings.invoiceNoteOptions)
+        : db.settings.invoiceNoteOptions,
     };
     appendLog(actor, 'Pengaturan CMS', 'SETTINGS', 'Memperbarui konfigurasi judul/logo/kop surat/Google Sheet CMS');
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 7b. Shipment Tracking Links (STRICTLY SUPER ADMIN)
+app.put('/api/settings/shipment-tracking-links', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (actor.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat mengelola tautan tracking shipment.' });
+      return;
+    }
+    const { links } = req.body as { links?: unknown };
+    if (!Array.isArray(links) || links.length > 100) {
+      res.status(400).json({ error: 'Daftar tautan tracking shipment tidak valid.' });
+      return;
+    }
+    const ids = new Set<string>();
+    const names = new Set<string>();
+    const normalizedLinks: ShipmentTrackingLink[] = [];
+    for (const rawLink of links as Partial<ShipmentTrackingLink>[]) {
+      if (!rawLink || typeof rawLink !== 'object') {
+        res.status(400).json({ error: 'Data tautan tracking shipment tidak valid.' });
+        return;
+      }
+      const id = typeof rawLink.id === 'string' ? rawLink.id.trim() : '';
+      const name = typeof rawLink.name === 'string' ? rawLink.name.trim() : '';
+      const url = typeof rawLink.url === 'string' ? rawLink.url.trim() : '';
+      if (!id || id.length > 100 || !name || name.length > 80 || !url || url.length > 2048) {
+        res.status(400).json({ error: 'Nama, ID, atau URL tautan tracking tidak valid.' });
+        return;
+      }
+      let parsedUrl: URL;
+      try {
+        parsedUrl = new URL(url);
+      } catch {
+        res.status(400).json({ error: `URL tracking untuk ${name} tidak valid.` });
+        return;
+      }
+      if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password) {
+        res.status(400).json({ error: `URL tracking untuk ${name} harus menggunakan HTTPS yang valid.` });
+        return;
+      }
+      const normalizedName = name.toLocaleLowerCase();
+      if (ids.has(id) || names.has(normalizedName)) {
+        res.status(400).json({ error: 'ID dan nama tautan tracking harus unik.' });
+        return;
+      }
+      ids.add(id);
+      names.add(normalizedName);
+      normalizedLinks.push({ id, name, url: parsedUrl.toString() });
+    }
+    db.settings.shipmentTrackingLinks = normalizedLinks;
+    appendLog(actor, 'Pengaturan CMS', 'SETTINGS', 'Memperbarui daftar tautan tracking shipment');
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 7c. Header Quick Links: Storage & Depo (STRICTLY SUPER ADMIN)
+app.put('/api/settings/header-quick-links', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (actor.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat mengelola tautan Storage dan Depo.' });
+      return;
+    }
+    const { links } = req.body as { links?: unknown };
+    if (!Array.isArray(links) || links.length > 100) {
+      res.status(400).json({ error: 'Daftar tautan Storage dan Depo tidak valid.' });
+      return;
+    }
+    const allowedCategories = new Set<HeaderQuickLinkCategory>([
+      'storage',
+      'depo-jakarta',
+      'depo-semarang',
+      'depo-surabaya',
+    ]);
+    const ids = new Set<string>();
+    const names = new Set<string>();
+    const normalizedLinks: HeaderQuickLink[] = [];
+    for (const rawLink of links as Partial<HeaderQuickLink>[]) {
+      if (!rawLink || typeof rawLink !== 'object') {
+        res.status(400).json({ error: 'Data tautan Storage dan Depo tidak valid.' });
+        return;
+      }
+      const id = typeof rawLink.id === 'string' ? rawLink.id.trim() : '';
+      const name = typeof rawLink.name === 'string' ? rawLink.name.trim() : '';
+      const url = typeof rawLink.url === 'string' ? rawLink.url.trim() : '';
+      const category = rawLink.category;
+      if (
+        !id ||
+        id.length > 100 ||
+        !name ||
+        name.length > 80 ||
+        !url ||
+        url.length > 2048 ||
+        !category ||
+        !allowedCategories.has(category)
+      ) {
+        res.status(400).json({ error: 'Nama, kategori, ID, atau URL tautan tidak valid.' });
+        return;
+      }
+      let parsedUrl: URL;
+      try {
+        parsedUrl = new URL(url);
+      } catch {
+        res.status(400).json({ error: `URL tautan untuk ${name} tidak valid.` });
+        return;
+      }
+      if (parsedUrl.protocol !== 'https:' || parsedUrl.username || parsedUrl.password) {
+        res.status(400).json({ error: `URL tautan untuk ${name} harus menggunakan HTTPS yang valid.` });
+        return;
+      }
+      const normalizedName = `${category}:${name.toLocaleLowerCase()}`;
+      if (ids.has(id) || names.has(normalizedName)) {
+        res.status(400).json({ error: 'ID harus unik dan nama tautan harus unik dalam kategorinya.' });
+        return;
+      }
+      ids.add(id);
+      names.add(normalizedName);
+      normalizedLinks.push({ id, name, url: parsedUrl.toString(), category });
+    }
+    db.settings.headerQuickLinks = normalizedLinks;
+    appendLog(actor, 'Pengaturan CMS', 'SETTINGS', 'Memperbarui tautan Storage dan Depo');
     await saveDatabase();
     res.json({ settings: db.settings, activityLogs: db.activityLogs });
   } catch (err) {
@@ -840,6 +992,40 @@ app.put('/api/invoices/tax-options', requireAuth, async (req: AuthedRequest, res
   }
 });
 
+// 8d. Customizable Invoice Note / Billing Information Dropdown Options
+app.put('/api/invoices/note-options', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (
+      actor.role !== 'super_admin' &&
+      !hasModuleAccess(actor, 'generator_invoice', 'create') &&
+      !hasModuleAccess(actor, 'generator_invoice', 'update') &&
+      !hasModuleAccess(actor, 'list_invoice', 'update')
+    ) {
+      res.status(403).json({ error: 'Anda tidak memiliki izin untuk mengatur daftar pilihan invoice.' });
+      return;
+    }
+    const { invoiceNoteOptions } = req.body as {
+      invoiceNoteOptions?: Partial<InvoiceNoteOptions>;
+    };
+    if (!invoiceNoteOptions || typeof invoiceNoteOptions !== 'object') {
+      res.status(400).json({ error: 'Format daftar pilihan informasi invoice tidak valid.' });
+      return;
+    }
+    db.settings.invoiceNoteOptions = buildInvoiceNoteOptions(invoiceNoteOptions);
+    appendLog(
+      actor,
+      'Finance Invoice',
+      'SETTINGS',
+      'Memperbarui daftar pilihan Informasi Mengenai Tagihan dan Keterangan invoice'
+    );
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
 // 9. Operational Resource Mutators (Granular CRUD RBAC Enforced)
 app.put('/api/plan-shipments', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
@@ -929,6 +1115,56 @@ app.put('/api/kepabeanan', requireAuth, async (req: AuthedRequest, res, next) =>
       shipments: db.shipments,
       activityLogs: db.activityLogs,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 9b. Customizable Kepabeanan Response Dropdown Options
+app.put('/api/kepabeanan/respon-options', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (
+      !hasModuleAccess(actor, 'kepabeanan', 'create') &&
+      !hasModuleAccess(actor, 'kepabeanan', 'update')
+    ) {
+      res.status(403).json({
+        error: 'Anda tidak memiliki izin untuk mengatur daftar pilihan Respon Kepabeanan.',
+      });
+      return;
+    }
+    const { options } = req.body as { options?: unknown };
+    if (
+      !Array.isArray(options) ||
+      options.length === 0 ||
+      options.length > 100 ||
+      options.some((option) => typeof option !== 'string')
+    ) {
+      res.status(400).json({ error: 'Daftar pilihan Respon Kepabeanan tidak valid.' });
+      return;
+    }
+    const normalizedOptions = Array.from(
+      new Set(
+        (options as string[]).map((option) => option.trim().toUpperCase()).filter(Boolean)
+      )
+    );
+    if (normalizedOptions.length === 0) {
+      res.status(400).json({ error: 'Daftar Respon Kepabeanan harus memiliki minimal satu pilihan.' });
+      return;
+    }
+    if (normalizedOptions.some((option) => option.length > 50)) {
+      res.status(400).json({ error: 'Nama pilihan Respon Kepabeanan maksimal 50 karakter.' });
+      return;
+    }
+    db.settings.kepabeananResponOptions = normalizedOptions;
+    appendLog(
+      actor,
+      'Kepabeanan (PIB)',
+      'SETTINGS',
+      'Memperbarui daftar pilihan Respon Kepabeanan (PIB)'
+    );
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
   } catch (err) {
     next(err);
   }
@@ -1340,16 +1576,24 @@ app.use('/api', (err: Error, _req: Request, res: Response, _next: NextFunction) 
   res.status(500).json({ error: err?.message || 'Terjadi kesalahan internal pada server.' });
 });
 
-async function startServer() {
+async function initializeStorage(): Promise<void> {
   db = await initStorage();
   SESSION_SECRET = await resolveStorageSessionSecret();
   await syncEnvSuperAdmin();
+  storageReady = true;
+  console.log('[Startup] Database dan autentikasi siap.');
+}
 
+async function startServer() {
   const rawPort = process.env.PORT;
   const port: number | string =
     rawPort && /^\d+$/.test(rawPort) ? Number(rawPort) : rawPort || 3000;
 
-  if (process.env.NODE_ENV !== 'production') {
+  const useViteMiddleware = process.env.NODE_ENV !== 'production' && !rawPort;
+
+  if (useViteMiddleware) {
+    await initializeStorage();
+
     let viteMiddleware: express.RequestHandler | null = null;
     app.use((req, res, next) => {
       if (viteMiddleware) {
@@ -1379,20 +1623,48 @@ async function startServer() {
     ];
     const distDir = distCandidates.find((dir) => fs.existsSync(dir)) || distCandidates[1];
 
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          // index.html tidak boleh di-cache, supaya user selalu dapat asset terbaru.
+          if (path.basename(filePath) === 'index.html') {
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+          }
+        },
+      })
+    );
+
+    app.get('*', (req, res) => {
+      if (req.path.startsWith('/api/')) {
+        res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+        return;
+      }
+      // Asset yang sudah tidak ada (hash lama) jangan dibalas index.html,
+      // karena browser akan gagal mem-parse HTML sebagai JavaScript.
+      if (path.extname(req.path)) {
+        res
+          .status(404)
+          .type('text/plain')
+          .send('Asset tidak ditemukan. Muat ulang aplikasi untuk mengambil versi terbaru.');
+        return;
+      }
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.sendFile(path.join(distDir, 'index.html'));
     });
 
-    if (typeof port === 'string') {
-      app.listen(port, () => {
-        console.log(`BOKATRANS Operational CMS running on socket ${port}`);
-      });
-    } else {
-      app.listen(port, '0.0.0.0', () => {
-        console.log(`BOKATRANS Operational CMS running on http://0.0.0.0:${port}`);
-      });
-    }
+    const server =
+      typeof port === 'string'
+        ? app.listen(port, () => {
+            console.log(`BOKATRANS Operational CMS running on socket ${port}`);
+          })
+        : app.listen(port, '0.0.0.0', () => {
+            console.log(`BOKATRANS Operational CMS running on http://0.0.0.0:${port}`);
+          });
+
+    void initializeStorage().catch((err) => {
+      console.error('Gagal menyiapkan storage BOKATRANS CMS:', err);
+      server.close(() => process.exit(1));
+    });
   }
 }
 

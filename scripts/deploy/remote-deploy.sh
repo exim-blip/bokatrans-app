@@ -5,6 +5,8 @@
 # Variabel lingkungan:
 #   DEPLOY_PATH          folder aplikasi relatif terhadap home, default: bokatrans-app
 #   DEPLOY_NODE_VERSION  versi Node.js di cPanel, default: 24
+#   BACKUP_KEEP          jumlah cadangan versi lama yang disimpan, default: 5
+#                        (disimpan di ~/bokatrans-backups/<DEPLOY_PATH>/<tanggal-jam>)
 #
 # Yang TIDAK pernah ditimpa: .env, data/, tmp/, node_modules/, dan file apa pun
 # yang tidak ada di dalam paket rilis.
@@ -89,7 +91,32 @@ else
   echo "    package.json tidak berubah -> dependency dilewati"
 fi
 
-# 3) Tukar file aplikasi. dist lama dipindah dulu (bukan langsung dihapus),
+# 3) Backup versi yang sedang berjalan sebelum ditimpa, supaya bisa dikembalikan
+#    bila rilis baru bermasalah. Disimpan di luar folder aplikasi agar tidak
+#    tercampur paket rilis. Simpan BACKUP_KEEP versi terakhir.
+BACKUP_KEEP="${BACKUP_KEEP:-5}"
+BACKUP_ROOT="$HOME/bokatrans-backups/$DEPLOY_PATH"
+BACKUP_DIR="$BACKUP_ROOT/$(date -u +%Y%m%d-%H%M%S)"
+mkdir -p "$BACKUP_DIR"
+if [ -f server.js ]; then
+  cp -p server.js "$BACKUP_DIR/server.js"
+fi
+if [ -d dist ]; then
+  cp -Rp dist "$BACKUP_DIR/dist"
+fi
+if [ -f package.json ]; then
+  cp -p package.json "$BACKUP_DIR/package.json"
+fi
+echo "    cadangan versi lama -> $BACKUP_DIR"
+
+# Retensi: hapus cadangan paling lama, sisakan $BACKUP_KEEP terbaru.
+if [ -d "$BACKUP_ROOT" ]; then
+  ls -1dt "$BACKUP_ROOT"/*/ 2>/dev/null | tail -n "+$((BACKUP_KEEP + 1))" | while IFS= read -r old; do
+    rm -rf "$old"
+  done
+fi
+
+# 4) Tukar file aplikasi. dist lama dipindah dulu (bukan langsung dihapus),
 #    supaya masih bisa dikembalikan bila terjadi kegagalan di tengah jalan.
 cp -f tmp/release/server.js ./server.js
 rm -rf tmp/dist-old
@@ -100,7 +127,7 @@ mv tmp/release/dist ./dist
 rm -rf tmp/dist-old
 rm -rf tmp/release
 
-# 4) Sentuh restart.txt supaya Passenger/cPanel memuat ulang aplikasi.
+# 5) Sentuh restart.txt supaya Passenger/cPanel memuat ulang aplikasi.
 mkdir -p tmp data
 touch tmp/restart.txt
 echo "    selesai pada $(date -u +%Y-%m-%dT%H:%M:%SZ)"

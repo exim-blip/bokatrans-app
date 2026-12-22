@@ -69,6 +69,11 @@ Buka repo **exim-blip/bokatrans-app** → **Settings** → **Secrets and variabl
 | `SSH_PORT` | `22` | opsional (default 22) |
 | `APP_DIR` | `bokatrans-app` | opsional (default `bokatrans-app`) |
 | `NODE_VERSION` | `24` | opsional (default `24`) |
+| `BACKUP_KEEP` | `5` | opsional — jumlah cadangan versi lama yang disimpan di server |
+
+> `BACKUP_KEEP` dipakai oleh `scripts/deploy/remote-deploy.sh` **di server**. Kalau ingin
+> diubah lewat GitHub Actions, tambahkan sebagai secret/variable dan teruskan di blok `env:`
+> langkah deploy. Nilai default `5` sudah cukup untuk sebagian besar kasus.
 
 ## 5. Buat Environment "production" dengan persetujuan
 
@@ -129,11 +134,82 @@ bash scripts/deploy/deploy.sh
 .github/workflows/deploy-cpanel.yml   alur otomatis di GitHub (build -> approve -> deploy)
 scripts/deploy/deploy.sh              pengirim dari Linux/macOS/Git Bash
 scripts/deploy/deploy.ps1             pengirim dari Windows PowerShell
-scripts/deploy/remote-deploy.sh       dijalankan DI server cPanel (ekstrak + restart)
+scripts/deploy/remote-deploy.sh       dijalankan DI server cPanel (backup + ekstrak + restart)
 .env.example                          contoh konfigurasi, untuk referensi lokal
 .gitattributes                        memaksa skrip .sh berakhir LF (wajib untuk Linux)
 DEPLOY.md                             panduan ini
 ```
+
+## 9. Cadangan otomatis di server
+
+Setiap kali deploy berjalan, `remote-deploy.sh` **membuat cadangan versi lama lebih dulu**
+sebelum menimpa apa pun:
+
+```text
+~/bokatrans-backups/<APP_DIR>/<YYYYMMDD-HHMMSS>/
+    server.js        versi yang sedang berjalan sebelum deploy
+    dist/            seluruh folder hasil build
+    package.json
+```
+
+- Waktu memakai **UTC** agar tidak bentrok antar zona waktu.
+- Folder cadangan sengaja diletakkan **di luar** folder aplikasi supaya tidak
+  tercampur paket rilis dan tidak ikut terhapus oleh pembersihan `tmp/`.
+- Retensi default **5 cadangan terbaru** (`BACKUP_KEEP`); yang lebih lama dihapus otomatis.
+- Cadangan ini **tidak** memuat `data/`, `.env`, atau `node_modules` — data Anda tidak digandakan
+  dan tidak pernah ditimpa.
+
+### Mengembalikan versi lama
+
+Kalau rilis baru bermasalah, login SSH lalu:
+
+```bash
+ssh -i "$HOME\.ssh\bokatrans_deploy" cp0fnix8790@194.233.65.45
+
+# lihat daftar cadangan, terbaru di atas
+ls -1dt ~/bokatrans-backups/bokatrans-app/*/
+
+# pilih satu, lalu kembalikan
+BACKUP=~/bokatrans-backups/bokatrans-app/20251223-101500
+cd ~/bokatrans-app
+cp -f "$BACKUP/server.js" ./server.js
+rm -rf dist && cp -R "$BACKUP/dist" ./dist
+touch tmp/restart.txt
+```
+
+Aplikasi akan restart dengan versi tersebut. Tidak perlu `npm install` kecuali
+`package.json` di cadangan itu berbeda dari yang sekarang.
+
+## 10. ⚠️ Penting: jaga git tetap sinkron dengan server
+
+Deploy ini **mengganti `server.js` dan `dist/` di hosting dengan hasil build dari git**.
+Artinya: **apa pun yang hanya ada di hosting dan tidak ada di git akan hilang saat deploy.**
+
+Pelajaran dari kejadian nyata: pernah ada versi yang di-upload langsung ke hosting (bukan lewat
+git), sehingga hosting memuat fitur yang **tidak ada di repo**. Saat deploy pertama dijalankan,
+fitur tersebut hilang dan aplikasi harus dipulihkan dari cadangan.
+
+**Aturan praktis:**
+
+1. **Semua perubahan harus masuk git.** Jangan pernah meng-upload `server.js`/`dist/` manual ke
+   hosting tanpa menyalin sumbernya ke repo.
+2. **Sebelum push, bandingkan dengan hosting** kalau Anda ragu apakah server lebih baru:
+
+   ```powershell
+   # hash server.js di server
+   ssh -i "$HOME\.ssh\bokatrans_deploy" cp0fnix8790@194.233.65.45 `
+     "cd bokatrans-app && (sha256sum server.js || md5sum server.js)"
+
+   # hash server.js hasil build lokal
+   Get-FileHash .\server.js -Algorithm SHA256
+   ```
+
+   Kalau hash server berbeda dari hasil build dari git, **jangan deploy dulu** — cari tahu dulu
+   perbedaannya, atau buat cadangan versi server tersebut ke git.
+3. **Setiap deploy tetap punya jaring pengaman**: cadangan otomatis di
+   `~/bokatrans-backups/` (lihat bagian 9) bisa dipakai untuk kembali kapan saja.
+
+> **Ringkasnya:** git adalah sumber kebenaran. Hosting hanya menerima hasil build dari git.
 
 ---
 
@@ -147,6 +223,7 @@ DEPLOY.md                             panduan ini
 | File lain di folder aplikasi | Dibiarkan |
 | Yang diganti | hanya `server.js`, `dist/`, `package.json`, `package-lock.json` |
 | `node_modules` | Di-install ulang **hanya** bila `package.json` berubah |
+| Sebelum ditimpa | versi lama disalin ke `~/bokatrans-backups/` (lihat bagian 9) |
 
 ## Jika terjadi masalah
 
@@ -157,6 +234,8 @@ DEPLOY.md                             panduan ini
 | Aplikasi tetap versi lama | Buka cPanel → **Setup Node.js App** → klik **Restart** |
 | Halaman putih setelah deploy | Buka cPanel → **Setup Node.js App** → **Restart**; cek log stderr di sana |
 | Error `dist/index.html tidak ada` | Build gagal — lihat log job *Build & verifikasi* di GitHub Actions |
+| Fitur yang tadinya ada jadi hilang | Versi di hosting lebih baru dari git. Kembalikan dari `~/bokatrans-backups/` (bagian 9), lalu masukkan perubahannya ke git dulu (bagian 10) |
+| Ingin kembali ke versi sebelumnya | Pakai cadangan di `~/bokatrans-backups/` — lihat bagian 9 |
 
 ## Cara kerja singkat
 
@@ -168,11 +247,13 @@ flowchart LR
     C -- Tidak --> E[Batal, hosting tidak berubah]
     D --> F[Ekstrak ke tmp/release]
     F --> G[Validasi isi rilis]
-    G --> H[Tukar server.js & dist/]
-    H --> I[touch tmp/restart.txt]
-    I --> J[Aplikasi restart dengan versi baru]
+    G --> H[Cadangkan server.js & dist lama]
+    H --> I[Tukar server.js & dist/]
+    I --> J[touch tmp/restart.txt]
+    J --> K[Aplikasi restart dengan versi baru]
 ```
 
 Skrip deploy sengaja dibuat **aman-gagal**: paket rilis diekstrak dan divalidasi di folder
 `tmp/release` lebih dulu. Kalau `server.js` atau `dist/index.html` tidak ada di dalam paket,
-skrip berhenti dan aplikasi lama di hosting **tidak diubah sama sekali**.
+skrip berhenti dan aplikasi lama di hosting **tidak diubah sama sekali**. Dependency juga
+dipasang sebelum file ditukar, jadi kegagalan `npm install` tidak merusak aplikasi yang berjalan.

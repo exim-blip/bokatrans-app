@@ -44,6 +44,16 @@ export function createInitialSnapshot(): CmsDatabaseSnapshot {
           { id: 'pph-2', rate: 2, label: '2% (Jasa Non-Reimburse)' },
         ],
       },
+      invoiceNoteOptions: {
+        billingNoteOptions: [
+          'Pembayaran ditujukan ke rekening perusahaan sebelum jatuh tempo.',
+          'Mohon melakukan pembayaran sebelum tanggal jatuh tempo sesuai nominal tagihan.',
+        ],
+        catatanOptions: [
+          'Bukti transfer harap dikirimkan ke email finance dengan mencantumkan No. Invoice / Debit Note.',
+          'Bukti transfer harap dikirimkan ke email exim@bokatrans.com dengan mencantumkan No. Invoice.',
+        ],
+      },
       customShipmentColumns: [
         { id: 'col-1', key: 'no_aju_asuransi', label: 'No. Polis Asuransi', type: 'text' },
       ],
@@ -65,6 +75,40 @@ export function createInitialSnapshot(): CmsDatabaseSnapshot {
           'PT. SEMARANG PORT TRANS',
         ],
       },
+      kepabeananResponOptions: ['SPJH', 'SPJM', 'SPJK', 'SPPB', 'NPD/DNP', 'SPTNP'],
+      shipmentTrackingLinks: [
+        {
+          id: 'tracking-cosco',
+          name: 'COSCO',
+          url: 'https://elines.coscoshipping.com/ebusiness/cargotracking',
+        },
+      ],
+      headerQuickLinks: [
+        {
+          id: 'storage-npct1',
+          name: 'NPCT1',
+          url: 'https://econ.npct1.co.id/',
+          category: 'storage',
+        },
+        {
+          id: 'depo-jakarta-jict',
+          name: 'JICT',
+          url: 'https://www.jict.co.id/index.php/container-tracking',
+          category: 'depo-jakarta',
+        },
+        {
+          id: 'depo-semarang-tpks',
+          name: 'TPKS',
+          url: 'https://ibstpks.pelindo.co.id/webaccess/Home',
+          category: 'depo-semarang',
+        },
+        {
+          id: 'depo-surabaya-tps',
+          name: 'TPS',
+          url: 'https://webaccess.tps.co.id/webaccess/',
+          category: 'depo-surabaya',
+        },
+      ],
     },
     alamatGudang: [
       {

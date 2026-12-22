@@ -64,6 +64,30 @@ export interface InvoiceTaxOptions {
   pph23Options: InvoiceTaxOption[];
 }
 
+export interface InvoiceNoteOptions {
+  billingNoteOptions: string[];
+  catatanOptions: string[];
+}
+
+export interface ShipmentTrackingLink {
+  id: string;
+  name: string;
+  url: string;
+}
+
+export type HeaderQuickLinkCategory =
+  | 'storage'
+  | 'depo-jakarta'
+  | 'depo-semarang'
+  | 'depo-surabaya';
+
+export interface HeaderQuickLink {
+  id: string;
+  name: string;
+  url: string;
+  category: HeaderQuickLinkCategory;
+}
+
 export interface CmsSettings {
   appTitle: string;
   appLogoUrl: string;
@@ -84,6 +108,10 @@ export interface CmsSettings {
   customShipmentColumns: CustomColumnDef[];
   shipmentFieldOptions?: ShipmentFieldOptions;
   invoiceTaxOptions?: InvoiceTaxOptions;
+  invoiceNoteOptions?: InvoiceNoteOptions;
+  kepabeananResponOptions?: string[];
+  shipmentTrackingLinks?: ShipmentTrackingLink[];
+  headerQuickLinks?: HeaderQuickLink[];
 }
 
 export type PlanPod = string;

@@ -14,6 +14,7 @@ import type {
   InvoiceRecord,
   InvoiceTaxOption,
   InvoiceTaxOptions,
+  InvoiceNoteOptions,
   KepabeananPib,
   ModulePermission,
   PlanShipment,
@@ -204,6 +205,26 @@ function sanitizeInvoiceTaxList(arr: unknown): InvoiceTaxOption[] {
   return result;
 }
 
+export function buildInvoiceNoteOptions(existing?: Partial<InvoiceNoteOptions>): InvoiceNoteOptions {
+  const defaults = createInitialSnapshot().settings.invoiceNoteOptions!;
+  const sanitize = (values: unknown, fallback: string[]) =>
+    Array.isArray(values)
+      ? [
+          ...new Set(
+            values
+              .filter((value): value is string => typeof value === 'string')
+              .map((value) => value.trim())
+              .filter(Boolean)
+          ),
+        ]
+      : fallback;
+
+  return {
+    billingNoteOptions: sanitize(existing?.billingNoteOptions, defaults.billingNoteOptions),
+    catatanOptions: sanitize(existing?.catatanOptions, defaults.catatanOptions),
+  };
+}
+
 export function buildInvoiceTaxOptions(existing?: Partial<InvoiceTaxOptions>): InvoiceTaxOptions {
   const defaults = createInitialSnapshot().settings.invoiceTaxOptions!;
   if (existing && typeof existing === 'object') {
@@ -233,6 +254,7 @@ function normalizeLoadedDatabase(parsed: Partial<StoredDatabase>): StoredDatabas
         parsed.settings?.shipmentFieldOptions
       ),
       invoiceTaxOptions: buildInvoiceTaxOptions(parsed.settings?.invoiceTaxOptions),
+      invoiceNoteOptions: buildInvoiceNoteOptions(parsed.settings?.invoiceNoteOptions),
     },
     accountingAccounts: Array.isArray(parsed.accountingAccounts)
       ? parsed.accountingAccounts
