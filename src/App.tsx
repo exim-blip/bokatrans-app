@@ -656,12 +656,12 @@ export default function App() {
   const [showHeaderLinksModal, setShowHeaderLinksModal] = useState(false);
   const [showTrackingLinksModal, setShowTrackingLinksModal] = useState(false);
   const [openGroups, setOpenGroups] = useState<Record<MenuGroupKey, boolean>>({
-    job_control: true,
-    finance: true,
-    pembukuan: true,
-    surat_jalan: true,
-    alamat: true,
-    admin: true,
+    job_control: false,
+    finance: false,
+    pembukuan: false,
+    surat_jalan: false,
+    alamat: false,
+    admin: false,
   });
 
   const checkAuthStatus = useCallback(async () => {
