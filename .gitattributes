@@ -1,0 +1,28 @@
+# Skrip shell WAJIB berakhir LF, karena dijalankan di server Linux.
+# Tanpa ini, Windows mengubahnya ke CRLF dan skrip gagal dengan
+# "sh: $'\r': command not found".
+*.sh text eol=lf
+
+# Berkas workflow & konfigurasi YAML juga dibaca mesin Linux.
+*.yml text eol=lf
+*.yaml text eol=lf
+
+# Skrip PowerShell tetap CRLF supaya nyaman dibuka di Windows.
+*.ps1 text eol=crlf
+
+# Berkas biner tidak boleh diubah sama sekali.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.zip binary
+*.gz binary
+*.tgz binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.eot binary
+*.pdf binary

@@ -16,7 +16,9 @@ Tidak ada lagi backup manual + upload ulang.
 Jalankan di PowerShell (Windows) pada komputer Anda:
 
 ```powershell
-ssh-keygen -t ed25519 -C "github-deploy-bokatrans" -f "$HOME\.ssh\bokatrans_deploy" -N '""'
+# Folder .ssh harus ada lebih dulu, kalau tidak ssh-keygen akan gagal.
+New-Item -ItemType Directory -Force -Path "$HOME\.ssh" | Out-Null
+ssh-keygen -t ed25519 -C "bokatrans-deploy" -f "$HOME\.ssh\bokatrans_deploy" -N '""'
 ```
 
 Akan terbentuk dua file:
@@ -24,22 +26,36 @@ Akan terbentuk dua file:
 - `C:\Users\<Anda>\.ssh\bokatrans_deploy` → **private key** (untuk GitHub, rahasia)
 - `C:\Users\<Anda>\.ssh\bokatrans_deploy.pub` → **public key** (untuk cPanel)
 
+> Biarkan **passphrase kosong** saat membuat kunci. GitHub Actions berjalan otomatis
+> tanpa manusia, jadi kunci ber-passphrase tidak bisa dipakai.
+
 ## 2. Pasang public key di cPanel
 
 1. Login cPanel → menu **SSH Access** (atau **Terminal** / **Manage SSH Keys**)
-2. **Import Key** → tempel isi file `bokatrans_deploy.pub`
+2. **Import Key** → isi:
+   - **Name**: `bokatrans_deploy`
+   - **Public Key**: tempel isi file `bokatrans_deploy.pub`
+   - **Private Key**: **kosongkan**
+   - **Passphrase**: **kosongkan**
 3. Kembali ke **Manage SSH Keys** → klik **Manage** → **Authorize** untuk key tersebut
 
 > Jika cPanel Anda tidak punya menu SSH Access, berarti SSH belum aktif — hubungi penyedia hosting `app.cpanel.gratis`.
 
 ## 3. Catat informasi server
 
-| Yang dibutuhkan | Contoh | Cara tahu |
+| Yang dibutuhkan | Nilai untuk akun Anda | Cara tahu |
 |---|---|---|
-| Host SSH | `server12.cpanel.gratis` | Dari menu SSH Access / email hosting |
-| User SSH | `usercpanel` | Username login cPanel |
-| Port SSH | `22` (atau `2222`) | Dari menu SSH Access |
-| Folder aplikasi | `bokatrans-cms` | Nama Application root di *Setup Node.js App* |
+| Host SSH | `194.233.65.45` | Dari menu SSH Access / email hosting |
+| User SSH | `cp0fnix8790` | Username login cPanel |
+| Port SSH | `22` | Dari menu SSH Access |
+| Folder aplikasi | `bokatrans-app` | Nama Application root di *Setup Node.js App* |
+| Versi Node | `24` | Versi di *Setup Node.js App* |
+
+Tes koneksi (harus muncul `BERHASIL`):
+
+```powershell
+ssh -i "$HOME\.ssh\bokatrans_deploy" -p 22 cp0fnix8790@194.233.65.45 "echo BERHASIL"
+```
 
 ## 4. Isi Secrets di GitHub
 
@@ -47,12 +63,12 @@ Buka repo **exim-blip/bokatrans-app** → **Settings** → **Secrets and variabl
 
 | Name | Value | Wajib |
 |---|---|---|
-| `SSH_HOST` | host SSH, mis. `server12.cpanel.gratis` | ✅ |
-| `SSH_USER` | user SSH cPanel | ✅ |
+| `SSH_HOST` | `194.233.65.45` | ✅ |
+| `SSH_USER` | `cp0fnix8790` | ✅ |
 | `SSH_PRIVATE_KEY` | **seluruh isi** file `bokatrans_deploy` (termasuk baris `-----BEGIN...` dan `...END-----`) | ✅ |
-| `SSH_PORT` | port SSH, mis. `22` | opsional |
-| `APP_DIR` | folder aplikasi, mis. `bokatrans-cms` | opsional |
-| `NODE_VERSION` | versi Node di cPanel, mis. `22` | opsional |
+| `SSH_PORT` | `22` | opsional (default 22) |
+| `APP_DIR` | `bokatrans-app` | opsional (default `bokatrans-app`) |
+| `NODE_VERSION` | `24` | opsional (default `24`) |
 
 ## 5. Buat Environment "production" dengan persetujuan
 
@@ -69,7 +85,7 @@ Setelah ini, setiap deploy **berhenti menunggu** sampai Anda klik:
 
 ```powershell
 git add .
-git commit -m "Tambahkan deploy otomatis ke cPanel"
+git commit -m "Tambah deploy otomatis ke cPanel"
 git push origin main
 ```
 
@@ -81,18 +97,18 @@ Cara paling mudah di Windows — satu perintah, otomatis build + kirim + restart
 
 ```powershell
 cd "D:\BOKA MUARA TRANSCO\bokatrans-app\bokatrans-app"
-.\scripts\deploy\deploy.ps1 -Host server12.cpanel.gratis -User usercpanel
+.\scripts\deploy\deploy.ps1 -ServerHost 194.233.65.45 -User cp0fnix8790
 ```
 
 Parameter lain yang bisa ditambah:
 
 ```powershell
 .\scripts\deploy\deploy.ps1 `
-  -Host server12.cpanel.gratis `
-  -User usercpanel `
+  -ServerHost 194.233.65.45 `
+  -User cp0fnix8790 `
   -Port 22 `
-  -AppDir bokatrans-cms `
-  -NodeVersion 22 `
+  -AppDir bokatrans-app `
+  -NodeVersion 24 `
   -KeyPath "$HOME\.ssh\bokatrans_deploy" `
   -SkipBuild          # lewati build, pakai dist/ yang sudah ada
 ```
@@ -100,10 +116,11 @@ Parameter lain yang bisa ditambah:
 Kalau ingin memakai Git Bash / Linux / macOS:
 
 ```bash
-DEPLOY_HOST=server12.cpanel.gratis \
-DEPLOY_USER=usercpanel \
-DEPLOY_PATH=bokatrans-cms \
-sh scripts/deploy/deploy.sh
+DEPLOY_HOST=194.233.65.45 \
+DEPLOY_USER=cp0fnix8790 \
+DEPLOY_PATH=bokatrans-app \
+DEPLOY_NODE_VERSION=24 \
+bash scripts/deploy/deploy.sh
 ```
 
 ## 8. Isi folder deploy
@@ -114,6 +131,7 @@ scripts/deploy/deploy.sh              pengirim dari Linux/macOS/Git Bash
 scripts/deploy/deploy.ps1             pengirim dari Windows PowerShell
 scripts/deploy/remote-deploy.sh       dijalankan DI server cPanel (ekstrak + restart)
 .env.example                          contoh konfigurasi, untuk referensi lokal
+.gitattributes                        memaksa skrip .sh berakhir LF (wajib untuk Linux)
 DEPLOY.md                             panduan ini
 ```
 

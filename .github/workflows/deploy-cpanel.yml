@@ -38,7 +38,7 @@ jobs:
         run: npm run build:cpanel
 
       - name: Paketkan rilis
-        run: tar czf release.tar.gz server.js package.json package-lock.json dist
+        run: tar -czf release.tar.gz server.js package.json package-lock.json dist
 
       - name: Unggah artefak rilis
         uses: actions/upload-artifact@v4
@@ -79,6 +79,6 @@ jobs:
           DEPLOY_HOST: ${{ secrets.SSH_HOST }}
           DEPLOY_USER: ${{ secrets.SSH_USER }}
           DEPLOY_PORT: ${{ secrets.SSH_PORT || '22' }}
-          DEPLOY_PATH: ${{ secrets.APP_DIR || 'bokatrans-cms' }}
-          DEPLOY_NODE_VERSION: ${{ secrets.NODE_VERSION || '22' }}
-        run: sh scripts/deploy/deploy.sh
+          DEPLOY_PATH: ${{ secrets.APP_DIR || 'bokatrans-app' }}
+          DEPLOY_NODE_VERSION: ${{ secrets.NODE_VERSION || '24' }}
+        run: bash scripts/deploy/deploy.sh

@@ -1,19 +1,20 @@
-#!/usr/bin/env sh
+#!/usr/bin/env bash
 # DIJALANKAN DI SERVER cPanel (bukan di komputer Anda).
 # Dipanggil oleh deploy.sh / deploy.ps1 setelah paket rilis diunggah.
 #
 # Variabel lingkungan:
-#   DEPLOY_PATH          folder aplikasi relatif terhadap home, default: bokatrans-cms
-#   DEPLOY_NODE_VERSION  versi Node.js di cPanel, default: 22
+#   DEPLOY_PATH          folder aplikasi relatif terhadap home, default: bokatrans-app
+#   DEPLOY_NODE_VERSION  versi Node.js di cPanel, default: 24
 #
 # Yang TIDAK pernah ditimpa: .env, data/, tmp/, node_modules/, dan file apa pun
 # yang tidak ada di dalam paket rilis.
 
 set -eu
 
-DEPLOY_PATH="${DEPLOY_PATH:-bokatrans-cms}"
-DEPLOY_NODE_VERSION="${DEPLOY_NODE_VERSION:-22}"
+DEPLOY_PATH="${DEPLOY_PATH:-bokatrans-app}"
+DEPLOY_NODE_VERSION="${DEPLOY_NODE_VERSION:-24}"
 
+mkdir -p "$DEPLOY_PATH"
 cd "$DEPLOY_PATH"
 
 # Aktifkan environment Node.js milik cPanel (dibuat oleh menu "Setup Node.js App").
@@ -27,13 +28,20 @@ for candidate in "$HOME/nodevenv/$DEPLOY_PATH/$DEPLOY_NODE_VERSION/bin/activate"
 done
 if [ -n "$ACTIVATE" ]; then
   echo "    memakai Node env: $ACTIVATE"
+  # Skrip activate bawaan cPanel membaca variabel yang belum tentu ada
+  # (CL_VIRTUAL_ENV), jadi "set -u" dimatikan sementara agar tidak dianggap error.
+  set +u
+  # shellcheck disable=SC1090
   . "$ACTIVATE"
+  set -u
+else
+  echo "    PERINGATAN: environment Node.js cPanel tidak ditemukan" >&2
 fi
 
 # 1) Ekstrak ke folder sementara, jangan sentuh aplikasi yang sedang jalan.
 rm -rf tmp/release
 mkdir -p tmp/release
-tar xzf release.tar.gz -C tmp/release
+tar -xzf release.tar.gz -C tmp/release
 rm -f release.tar.gz
 
 if [ ! -f tmp/release/server.js ]; then
@@ -45,7 +53,9 @@ if [ ! -f tmp/release/dist/index.html ]; then
   exit 1
 fi
 
-# 2) Pasang dependency hanya bila daftar paket berubah, agar deploy tetap cepat.
+# 2) Pasang dependency lebih dulu (sebelum menukar file aplikasi), supaya bila
+#    npm gagal, aplikasi lama tetap berjalan. npm install hanya menambah paket,
+#    tidak pernah menyentuh data/ atau .env.
 file_hash() {
   if command -v sha256sum >/dev/null 2>&1; then
     sha256sum "$1" | cut -d' ' -f1
@@ -56,18 +66,21 @@ file_hash() {
 NEW_HASH="$(file_hash tmp/release/package.json)"
 OLD_HASH="$(cat .deploy-package-hash 2>/dev/null || echo '')"
 
-# 3) Tukar file (aplikasi hanya berhenti saat restart di akhir).
-cp -f tmp/release/server.js ./server.js
-cp -f tmp/release/package.json ./package.json
-cp -f tmp/release/package-lock.json ./package-lock.json
-rm -rf dist
-mv tmp/release/dist ./dist
-rm -rf tmp/release
-
 if [ "$NEW_HASH" != "$OLD_HASH" ]; then
   if command -v npm >/dev/null 2>&1; then
     echo "    package.json berubah -> menjalankan npm install"
-    npm install --omit=dev --no-audit --no-fund
+    cp -f package.json tmp/package.json.old 2>/dev/null || true
+    cp -f tmp/release/package.json ./package.json
+    cp -f tmp/release/package-lock.json ./package-lock.json
+    if ! npm install --omit=dev --no-audit --no-fund; then
+      echo "    GAGAL: npm install tidak berhasil, mengembalikan package.json lama" >&2
+      if [ -f tmp/package.json.old ]; then
+        cp -f tmp/package.json.old ./package.json
+      fi
+      rm -f tmp/package.json.old
+      exit 1
+    fi
+    rm -f tmp/package.json.old
     printf '%s' "$NEW_HASH" > .deploy-package-hash
   else
     echo "    PERINGATAN: npm tidak ditemukan, dependency tidak diperbarui" >&2
@@ -75,6 +88,17 @@ if [ "$NEW_HASH" != "$OLD_HASH" ]; then
 else
   echo "    package.json tidak berubah -> dependency dilewati"
 fi
+
+# 3) Tukar file aplikasi. dist lama dipindah dulu (bukan langsung dihapus),
+#    supaya masih bisa dikembalikan bila terjadi kegagalan di tengah jalan.
+cp -f tmp/release/server.js ./server.js
+rm -rf tmp/dist-old
+if [ -d dist ]; then
+  mv dist tmp/dist-old
+fi
+mv tmp/release/dist ./dist
+rm -rf tmp/dist-old
+rm -rf tmp/release
 
 # 4) Sentuh restart.txt supaya Passenger/cPanel memuat ulang aplikasi.
 mkdir -p tmp data

@@ -1,15 +1,15 @@
 # Deploy otomatis BOKATRANS ke hosting cPanel dari komputer Windows.
 #
 # Pemakaian:
-#   .\scripts\deploy\deploy.ps1 -Host server12.cpanel.gratis -User usercpanel
+#   .\scripts\deploy\deploy.ps1 -ServerHost 194.233.65.45 -User cp0fnix8790
 #
 # Pemakaian lengkap:
 #   .\scripts\deploy\deploy.ps1 `
-#     -Host server12.cpanel.gratis `
-#     -User usercpanel `
+#     -ServerHost 194.233.65.45 `
+#     -User cp0fnix8790 `
 #     -Port 22 `
-#     -AppDir bokatrans-cms `
-#     -NodeVersion 22 `
+#     -AppDir bokatrans-app `
+#     -NodeVersion 24 `
 #     -KeyPath "$HOME\.ssh\bokatrans_deploy"
 #
 # Skrip ini: build -> bungkus -> kirim lewat SSH -> restart aplikasi.
@@ -17,11 +17,11 @@
 
 [CmdletBinding()]
 param(
-  [Parameter(Mandatory = $true)][string]$Host,
+  [Parameter(Mandatory = $true)][string]$ServerHost,
   [Parameter(Mandatory = $true)][string]$User,
   [int]$Port = 22,
-  [string]$AppDir = 'bokatrans-cms',
-  [string]$NodeVersion = '22',
+  [string]$AppDir = 'bokatrans-app',
+  [string]$NodeVersion = '24',
   [string]$KeyPath = (Join-Path $HOME '.ssh\bokatrans_deploy'),
   [switch]$SkipBuild
 )
@@ -39,6 +39,9 @@ if (-not (Test-Path $KeyPath)) {
 }
 if (-not (Get-Command ssh -ErrorAction SilentlyContinue)) {
   throw 'Perintah "ssh" tidak ditemukan. Aktifkan OpenSSH Client di Windows Optional Features.'
+}
+if (-not (Get-Command scp -ErrorAction SilentlyContinue)) {
+  throw 'Perintah "scp" tidak ditemukan. Aktifkan OpenSSH Client di Windows Optional Features.'
 }
 
 if (-not $SkipBuild) {
@@ -60,34 +63,34 @@ Write-Host '==> Membuat paket rilis'
 Remove-Item -Force $archive -ErrorAction SilentlyContinue
 Push-Location $repoRoot
 try {
-  & tar czf $archive server.js package.json package-lock.json dist
+  & tar -czf $archive server.js package.json package-lock.json dist
   if ($LASTEXITCODE -ne 0) { throw 'Gagal membuat release.tar.gz' }
 } finally {
   Pop-Location
 }
 Write-Host ("    {0} ({1:N1} MB)" -f $archive, ((Get-Item $archive).Length / 1MB))
 
-$remote = "$User@$Host"
-$sshArgs = "-i `"$KeyPath`" -p $Port -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 -T"
-
-Write-Host "==> Menyiapkan folder di ${remote}:${AppDir}"
-& ssh -i $KeyPath -p $Port -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 $remote "mkdir -p '$AppDir' '$AppDir/tmp' '$AppDir/data'"
-if ($LASTEXITCODE -ne 0) { throw 'Gagal terhubung ke server (cek Host/User/Port/KeyPath)' }
-
-Write-Host '==> Mengirim paket rilis'
-$sendCmd = "cat > '$AppDir/release.tar.gz'"
-$psi = Start-Process -FilePath 'ssh' -ArgumentList @(
+$remote = "$User@$ServerHost"
+$sshBase = @(
   '-i', $KeyPath, '-p', "$Port",
   '-o', 'StrictHostKeyChecking=accept-new',
-  '-o', 'ConnectTimeout=20',
-  $remote, $sendCmd
-) -RedirectStandardInput $archive -NoNewWindow -Wait -PassThru
-if ($psi.ExitCode -ne 0) { throw "Gagal mengirim paket rilis (exit $($psi.ExitCode))" }
+  '-o', 'ConnectTimeout=20'
+)
+
+Write-Host "==> Menyiapkan folder di ${remote}:${AppDir}"
+& ssh @sshBase $remote "mkdir -p '$AppDir' '$AppDir/tmp' '$AppDir/data'"
+if ($LASTEXITCODE -ne 0) { throw 'Gagal terhubung ke server (cek ServerHost/User/Port/KeyPath)' }
+
+Write-Host '==> Mengirim paket rilis'
+# scp dipakai (bukan "cat >") supaya isi arsip biner tidak rusak oleh konversi teks.
+& scp @sshBase $archive "${remote}:${AppDir}/release.tar.gz"
+if ($LASTEXITCODE -ne 0) { throw "Gagal mengirim paket rilis (exit $LASTEXITCODE)" }
 
 Write-Host '==> Mengekstrak & me-restart aplikasi'
-$activateCmd = "DEPLOY_PATH='$AppDir' NODE_VERSION='$NodeVersion' sh -s"
+# bash -s dipakai karena remote-deploy.sh memakai sintaks bash (activate cPanel).
+$remoteCmd = "DEPLOY_PATH='$AppDir' DEPLOY_NODE_VERSION='$NodeVersion' bash -s"
+$cmdLine = "ssh -i `"$KeyPath`" -p $Port -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 $remote `"$remoteCmd`" < `"$remoteScript`""
 # cmd.exe dipakai agar isi remote-deploy.sh dikirim mentah (tanpa konversi CRLF PowerShell).
-$cmdLine = "ssh $sshArgs $remote `"$activateCmd`" < `"$remoteScript`""
 & $env:ComSpec /c $cmdLine
 if ($LASTEXITCODE -ne 0) { throw 'Deploy di server gagal' }
 
