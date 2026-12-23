@@ -710,6 +710,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   const [listTypeFilter, setListTypeFilter] = useState<'ALL' | InvoiceDocType>('ALL');
   const [listBillToFilter, setListBillToFilter] = useState('ALL');
   const [listCneeFilter, setListCneeFilter] = useState('ALL');
+  const [listStatusFilter, setListStatusFilter] = useState<'ALL' | InvoiceRecord['status']>('ALL');
   const [printTarget, setPrintTarget] = useState<InvoiceRecord | null>(null);
   const [isPreparingPrint, setIsPreparingPrint] = useState(false);
   const [isPrintReady, setIsPrintReady] = useState(false);
@@ -1154,6 +1155,9 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       if (listCneeFilter !== 'ALL' && (i.shippingCnee || i.cnee || '') !== listCneeFilter) {
         return false;
       }
+      if (listStatusFilter !== 'ALL' && i.status !== listStatusFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
         (i.noInvoice || '').toLowerCase().includes(q) ||
@@ -1162,7 +1166,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
         (i.noOrder || '').toLowerCase().includes(q)
       );
     });
-  }, [invoices, searchList, listTypeFilter, listBillToFilter, listCneeFilter]);
+  }, [invoices, searchList, listTypeFilter, listBillToFilter, listCneeFilter, listStatusFilter]);
 
   const billToOptions = useMemo(() => {
     const set = new Set<string>();
@@ -2048,6 +2052,19 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                     {name}
                   </option>
                 ))}
+              </select>
+              <select
+                value={listStatusFilter}
+                onChange={(e) =>
+                  setListStatusFilter(e.target.value as 'ALL' | InvoiceRecord['status'])
+                }
+                className="border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 bg-white"
+                title="Filter Status Pembayaran"
+              >
+                <option value="ALL">Status: Semua</option>
+                <option value="PAID">PAID</option>
+                <option value="UNPAID">UNPAID</option>
+                <option value="DRAFT">DRAFT</option>
               </select>
             </div>
             {generatorCrud.read && canCreate && (
