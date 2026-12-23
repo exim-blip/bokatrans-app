@@ -187,7 +187,7 @@ export function buildStandaloneHtmlBundle(snapshot: CmsDatabaseSnapshot): string
           '</tbody></table></div>';
       }
       if (activePage === 'invoices') {
-        return '<h2 class="text-lg font-bold mb-4">List Invoice</h2><div class="bg-white border border-slate-200 rounded-lg overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-100"><tr><th class="p-2">No. Invoice</th><th class="p-2">CNEE</th><th class="p-2">Grand Total</th><th class="p-2">Status</th></tr></thead><tbody>' +
+        return '<h2 class="text-lg font-bold mb-4">Rekap Penjualan</h2><div class="bg-white border border-slate-200 rounded-lg overflow-x-auto"><table class="w-full text-xs text-left"><thead class="bg-slate-100"><tr><th class="p-2">No. Invoice</th><th class="p-2">CNEE</th><th class="p-2">Grand Total</th><th class="p-2">Status</th></tr></thead><tbody>' +
           db.invoices.map(i => '<tr class="border-t border-slate-100"><td class="p-2 font-mono">' + escapeHtml(i.noInvoice) + '</td><td class="p-2">' + escapeHtml(i.cnee) + '</td><td class="p-2 font-mono">' + escapeHtml(i.currency + ' ' + i.grandTotal.toLocaleString('id-ID')) + '</td><td class="p-2">' + escapeHtml(i.status) + '</td></tr>').join('') +
           '</tbody></table></div>';
       }
