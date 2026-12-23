@@ -85,11 +85,14 @@ export const AccountingTransactionView: React.FC<AccountingTransactionViewProps>
   // supaya tombol "+ Buat ... Baru" dan tab Rekap tetap berfungsi di sini.
   const [invoiceMode, setInvoiceMode] = useState<'generator' | 'list'>('list');
 
-  if (sheet === 'acc_sales_invoice' || sheet === 'acc_purchase_invoice') {    const isSales = sheet === 'acc_sales_invoice';
+  if (sheet === 'acc_sales_invoice' || sheet === 'acc_purchase_invoice') {
+    const isSales = sheet === 'acc_sales_invoice';
     const variant = isSales ? 'SALE' : 'PURCHASE';
     return (
       <div className="space-y-4">
-        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+        {/* Header halaman sheet Accounting: hanya untuk layar, tidak ikut tercetak
+            bersama dokumen invoice di dalam FinanceInvoiceView. */}
+        <div className="no-print bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-3">
             <span className="mt-0.5 inline-flex items-center justify-center w-8 h-8 rounded-lg bg-slate-900 text-white font-mono text-[11px] font-bold shrink-0">
               {isSales ? '04' : '05'}
