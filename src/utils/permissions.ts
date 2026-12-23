@@ -35,6 +35,8 @@ export const OPERATIONAL_MODULE_DEFS: ModuleDefinition[] = [
   { key: 'kepabeanan', label: 'Job Control: Data Kepabeanan (PIB)' },
   { key: 'penjualan', label: 'Finance: Penjualan' },
   { key: 'rekap_penjualan', label: 'Finance: Rekap Penjualan' },
+  { key: 'pembelian', label: 'Finance: Pembelian' },
+  { key: 'rekap_pembelian', label: 'Finance: Rekap Pembelian' },
   { key: 'generator_surat_jalan', label: 'Surat Jalan: Generator' },
   { key: 'list_surat_jalan', label: 'Surat Jalan: List' },
   { key: 'alamat_gudang', label: 'Alamat: Gudang' },

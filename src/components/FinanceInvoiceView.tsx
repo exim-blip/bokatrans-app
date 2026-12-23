@@ -24,6 +24,7 @@ import type {
   InvoiceLineItem,
   InvoiceNoteOptions,
   InvoiceRecord,
+  InvoiceRecordKind,
   InvoiceTaxOption,
   InvoiceTaxOptions,
   PlanShipment,
@@ -35,12 +36,14 @@ import {
   formatInvoiceDocumentNumber,
   getNextInvoiceSeq,
   resolveInvoiceDocType,
+  resolveInvoiceRecordKind,
   summarizeContainers,
   terbilangIdr,
 } from '../utils/formatters.ts';
 
 interface FinanceInvoiceViewProps {
   mode: 'generator' | 'list';
+  variant?: InvoiceRecordKind;
   settings: CmsSettings;
   shipments: Shipment[];
   planShipments?: PlanShipment[];
@@ -143,6 +146,7 @@ interface InvoiceDocumentSheetProps {
   shipments: Shipment[];
   planShipments: PlanShipment[];
   variant: 'preview' | 'print';
+  partyLabel?: string;
   printRef?: React.Ref<HTMLDivElement>;
   printScale?: number;
   isPreparingPrint?: boolean;
@@ -154,6 +158,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
   shipments,
   planShipments,
   variant,
+  partyLabel = 'Ditagihkan Kepada',
   printRef,
   printScale = 1,
   isPreparingPrint = false,
@@ -292,7 +297,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
         <div className="flex flex-col gap-2.5">
           <div className="flex-1">
             <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">
-              Ditagihkan Kepada
+              {partyLabel}
             </div>
             <div className="font-bold text-slate-900">{doc.cnee || '-'}</div>
             <div className="font-mono text-slate-600 mt-0.5 text-[11px]">
@@ -538,6 +543,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
 
 export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   mode,
+  variant = 'SALE',
   settings,
   shipments,
   planShipments = [],
@@ -552,11 +558,19 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   onSaveNoteOptions,
   onSwitchMode,
 }) => {
+  const isPurchase = variant === 'PURCHASE';
+  const partyLabel = isPurchase ? 'Vendor' : 'Ditagihkan Kepada';
+  const recordNoun = isPurchase ? 'Pembelian' : 'Penjualan';
   const canCreate = generatorCrud.create || listCrud.create;
   const canUpdate = generatorCrud.update || listCrud.update;
   const canDelete = generatorCrud.delete || listCrud.delete;
   const canManageTaxOptions = canCreate || canUpdate;
   const today = new Date().toISOString().slice(0, 10);
+
+  const variantInvoices = useMemo(
+    () => invoices.filter((i) => resolveInvoiceRecordKind(i) === variant),
+    [invoices, variant]
+  );
 
   const taxOptions: InvoiceTaxOptions = useMemo(
     () => ({
@@ -582,8 +596,8 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
     noOrder: string,
     excludeId?: string
   ): string {
-    const seq = getNextInvoiceSeq(invoices, docType, excludeId);
-    return formatInvoiceDocumentNumber(docType, pod, noOrder, seq);
+    const seq = getNextInvoiceSeq(variantInvoices, docType, excludeId, variant);
+    return formatInvoiceDocumentNumber(docType, pod, noOrder, seq, variant);
   }
 
   function getDefaultLineItem(docType: InvoiceDocType, existingId?: string): InvoiceLineItem {
@@ -624,6 +638,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
     const pph23Amount = Math.round((subtotal * defaultPph) / 100);
     return {
       id: `inv-${Date.now()}`,
+      recordKind: variant,
       docType,
       noInvoice: buildAutoDocNumber(docType, '', ''),
       tanggalInvoice: today,
@@ -682,6 +697,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
     return {
       ...inv,
       ...(fixedTotals || {}),
+      recordKind: variant,
       docType: resolveInvoiceDocType(inv),
       refNoInvoice: inv.refNoInvoice ?? derived.refNoInvoice,
       refDate: inv.refDate ?? derived.refDate,
@@ -1084,13 +1100,18 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       !exists && !manualDocNoEdited
         ? buildAutoDocNumber(docType, form.pod || '', form.noOrder || '')
         : form.noInvoice;
-    const normalizedForm: InvoiceRecord = { ...form, docType, noInvoice: finalNoInvoice };
+    const normalizedForm: InvoiceRecord = {
+      ...form,
+      recordKind: variant,
+      docType,
+      noInvoice: finalNoInvoice,
+    };
     const nextInvoices = exists
       ? invoices.map((i) => (i.id === normalizedForm.id ? normalizedForm : i))
       : [normalizedForm, ...invoices];
 
     let nextShipments: Shipment[] | undefined;
-    if (markShipmentInvoice && normalizedForm.shipmentId) {
+    if (!isPurchase && markShipmentInvoice && normalizedForm.shipmentId) {
       nextShipments = shipments.map((s) =>
         s.id === normalizedForm.shipmentId && s.status !== 'SELESAI'
           ? { ...s, status: normalizedForm.status === 'PAID' ? 'SELESAI' : 'INVOICE' }
@@ -1098,7 +1119,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       );
     }
 
-    const docLabel = docType === 'DEBIT_NOTE' ? 'Debit Note' : 'Invoice';
+    const docLabel = docType === 'DEBIT_NOTE' ? 'Debit Note' : isPurchase ? 'Pembelian' : 'Invoice';
     await onSaveInvoices(
       nextInvoices,
       nextShipments,
@@ -1128,7 +1149,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
     const nextInvoices = invoices.map((i) =>
       i.id === inv.id ? { ...i, status: nextStatus } : i
     );
-    const nextShipments = inv.shipmentId
+    const nextShipments = !isPurchase && inv.shipmentId
       ? shipments.map((s) =>
           s.id === inv.shipmentId
             ? { ...s, status: nextStatus === 'PAID' ? ('SELESAI' as const) : ('INVOICE' as const) }
@@ -1145,7 +1166,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
 
   const filteredList = useMemo(() => {
     const q = searchList.trim().toLowerCase();
-    return invoices.filter((i) => {
+    return variantInvoices.filter((i) => {
       if (listTypeFilter !== 'ALL' && resolveInvoiceDocType(i) !== listTypeFilter) {
         return false;
       }
@@ -1166,29 +1187,38 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
         (i.noOrder || '').toLowerCase().includes(q)
       );
     });
-  }, [invoices, searchList, listTypeFilter, listBillToFilter, listCneeFilter, listStatusFilter]);
+  }, [
+    variantInvoices,
+    searchList,
+    listTypeFilter,
+    listBillToFilter,
+    listCneeFilter,
+    listStatusFilter,
+  ]);
 
-  const billToOptions = useMemo(() => {
+  const partyOptions = useMemo(() => {
     const set = new Set<string>();
-    for (const i of invoices) {
+    for (const i of variantInvoices) {
       const name = (i.cnee || '').trim();
       if (name) set.add(name);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [invoices]);
+  }, [variantInvoices]);
+
+  const billToOptions = partyOptions;
 
   const cneeOptions = useMemo(() => {
     const set = new Set<string>();
-    for (const i of invoices) {
+    for (const i of variantInvoices) {
       const name = (i.shippingCnee || i.cnee || '').trim();
       if (name) set.add(name);
     }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
-  }, [invoices]);
+  }, [variantInvoices]);
 
   const activeDoc = printTarget || form;
   const activeDocType = resolveInvoiceDocType(form);
-  const isExistingRecord = invoices.some((i) => i.id === form.id);
+  const isExistingRecord = variantInvoices.some((i) => i.id === form.id);
   const canSaveCurrent = isExistingRecord ? canUpdate : canCreate;
 
   const hasCurrentPpn = taxOptions.ppnOptions.some((o) => o.rate === form.ppnRate);
@@ -1205,11 +1235,18 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       <div className="no-print flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
-            {mode === 'generator' ? 'Penjualan Jasa Import' : 'Rekap Penjualan'}
+            {mode === 'generator'
+              ? isPurchase
+                ? 'Pembelian Jasa Import'
+                : 'Penjualan Jasa Import'
+              : isPurchase
+                ? 'Rekap Pembelian'
+                : 'Rekap Penjualan'}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Penagihan jasa customs clearance &amp; logistik terintegrasi dengan Data Shipment &amp;
-            Alamat Penagihan (NPWP)
+            {isPurchase
+              ? 'Tagihan dari vendor atas jasa customs clearance & logistik, terintegrasi dengan Data Shipment & Alamat Penagihan (NPWP)'
+              : 'Penagihan jasa customs clearance & logistik terintegrasi dengan Data Shipment & Alamat Penagihan (NPWP)'}
           </p>
         </div>
 
@@ -1222,7 +1259,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 mode === 'generator' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
               }`}
             >
-              Penjualan
+              {recordNoun}
             </button>
           )}
           {listCrud.read && (
@@ -1233,7 +1270,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 mode === 'list' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
               }`}
             >
-              Rekap Penjualan ({invoices.length})
+              Rekap {recordNoun} ({variantInvoices.length})
             </button>
           )}
         </div>
@@ -1512,11 +1549,11 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
               </div>
             </div>
 
-            {/* DITAGIHKAN KEPADA */}
+            {/* DITAGIHKAN KEPADA / VENDOR */}
             <div className="pt-2 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Ditagihkan Kepada (CNEE)
+                  {isPurchase ? 'Vendor (Penagih)' : 'Ditagihkan Kepada (CNEE)'}
                 </label>
                 <input
                   type="text"
@@ -1947,16 +1984,18 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
               </div>
             </div>
 
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={markShipmentInvoice}
-                onChange={(e) => setMarkShipmentInvoice(e.target.checked)}
-              />
-              <span className="text-slate-600">
-                Otomatis ubah status Shipment terkait menjadi INVOICE (atau SELESAI jika PAID)
-              </span>
-            </label>
+            {!isPurchase && (
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={markShipmentInvoice}
+                  onChange={(e) => setMarkShipmentInvoice(e.target.checked)}
+                />
+                <span className="text-slate-600">
+                  Otomatis ubah status Shipment terkait menjadi INVOICE (atau SELESAI jika PAID)
+                </span>
+              </label>
+            )}
 
             <div className="pt-3 border-t border-slate-200 flex flex-wrap gap-2">
               {canSaveCurrent && (
@@ -1967,7 +2006,11 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                     className="flex-1 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>{isExistingRecord ? 'Update Invoice' : 'Simpan ke Rekap Penjualan'}</span>
+                    <span>
+                      {isExistingRecord
+                        ? `Update ${isPurchase ? 'Pembelian' : 'Invoice'}`
+                        : `Simpan ke Rekap ${recordNoun}`}
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -1998,6 +2041,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
               shipments={shipments}
               planShipments={planShipments}
               variant="preview"
+              partyLabel={partyLabel}
             />
           </div>
         </div>
@@ -2014,7 +2058,11 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                   type="text"
                   value={searchList}
                   onChange={(e) => setSearchList(e.target.value)}
-                  placeholder="Cari No. Invoice / DN, Bill To, CNEE, No. Order..."
+                  placeholder={
+                    isPurchase
+                      ? 'Cari No. Pembelian / DN, Vendor, CNEE, No. Order...'
+                      : 'Cari No. Invoice / DN, Bill To, CNEE, No. Order...'
+                  }
                   className="pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-xs w-72"
                 />
               </div>
@@ -2031,9 +2079,9 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 value={listBillToFilter}
                 onChange={(e) => setListBillToFilter(e.target.value)}
                 className="border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 bg-white max-w-52"
-                title="Filter Bill To (Ditagihkan Kepada)"
+                title={isPurchase ? 'Filter Vendor (Penagih)' : 'Filter Bill To (Ditagihkan Kepada)'}
               >
-                <option value="ALL">Bill To: Semua</option>
+                <option value="ALL">{isPurchase ? 'Vendor: Semua' : 'Bill To: Semua'}</option>
                 {billToOptions.map((name) => (
                   <option key={name} value={name}>
                     {name}
@@ -2077,7 +2125,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 }}
                 className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-semibold cursor-pointer"
               >
-                + Buat Invoice / Debit Note Baru
+                + Buat {isPurchase ? 'Pembelian' : 'Invoice / Debit Note Baru'}
               </button>
             )}
           </div>
@@ -2091,7 +2139,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                     <th className="px-4 py-3 whitespace-nowrap">No. Dokumen</th>
                     <th className="px-4 py-3 whitespace-nowrap">Tanggal</th>
                     <th className="px-4 py-3 whitespace-nowrap">No. Order</th>
-                    <th className="px-4 py-3">Bill To</th>
+                    <th className="px-4 py-3">{isPurchase ? 'Vendor' : 'Bill To'}</th>
                     <th className="px-4 py-3">CNEE</th>
                     <th className="px-4 py-3 text-right">Grand Total</th>
                     <th className="px-4 py-3">Status</th>
@@ -2102,7 +2150,9 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                   {filteredList.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
-                        Belum ada Invoice / Debit Note tersimpan.
+                        {isPurchase
+                          ? 'Belum ada data Pembelian tersimpan.'
+                          : 'Belum ada Invoice / Debit Note tersimpan.'}
                       </td>
                     </tr>
                   ) : (
@@ -2587,6 +2637,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
         shipments={shipments}
         planShipments={planShipments}
         variant="print"
+        partyLabel={partyLabel}
         printRef={printSheetRef}
         printScale={printScale}
         isPreparingPrint={isPreparingPrint}

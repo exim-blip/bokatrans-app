@@ -798,6 +798,8 @@ var OPERATIONAL_MODULE_DEFS = [
   { key: "kepabeanan", label: "Job Control: Data Kepabeanan (PIB)" },
   { key: "penjualan", label: "Finance: Penjualan" },
   { key: "rekap_penjualan", label: "Finance: Rekap Penjualan" },
+  { key: "pembelian", label: "Finance: Pembelian" },
+  { key: "rekap_pembelian", label: "Finance: Rekap Pembelian" },
   { key: "generator_surat_jalan", label: "Surat Jalan: Generator" },
   { key: "list_surat_jalan", label: "Surat Jalan: List" },
   { key: "alamat_gudang", label: "Alamat: Gudang" },
@@ -2879,6 +2881,11 @@ async function testMysqlConnection() {
   }
 }
 
+// src/utils/formatters.ts
+function resolveInvoiceRecordKind(inv) {
+  return inv.recordKind === "PURCHASE" ? "PURCHASE" : "SALE";
+}
+
 // server.ts
 dotenv.config();
 var SESSION_TTL_MS = 1e3 * 60 * 60 * 12;
@@ -2889,6 +2896,8 @@ var ALL_PERMISSIONS = [
   "kepabeanan",
   "penjualan",
   "rekap_penjualan",
+  "pembelian",
+  "rekap_pembelian",
   "generator_surat_jalan",
   "list_surat_jalan",
   "alamat_gudang",
@@ -2905,6 +2914,8 @@ var ADMIN_PERMISSIONS = [
   "kepabeanan",
   "penjualan",
   "rekap_penjualan",
+  "pembelian",
+  "rekap_pembelian",
   "generator_surat_jalan",
   "list_surat_jalan",
   "alamat_gudang",
@@ -3769,14 +3780,28 @@ app.put("/api/invoices", requireAuth, async (req, res, next) => {
       res.status(400).json({ error: "Data Invoice tidak valid." });
       return;
     }
-    const errMsg = checkCollectionCrudDiff(
+    const saleItems = items.filter((i) => resolveInvoiceRecordKind(i) === "SALE");
+    const purchaseItems = items.filter((i) => resolveInvoiceRecordKind(i) === "PURCHASE");
+    const currentSales = db.invoices.filter((i) => resolveInvoiceRecordKind(i) === "SALE");
+    const currentPurchases = db.invoices.filter((i) => resolveInvoiceRecordKind(i) === "PURCHASE");
+    const saleErr = checkCollectionCrudDiff(
       actor,
       ["penjualan", "rekap_penjualan"],
-      db.invoices,
-      items
+      currentSales,
+      saleItems
     );
-    if (errMsg) {
-      res.status(403).json({ error: errMsg });
+    if (saleErr) {
+      res.status(403).json({ error: saleErr });
+      return;
+    }
+    const purchaseErr = checkCollectionCrudDiff(
+      actor,
+      ["pembelian", "rekap_pembelian"],
+      currentPurchases,
+      purchaseItems
+    );
+    if (purchaseErr) {
+      res.status(403).json({ error: purchaseErr });
       return;
     }
     db.invoices = items;
@@ -3888,7 +3913,7 @@ app.put("/api/accounting", requireAuth, async (req, res, next) => {
     if (Array.isArray(invoices) && JSON.stringify(invoices) !== JSON.stringify(db.invoices)) {
       const invErr = checkCollectionCrudDiff(
         actor,
-        ["rekap_penjualan", "penjualan"],
+        ["rekap_penjualan", "penjualan", "rekap_pembelian", "pembelian"],
         db.invoices,
         invoices
       );

@@ -36,6 +36,7 @@ import {
   formatDateId,
   getDaysUntilEta,
   getMonthNameFromDate,
+  resolveInvoiceRecordKind,
 } from '../utils/formatters.ts';
 
 interface DashboardOperationalProps {
@@ -437,7 +438,12 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
   const unpaidInvoicesTotal = useMemo(
     () =>
       invoices
-        .filter((inv) => inv.status !== 'PAID' && inv.currency === 'IDR')
+        .filter(
+          (inv) =>
+            resolveInvoiceRecordKind(inv) === 'SALE' &&
+            inv.status !== 'PAID' &&
+            inv.currency === 'IDR'
+        )
         .reduce((sum, inv) => sum + (Number(inv.grandTotal) || 0), 0),
     [invoices]
   );

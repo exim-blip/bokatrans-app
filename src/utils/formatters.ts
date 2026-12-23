@@ -3,6 +3,7 @@ import type {
   AccountingEntry,
   AccountingEntryType,
   InvoiceDocType,
+  InvoiceRecordKind,
   InvoiceRecord,
   PlanProgressLevel,
   PlanShipment,
@@ -130,13 +131,22 @@ export function resolveInvoiceDocType(
   return (inv.noInvoice || '').trim().toUpperCase().startsWith('DN-') ? 'DEBIT_NOTE' : 'INVOICE';
 }
 
+// Data lama tidak menyimpan recordKind, sehingga dianggap penjualan.
+export function resolveInvoiceRecordKind(
+  inv: Pick<InvoiceRecord, 'recordKind'>
+): InvoiceRecordKind {
+  return inv.recordKind === 'PURCHASE' ? 'PURCHASE' : 'SALE';
+}
+
 export function getNextInvoiceSeq(
   invoices: InvoiceRecord[],
   docType: InvoiceDocType,
-  excludeId?: string
+  excludeId?: string,
+  recordKind: InvoiceRecordKind = 'SALE'
 ): string {
   const sameType = invoices.filter((i) => {
     if (excludeId && i.id === excludeId) return false;
+    if (resolveInvoiceRecordKind(i) !== recordKind) return false;
     return resolveInvoiceDocType(i) === docType;
   });
   let maxSeq = sameType.length;
@@ -156,9 +166,15 @@ export function formatInvoiceDocumentNumber(
   docType: InvoiceDocType,
   pod: string,
   noOrder: string,
-  seqStr: string
+  seqStr: string,
+  recordKind: InvoiceRecordKind = 'SALE'
 ): string {
   const cleanOrder = (noOrder || '').trim() || '00000';
+  if (recordKind === 'PURCHASE') {
+    return docType === 'DEBIT_NOTE'
+      ? `DNB-${cleanOrder}-${seqStr}`
+      : `PB${getPodCode(pod)}-${cleanOrder}-${seqStr}`;
+  }
   if (docType === 'DEBIT_NOTE') {
     return `DN-${cleanOrder}-${seqStr}`;
   }

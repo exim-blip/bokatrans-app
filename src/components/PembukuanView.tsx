@@ -33,6 +33,7 @@ import {
   formatDateId,
   generateAccountingVoucherNumber,
   getMonthNameFromDate,
+  resolveInvoiceRecordKind,
 } from '../utils/formatters.ts';
 
 interface PembukuanViewProps {
@@ -252,7 +253,10 @@ export const PembukuanView: React.FC<PembukuanViewProps> = ({
 
   // Receivables & Payables
   const unpaidInvoices = useMemo(
-    () => invoices.filter((inv) => inv.status !== 'PAID'),
+    () =>
+      invoices.filter(
+        (inv) => resolveInvoiceRecordKind(inv) === 'SALE' && inv.status !== 'PAID'
+      ),
     [invoices]
   );
 
@@ -1907,11 +1911,13 @@ export const PembukuanView: React.FC<PembukuanViewProps> = ({
                       className="w-full border border-slate-300 bg-white rounded-lg px-3 py-2"
                     >
                       <option value="">-- Tidak Tertaut ke Invoice --</option>
-                      {invoices.map((inv) => (
-                        <option key={inv.id} value={inv.id}>
-                          {inv.noInvoice} · {inv.cnee} ({inv.status})
-                        </option>
-                      ))}
+                      {invoices
+                        .filter((inv) => resolveInvoiceRecordKind(inv) === 'SALE')
+                        .map((inv) => (
+                          <option key={inv.id} value={inv.id}>
+                            {inv.noInvoice} · {inv.cnee} ({inv.status})
+                          </option>
+                        ))}
                     </select>
                   </div>
                 </div>

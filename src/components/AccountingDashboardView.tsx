@@ -30,6 +30,7 @@ import {
   formatCurrency,
   formatDateId,
   getMonthNameFromDate,
+  resolveInvoiceRecordKind,
 } from '../utils/formatters.ts';
 import { FULL_CRUD, NO_CRUD, getModuleCrud } from '../utils/permissions.ts';
 
@@ -295,8 +296,13 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
 
   // Open Receivables (Unpaid Invoices IDR + Ledger PIUTANG) & Open Payables (Ledger HUTANG)
   const openReceivables = useMemo(() => {
-    const unpaidInvoicesIdr = invoices.filter((i) => i.status !== 'PAID' && i.currency === 'IDR');
-    const unpaidInvoicesUsd = invoices.filter((i) => i.status !== 'PAID' && i.currency === 'USD');
+    const salesInvoices = invoices.filter((i) => resolveInvoiceRecordKind(i) === 'SALE');
+    const unpaidInvoicesIdr = salesInvoices.filter(
+      (i) => i.status !== 'PAID' && i.currency === 'IDR'
+    );
+    const unpaidInvoicesUsd = salesInvoices.filter(
+      (i) => i.status !== 'PAID' && i.currency === 'USD'
+    );
     const ledgerPiutang = entries.filter(
       (e) => e.tipe === 'PEMASUKAN' && e.statusPembayaran === 'PIUTANG'
     );

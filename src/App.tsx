@@ -167,6 +167,12 @@ function canReadPage(user: UserAccount, page: ModulePermission): boolean {
       getModuleCrud(user, 'penjualan').read
     );
   }
+  if (page === 'rekap_pembelian') {
+    return (
+      getModuleCrud(user, 'rekap_pembelian').read ||
+      getModuleCrud(user, 'pembelian').read
+    );
+  }
   return getModuleCrud(user, page).read;
 }
 
@@ -1559,7 +1565,10 @@ export default function App() {
             )}
 
             {/* Finance Group */}
-            {(canAccess('penjualan') || canAccess('rekap_penjualan')) && (
+            {(canAccess('penjualan') ||
+              canAccess('rekap_penjualan') ||
+              canAccess('pembelian') ||
+              canAccess('rekap_pembelian')) && (
               <div className="pt-1">
                 <button
                   type="button"
@@ -1594,6 +1603,24 @@ export default function App() {
                         className={subNavBtnClass(activePage === 'rekap_penjualan')}
                       >
                         Rekap Penjualan
+                      </button>
+                    )}
+                    {canAccess('pembelian') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('pembelian')}
+                        className={subNavBtnClass(activePage === 'pembelian')}
+                      >
+                        Pembelian
+                      </button>
+                    )}
+                    {canAccess('rekap_pembelian') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('rekap_pembelian')}
+                        className={subNavBtnClass(activePage === 'rekap_pembelian')}
+                      >
+                        Rekap Pembelian
                       </button>
                     )}
                   </div>
@@ -2569,6 +2596,78 @@ export default function App() {
                     listCrud={getModuleCrud(currentUser, 'rekap_penjualan')}
                     onSwitchMode={(m) =>
                       setActivePage(m === 'generator' ? 'penjualan' : 'rekap_penjualan')
+                    }
+                    onSaveInvoices={async (
+                      nextItems: InvoiceRecord[],
+                      nextShipments: Shipment[] | undefined,
+                      action,
+                      details
+                    ) => {
+                      await mutateEndpoint<{
+                        invoices: InvoiceRecord[];
+                        shipments: Shipment[];
+                        activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                      }>(
+                        '/api/invoices',
+                        { items: nextItems, shipments: nextShipments, action, details },
+                        (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            invoices: d.invoices,
+                            shipments: d.shipments,
+                            activityLogs: d.activityLogs,
+                          }))
+                      );
+                    }}
+                    onSaveTaxOptions={async (nextTaxOptions: InvoiceTaxOptions) => {
+                      await mutateEndpoint<{
+                        settings: CmsSettings;
+                        activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                      }>(
+                        '/api/invoices/tax-options',
+                        { invoiceTaxOptions: nextTaxOptions },
+                        (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            settings: d.settings,
+                            activityLogs: d.activityLogs,
+                          }))
+                      );
+                    }}
+                    onSaveNoteOptions={async (nextNoteOptions: InvoiceNoteOptions) => {
+                      await mutateEndpoint<{
+                        settings: CmsSettings;
+                        activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                      }>(
+                        '/api/invoices/note-options',
+                        { invoiceNoteOptions: nextNoteOptions },
+                        (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            settings: d.settings,
+                            activityLogs: d.activityLogs,
+                          }))
+                      );
+                    }}
+                  />
+                )}
+
+              {(activePage === 'pembelian' || activePage === 'rekap_pembelian') &&
+                (canAccess('pembelian') || canAccess('rekap_pembelian')) && (
+                  <FinanceInvoiceView
+                    mode={activePage === 'pembelian' ? 'generator' : 'list'}
+                    variant="PURCHASE"
+                    settings={snapshot.settings}
+                    shipments={snapshot.shipments}
+                    planShipments={snapshot.planShipments}
+                    alamatPenagihan={snapshot.alamatPenagihan}
+                    alamatGudang={snapshot.alamatGudang}
+                    invoices={snapshot.invoices}
+                    currentUserName={currentUser.name}
+                    generatorCrud={getModuleCrud(currentUser, 'pembelian')}
+                    listCrud={getModuleCrud(currentUser, 'rekap_pembelian')}
+                    onSwitchMode={(m) =>
+                      setActivePage(m === 'generator' ? 'pembelian' : 'rekap_pembelian')
                     }
                     onSaveInvoices={async (
                       nextItems: InvoiceRecord[],

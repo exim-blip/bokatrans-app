@@ -7,6 +7,8 @@ export type ModulePermission =
   | 'kepabeanan'
   | 'penjualan'
   | 'rekap_penjualan'
+  | 'pembelian'
+  | 'rekap_pembelian'
   | 'generator_surat_jalan'
   | 'list_surat_jalan'
   | 'alamat_gudang'
@@ -277,8 +279,12 @@ export interface InvoiceLineItem {
 
 export type InvoiceDocType = 'INVOICE' | 'DEBIT_NOTE';
 
+// Penjualan = tagihan kita ke customer; Pembelian = tagihan vendor ke kita.
+export type InvoiceRecordKind = 'SALE' | 'PURCHASE';
+
 export interface InvoiceRecord {
   id: string;
+  recordKind?: InvoiceRecordKind;
   docType?: InvoiceDocType;
   noInvoice: string;
   tanggalInvoice: string;

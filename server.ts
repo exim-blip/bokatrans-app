@@ -44,6 +44,7 @@ import type {
   UserRole,
 } from './src/types.ts';
 import { buildMysqlDumpSql } from './src/utils/mysqlSchema.ts';
+import { resolveInvoiceRecordKind } from './src/utils/formatters.ts';
 import {
   deriveModulePermissions,
   getModuleCrud,
@@ -67,6 +68,8 @@ const ALL_PERMISSIONS: ModulePermission[] = [
   'kepabeanan',
   'penjualan',
   'rekap_penjualan',
+  'pembelian',
+  'rekap_pembelian',
   'generator_surat_jalan',
   'list_surat_jalan',
   'alamat_gudang',
@@ -84,6 +87,8 @@ const ADMIN_PERMISSIONS: ModulePermission[] = [
   'kepabeanan',
   'penjualan',
   'rekap_penjualan',
+  'pembelian',
+  'rekap_pembelian',
   'generator_surat_jalan',
   'list_surat_jalan',
   'alamat_gudang',
@@ -1153,14 +1158,29 @@ app.put('/api/invoices', requireAuth, async (req: AuthedRequest, res, next) => {
       res.status(400).json({ error: 'Data Invoice tidak valid.' });
       return;
     }
-    const errMsg = checkCollectionCrudDiff(
+    // Penjualan & Pembelian berbagi koleksi invoices, izin dicek per jenis record.
+    const saleItems = items.filter((i) => resolveInvoiceRecordKind(i) === 'SALE');
+    const purchaseItems = items.filter((i) => resolveInvoiceRecordKind(i) === 'PURCHASE');
+    const currentSales = db.invoices.filter((i) => resolveInvoiceRecordKind(i) === 'SALE');
+    const currentPurchases = db.invoices.filter((i) => resolveInvoiceRecordKind(i) === 'PURCHASE');
+    const saleErr = checkCollectionCrudDiff(
       actor,
       ['penjualan', 'rekap_penjualan'],
-      db.invoices,
-      items
+      currentSales,
+      saleItems
     );
-    if (errMsg) {
-      res.status(403).json({ error: errMsg });
+    if (saleErr) {
+      res.status(403).json({ error: saleErr });
+      return;
+    }
+    const purchaseErr = checkCollectionCrudDiff(
+      actor,
+      ['pembelian', 'rekap_pembelian'],
+      currentPurchases,
+      purchaseItems
+    );
+    if (purchaseErr) {
+      res.status(403).json({ error: purchaseErr });
       return;
     }
     db.invoices = items;
@@ -1294,7 +1314,7 @@ app.put('/api/accounting', requireAuth, async (req: AuthedRequest, res, next) =>
     if (Array.isArray(invoices) && JSON.stringify(invoices) !== JSON.stringify(db.invoices)) {
       const invErr = checkCollectionCrudDiff(
         actor,
-        ['rekap_penjualan', 'penjualan'],
+        ['rekap_penjualan', 'penjualan', 'rekap_pembelian', 'pembelian'],
         db.invoices,
         invoices
       );
