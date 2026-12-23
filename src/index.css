@@ -108,6 +108,13 @@
     break-inside: avoid;
   }
 
+  /* Invoice: margin tiap tepi 2,5 cm (10mm @page + 15mm padding) */
+  .print-a4-invoice {
+    width: 190mm !important;
+    padding: 15mm !important;
+    box-sizing: border-box !important;
+  }
+
   .print-a5-half {
     height: 133mm !important;
     page-break-inside: avoid;

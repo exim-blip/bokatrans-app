@@ -177,8 +177,6 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
 
   const shipmentRefRows: Array<{ label: string; value: string; mono?: boolean }> = [
     { label: 'No. Order', value: doc.noOrder || derivedRef.noOrder || '-', mono: true },
-    { label: 'No. Invoice', value: doc.refNoInvoice || derivedRef.refNoInvoice || '-', mono: true },
-    { label: 'Date', value: formatDateId(doc.refDate || derivedRef.refDate), mono: true },
     { label: 'No. AJU', value: doc.noAju || derivedRef.noAju || '-', mono: true },
     { label: 'No. B/L', value: doc.noBl || derivedRef.noBl || '-', mono: true },
     { label: 'Vessel / Voyage', value: doc.vessel || derivedRef.vessel || '-' },
@@ -202,21 +200,19 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
       ref={isPrint ? printRef : undefined}
       className={
         isPrint
-          ? 'hidden print-only print-a4-sheet p-5 text-[11px] text-slate-900 space-y-3.5'
+          ? 'hidden print-only print-a4-sheet print-a4-invoice text-[11px] text-slate-900 space-y-3.5'
           : 'bg-white border border-slate-200 rounded-xl p-6 text-xs space-y-4'
       }
       style={
         isPrint
           ? {
               zoom: printScale,
-              width: '190mm',
               ...(isPreparingPrint
                 ? {
                     display: 'block',
                     position: 'fixed',
                     left: '-10000px',
                     top: 0,
-                    padding: 0,
                     visibility: 'hidden',
                   }
                 : {}),
@@ -291,14 +287,10 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
 
       {/* DITAGIHKAN KEPADA + DIKIRIMKAN KEPADA (Kiri) & REFERENSI SHIPMENT (Kanan) */}
       <div
-        className={`grid ${isPrint ? 'grid-cols-2' : 'grid-cols-1 md:grid-cols-2'} gap-3.5 items-stretch`}
+        className={`grid ${isPrint ? 'grid-cols-2' : 'grid-cols-1 md:grid-cols-2'} gap-3 items-start`}
       >
-        <div className="flex flex-col gap-3">
-          <div
-            className={`border rounded-lg p-3 flex-1 ${
-              isPrint ? 'border-slate-400' : 'border-slate-200'
-            }`}
-          >
+        <div className="flex flex-col gap-2.5">
+          <div className="flex-1">
             <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">
               Ditagihkan Kepada
             </div>
@@ -311,11 +303,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
             </div>
           </div>
 
-          <div
-            className={`border rounded-lg p-3 flex-1 ${
-              isPrint ? 'border-slate-400' : 'border-slate-200'
-            }`}
-          >
+          <div className="flex-1">
             <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">
               Dikirimkan Kepada
             </div>
@@ -332,12 +320,8 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
           </div>
         </div>
 
-        <div
-          className={`border rounded-lg p-3 ${
-            isPrint ? 'border-slate-400' : 'border-slate-200'
-          }`}
-        >
-          <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1.5 border-b border-slate-200 pb-1">
+        <div>
+          <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1.5 pb-1">
             Referensi Shipment
           </div>
           <div className="space-y-0.5 text-[11px] leading-snug">
@@ -472,11 +456,9 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
         className={`grid ${isPrint ? 'grid-cols-12' : 'grid-cols-1 md:grid-cols-12'} gap-4 items-stretch`}
       >
         <div
-          className={`${isPrint ? 'col-span-7' : 'md:col-span-7'} border rounded-lg p-3 ${
-            isPrint ? 'border-slate-400' : 'border-slate-200 bg-slate-50/50'
-          }`}
+          className={`${isPrint ? 'col-span-7' : 'md:col-span-7'}`}
         >
-          <div className="text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1.5 border-b border-slate-200 pb-1">
+          <div className="text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1.5 pb-1">
             Bank Information
           </div>
           <div className="space-y-1 text-[11px]">
@@ -502,9 +484,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
         </div>
 
         <div
-          className={`${isPrint ? 'col-span-5' : 'md:col-span-5'} border rounded-lg p-3 flex flex-col justify-between text-center ${
-            isPrint ? 'border-slate-400' : 'border-slate-200'
-          }`}
+          className={`${isPrint ? 'col-span-5' : 'md:col-span-5'} flex flex-col justify-between text-center`}
         >
           <div>
             <div className="text-[10px] font-bold uppercase tracking-wide text-slate-600">
@@ -548,33 +528,9 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
         </div>
       </div>
 
-      {/* 2 KOLOM BAWAH (ATAS & BAWAH): INFORMASI MENGENAI TAGIHAN & KETERANGAN */}
-      <div className="space-y-2">
-        <div
-          className={`border rounded-lg p-2.5 ${
-            isPrint ? 'border-slate-400' : 'border-slate-200 bg-slate-50/40'
-          }`}
-        >
-          <div className="text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-0.5">
-            Informasi Mengenai Tagihan
-          </div>
-          <div className="text-[11px] text-slate-700 whitespace-pre-line leading-relaxed">
-            {doc.billingNote || '-'}
-          </div>
-        </div>
-
-        <div
-          className={`border rounded-lg p-2.5 ${
-            isPrint ? 'border-slate-400' : 'border-slate-200 bg-slate-50/40'
-          }`}
-        >
-          <div className="text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-0.5">
-            Keterangan
-          </div>
-          <div className="text-[11px] text-slate-700 whitespace-pre-line leading-relaxed">
-            {doc.catatan || '-'}
-          </div>
-        </div>
+      {/* INFORMASI MENGENAI TAGIHAN (tanpa bingkai, tanpa judul) */}
+      <div className="text-[11px] text-slate-700 whitespace-pre-line leading-relaxed">
+        {doc.billingNote || '-'}
       </div>
     </div>
   );
@@ -770,7 +726,8 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       return;
     }
 
-    const availableHeight = (273 * 96) / 25.4;
+    // Tinggi area cetak yang tersedia: A4 (297mm) − margin @page (2×10mm) − padding 2,5cm (2×15mm)
+    const availableHeight = ((297 - 20 - 30) * 96) / 25.4;
     const contentHeight = sheet.getBoundingClientRect().height;
     const scale =
       contentHeight > 0 ? Math.min(1, availableHeight / contentHeight) : 1;
