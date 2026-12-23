@@ -71,7 +71,7 @@ interface AccountingTransactionViewProps {
   onSaveTaxOptions: (nextTaxOptions: import('../../types.ts').InvoiceTaxOptions) => Promise<void>;
   onSaveNoteOptions: (nextNoteOptions: import('../../types.ts').InvoiceNoteOptions) => Promise<void>;
   onSaveServiceOptions: (nextServiceOptions: import('../../types.ts').InvoiceServiceOptions) => Promise<void>;
-  onSwitchMode: (mode: 'generator' | 'list') => void;
+  onSwitchMode?: (mode: 'generator' | 'list') => void;
   onSaveCashBank: (
     next: CashBankTransaction[],
     action: 'CREATE' | 'UPDATE' | 'DELETE',
@@ -81,9 +81,11 @@ interface AccountingTransactionViewProps {
 
 export const AccountingTransactionView: React.FC<AccountingTransactionViewProps> = (props) => {
   const { sheet, config, invoices, crud, onSaveCashBank } = props;
+  // Tab Penjualan/Pembelian vs Rekap-nya dikelola lokal di dalam sheet Accounting
+  // supaya tombol "+ Buat ... Baru" dan tab Rekap tetap berfungsi di sini.
+  const [invoiceMode, setInvoiceMode] = useState<'generator' | 'list'>('list');
 
-  if (sheet === 'acc_sales_invoice' || sheet === 'acc_purchase_invoice') {
-    const isSales = sheet === 'acc_sales_invoice';
+  if (sheet === 'acc_sales_invoice' || sheet === 'acc_purchase_invoice') {    const isSales = sheet === 'acc_sales_invoice';
     const variant = isSales ? 'SALE' : 'PURCHASE';
     return (
       <div className="space-y-4">
@@ -123,7 +125,7 @@ export const AccountingTransactionView: React.FC<AccountingTransactionViewProps>
           </div>
         </div>
         <FinanceInvoiceView
-          mode="list"
+          mode={invoiceMode}
           variant={variant}
           settings={props.settings}
           shipments={props.shipments}
@@ -138,7 +140,7 @@ export const AccountingTransactionView: React.FC<AccountingTransactionViewProps>
           onSaveTaxOptions={props.onSaveTaxOptions}
           onSaveNoteOptions={props.onSaveNoteOptions}
           onSaveServiceOptions={props.onSaveServiceOptions}
-          onSwitchMode={props.onSwitchMode}
+          onSwitchMode={setInvoiceMode}
         />
       </div>
     );

@@ -819,10 +819,10 @@ var OPERATIONAL_MODULE_DEFS = [
   { key: "plan_shipment", label: "Job Control: Plan Shipment" },
   { key: "data_shipment", label: "Job Control: Data Shipment" },
   { key: "kepabeanan", label: "Job Control: Data Kepabeanan (PIB)" },
-  { key: "penjualan", label: "Finance: Sales Invoice (Penjualan)" },
-  { key: "rekap_penjualan", label: "Finance: Rekap Penjualan" },
-  { key: "pembelian", label: "Finance: Purchase Invoice (Pembelian)" },
-  { key: "rekap_pembelian", label: "Finance: Rekap Pembelian" },
+  { key: "penjualan", label: "Finance: Sales Invoice" },
+  { key: "rekap_penjualan", label: "Finance: Rekap Sales Invoice" },
+  { key: "pembelian", label: "Finance: Purchase Invoice" },
+  { key: "rekap_pembelian", label: "Finance: Rekap Purchase Invoice" },
   { key: "generator_surat_jalan", label: "Surat Jalan: Generator" },
   { key: "list_surat_jalan", label: "Surat Jalan: List" },
   { key: "alamat_gudang", label: "Alamat: Gudang" },
@@ -4195,7 +4195,7 @@ app.put("/api/shipments/field-options", requireAuth, async (req, res, next) => {
 app.put("/api/invoices/tax-options", requireAuth, async (req, res, next) => {
   try {
     const actor = req.authUser;
-    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "penjualan", "create") && !hasModuleAccess(actor, "penjualan", "update") && !hasModuleAccess(actor, "rekap_penjualan", "update")) {
+    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "penjualan", "create") && !hasModuleAccess(actor, "penjualan", "update") && !hasModuleAccess(actor, "rekap_penjualan", "update") && !hasModuleAccess(actor, "acc_sales_invoice", "update") && !hasModuleAccess(actor, "acc_purchase_invoice", "update")) {
       res.status(403).json({
         error: "Anda tidak memiliki izin untuk mengatur daftar pilihan PPN & PPh 23."
       });
@@ -4222,7 +4222,7 @@ app.put("/api/invoices/tax-options", requireAuth, async (req, res, next) => {
 app.put("/api/invoices/note-options", requireAuth, async (req, res, next) => {
   try {
     const actor = req.authUser;
-    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "penjualan", "create") && !hasModuleAccess(actor, "penjualan", "update") && !hasModuleAccess(actor, "rekap_penjualan", "update")) {
+    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "penjualan", "create") && !hasModuleAccess(actor, "penjualan", "update") && !hasModuleAccess(actor, "rekap_penjualan", "update") && !hasModuleAccess(actor, "acc_sales_invoice", "update") && !hasModuleAccess(actor, "acc_purchase_invoice", "update")) {
       res.status(403).json({ error: "Anda tidak memiliki izin untuk mengatur daftar pilihan invoice." });
       return;
     }
@@ -4247,7 +4247,7 @@ app.put("/api/invoices/note-options", requireAuth, async (req, res, next) => {
 app.put("/api/invoices/service-options", requireAuth, async (req, res, next) => {
   try {
     const actor = req.authUser;
-    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "penjualan", "create") && !hasModuleAccess(actor, "penjualan", "update") && !hasModuleAccess(actor, "rekap_penjualan", "update") && !hasModuleAccess(actor, "pembelian", "create") && !hasModuleAccess(actor, "pembelian", "update") && !hasModuleAccess(actor, "rekap_pembelian", "update")) {
+    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "penjualan", "create") && !hasModuleAccess(actor, "penjualan", "update") && !hasModuleAccess(actor, "rekap_penjualan", "update") && !hasModuleAccess(actor, "pembelian", "create") && !hasModuleAccess(actor, "pembelian", "update") && !hasModuleAccess(actor, "rekap_pembelian", "update") && !hasModuleAccess(actor, "acc_sales_invoice", "update") && !hasModuleAccess(actor, "acc_purchase_invoice", "update")) {
       res.status(403).json({
         error: "Anda tidak memiliki izin untuk mengatur daftar pilihan Uraian Jasa."
       });
@@ -4426,7 +4426,7 @@ app.put("/api/invoices", requireAuth, async (req, res, next) => {
     const currentPurchases = db.invoices.filter((i) => resolveInvoiceRecordKind(i) === "PURCHASE");
     const saleErr = checkCollectionCrudDiff(
       actor,
-      ["penjualan", "rekap_penjualan"],
+      ["penjualan", "rekap_penjualan", "acc_sales_invoice"],
       currentSales,
       saleItems
     );
@@ -4436,7 +4436,7 @@ app.put("/api/invoices", requireAuth, async (req, res, next) => {
     }
     const purchaseErr = checkCollectionCrudDiff(
       actor,
-      ["pembelian", "rekap_pembelian"],
+      ["pembelian", "rekap_pembelian", "acc_purchase_invoice"],
       currentPurchases,
       purchaseItems
     );

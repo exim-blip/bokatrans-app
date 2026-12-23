@@ -33,10 +33,10 @@ export const OPERATIONAL_MODULE_DEFS: ModuleDefinition[] = [
   { key: 'plan_shipment', label: 'Job Control: Plan Shipment' },
   { key: 'data_shipment', label: 'Job Control: Data Shipment' },
   { key: 'kepabeanan', label: 'Job Control: Data Kepabeanan (PIB)' },
-  { key: 'penjualan', label: 'Finance: Sales Invoice (Penjualan)' },
-  { key: 'rekap_penjualan', label: 'Finance: Rekap Penjualan' },
-  { key: 'pembelian', label: 'Finance: Purchase Invoice (Pembelian)' },
-  { key: 'rekap_pembelian', label: 'Finance: Rekap Pembelian' },
+  { key: 'penjualan', label: 'Finance: Sales Invoice' },
+  { key: 'rekap_penjualan', label: 'Finance: Rekap Sales Invoice' },
+  { key: 'pembelian', label: 'Finance: Purchase Invoice' },
+  { key: 'rekap_pembelian', label: 'Finance: Rekap Purchase Invoice' },
   { key: 'generator_surat_jalan', label: 'Surat Jalan: Generator' },
   { key: 'list_surat_jalan', label: 'Surat Jalan: List' },
   { key: 'alamat_gudang', label: 'Alamat: Gudang' },
@@ -222,6 +222,23 @@ export function canPerformCrud(
   action: CrudAction
 ): boolean {
   return getModuleCrud(user, module)[action];
+}
+
+/** Gabungkan izin dari beberapa modul — dipakai saat sheet Accounting dan modul
+ *  Finance merujuk koleksi data yang sama (Sales/Purchase Invoice). */
+export function mergeModuleCrud(
+  user: Pick<UserAccount, 'role' | 'permissions' | 'crudPermissions'> | null | undefined,
+  modules: ModulePermission[]
+): CrudPermission {
+  const merged: CrudPermission = { create: false, read: false, update: false, delete: false };
+  for (const mod of modules) {
+    const c = getModuleCrud(user, mod);
+    merged.create = merged.create || c.create;
+    merged.read = merged.read || c.read;
+    merged.update = merged.update || c.update;
+    merged.delete = merged.delete || c.delete;
+  }
+  return merged;
 }
 
 export function formatCrudShort(crud: CrudPermission, readOnlyModule?: boolean): string {

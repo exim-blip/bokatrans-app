@@ -931,7 +931,9 @@ app.put('/api/invoices/tax-options', requireAuth, async (req: AuthedRequest, res
       actor.role !== 'super_admin' &&
       !hasModuleAccess(actor, 'penjualan', 'create') &&
       !hasModuleAccess(actor, 'penjualan', 'update') &&
-      !hasModuleAccess(actor, 'rekap_penjualan', 'update')
+      !hasModuleAccess(actor, 'rekap_penjualan', 'update') &&
+      !hasModuleAccess(actor, 'acc_sales_invoice', 'update') &&
+      !hasModuleAccess(actor, 'acc_purchase_invoice', 'update')
     ) {
       res.status(403).json({
         error: 'Anda tidak memiliki izin untuk mengatur daftar pilihan PPN & PPh 23.',
@@ -967,7 +969,9 @@ app.put('/api/invoices/note-options', requireAuth, async (req: AuthedRequest, re
       actor.role !== 'super_admin' &&
       !hasModuleAccess(actor, 'penjualan', 'create') &&
       !hasModuleAccess(actor, 'penjualan', 'update') &&
-      !hasModuleAccess(actor, 'rekap_penjualan', 'update')
+      !hasModuleAccess(actor, 'rekap_penjualan', 'update') &&
+      !hasModuleAccess(actor, 'acc_sales_invoice', 'update') &&
+      !hasModuleAccess(actor, 'acc_purchase_invoice', 'update')
     ) {
       res.status(403).json({ error: 'Anda tidak memiliki izin untuk mengatur daftar pilihan invoice.' });
       return;
@@ -1004,7 +1008,9 @@ app.put('/api/invoices/service-options', requireAuth, async (req: AuthedRequest,
       !hasModuleAccess(actor, 'rekap_penjualan', 'update') &&
       !hasModuleAccess(actor, 'pembelian', 'create') &&
       !hasModuleAccess(actor, 'pembelian', 'update') &&
-      !hasModuleAccess(actor, 'rekap_pembelian', 'update')
+      !hasModuleAccess(actor, 'rekap_pembelian', 'update') &&
+      !hasModuleAccess(actor, 'acc_sales_invoice', 'update') &&
+      !hasModuleAccess(actor, 'acc_purchase_invoice', 'update')
     ) {
       res.status(403).json({
         error: 'Anda tidak memiliki izin untuk mengatur daftar pilihan Uraian Jasa.',
@@ -1227,7 +1233,7 @@ app.put('/api/invoices', requireAuth, async (req: AuthedRequest, res, next) => {
     const currentPurchases = db.invoices.filter((i) => resolveInvoiceRecordKind(i) === 'PURCHASE');
     const saleErr = checkCollectionCrudDiff(
       actor,
-      ['penjualan', 'rekap_penjualan'],
+      ['penjualan', 'rekap_penjualan', 'acc_sales_invoice'],
       currentSales,
       saleItems
     );
@@ -1237,7 +1243,7 @@ app.put('/api/invoices', requireAuth, async (req: AuthedRequest, res, next) => {
     }
     const purchaseErr = checkCollectionCrudDiff(
       actor,
-      ['pembelian', 'rekap_pembelian'],
+      ['pembelian', 'rekap_pembelian', 'acc_purchase_invoice'],
       currentPurchases,
       purchaseItems
     );

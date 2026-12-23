@@ -580,7 +580,8 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
 }) => {
   const isPurchase = variant === 'PURCHASE';
   const partyLabel = isPurchase ? 'Vendor' : 'Ditagihkan Kepada';
-  const recordNoun = isPurchase ? 'Pembelian' : 'Penjualan';
+  // Penamaan diselaraskan dengan modul Accounting: Sales Invoice / Purchase Invoice.
+  const recordNoun = isPurchase ? 'Purchase Invoice' : 'Sales Invoice';
   const canCreate = generatorCrud.create || listCrud.create;
   const canUpdate = generatorCrud.update || listCrud.update;
   const canDelete = generatorCrud.delete || listCrud.delete;
@@ -1243,7 +1244,8 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       );
     }
 
-    const docLabel = docType === 'DEBIT_NOTE' ? 'Debit Note' : isPurchase ? 'Pembelian' : 'Invoice';
+    const docLabel =
+      docType === 'DEBIT_NOTE' ? 'Debit Note' : isPurchase ? 'Purchase Invoice' : 'Sales Invoice';
     await onSaveInvoices(
       nextInvoices,
       nextShipments,
@@ -1361,11 +1363,11 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
           <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
             {mode === 'generator'
               ? isPurchase
-                ? 'Pembelian Jasa Import'
-                : 'Penjualan Jasa Import'
+                ? 'Purchase Invoice — Tagihan Vendor'
+                : 'Sales Invoice — Tagihan Pelanggan'
               : isPurchase
-                ? 'Rekap Pembelian'
-                : 'Rekap Penjualan'}
+                ? 'Rekap Purchase Invoice'
+                : 'Rekap Sales Invoice'}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             {isPurchase
@@ -2171,7 +2173,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                     <Save className="w-3.5 h-3.5" />
                     <span>
                       {isExistingRecord
-                        ? `Update ${isPurchase ? 'Pembelian' : 'Invoice'}`
+                        ? `Update ${isPurchase ? 'Purchase Invoice' : 'Sales Invoice'}`
                         : `Simpan ke Rekap ${recordNoun}`}
                     </span>
                   </button>
@@ -2223,8 +2225,8 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                   onChange={(e) => setSearchList(e.target.value)}
                   placeholder={
                     isPurchase
-                      ? 'Cari No. Pembelian / DN, Vendor, CNEE, No. Order...'
-                      : 'Cari No. Invoice / DN, Bill To, CNEE, No. Order...'
+                      ? 'Cari No. Purchase Invoice / DN, Vendor, CNEE, No. Order...'
+                      : 'Cari No. Sales Invoice / DN, Bill To, CNEE, No. Order...'
                   }
                   className="pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-xs w-72"
                 />
@@ -2288,7 +2290,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 }}
                 className="px-4 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-semibold cursor-pointer"
               >
-                + Buat {isPurchase ? 'Pembelian' : 'Invoice / Debit Note Baru'}
+                + Buat {isPurchase ? 'Purchase Invoice' : 'Sales Invoice / Debit Note'} Baru
               </button>
             )}
           </div>
@@ -2314,7 +2316,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                     <tr>
                       <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
                         {isPurchase
-                          ? 'Belum ada data Pembelian tersimpan.'
+                          ? 'Belum ada data Purchase Invoice tersimpan.'
                           : 'Belum ada Invoice / Debit Note tersimpan.'}
                       </td>
                     </tr>

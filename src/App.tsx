@@ -120,7 +120,7 @@ import {
   ACCOUNTING_SHEET_DEFS,
   type AccountingSheetGroup,
 } from './utils/accounting.ts';
-import { getModuleCrud, OPERATIONAL_MODULE_DEFS } from './utils/permissions.ts';
+import { getModuleCrud, mergeModuleCrud, OPERATIONAL_MODULE_DEFS } from './utils/permissions.ts';
 import { createInitialSnapshot } from './utils/seedData.ts';
 import { EXCEL_TEMPLATES } from './utils/excelTemplates.ts';
 
@@ -1666,7 +1666,7 @@ export default function App() {
                         onClick={() => handleNavigate('penjualan')}
                         className={subNavBtnClass(activePage === 'penjualan')}
                       >
-                        Penjualan
+                        Sales Invoice
                       </button>
                     )}
                     {canAccess('rekap_penjualan') && (
@@ -1675,7 +1675,7 @@ export default function App() {
                         onClick={() => handleNavigate('rekap_penjualan')}
                         className={subNavBtnClass(activePage === 'rekap_penjualan')}
                       >
-                        Rekap Penjualan
+                        Rekap Sales Invoice
                       </button>
                     )}
                     {canAccess('pembelian') && (
@@ -1684,7 +1684,7 @@ export default function App() {
                         onClick={() => handleNavigate('pembelian')}
                         className={subNavBtnClass(activePage === 'pembelian')}
                       >
-                        Pembelian
+                        Purchase Invoice
                       </button>
                     )}
                     {canAccess('rekap_pembelian') && (
@@ -1693,7 +1693,7 @@ export default function App() {
                         onClick={() => handleNavigate('rekap_pembelian')}
                         className={subNavBtnClass(activePage === 'rekap_pembelian')}
                       >
-                        Rekap Pembelian
+                        Rekap Purchase Invoice
                       </button>
                     )}
                   </div>
@@ -3040,14 +3040,20 @@ export default function App() {
                       alamatGudang={snapshot.alamatGudang}
                       invoices={snapshot.invoices}
                       currentUserName={currentUser.name}
-                      generatorCrud={getModuleCrud(
-                        currentUser,
-                        accountingSheetKey === 'acc_sales_invoice' ? 'penjualan' : 'pembelian'
-                      )}
-                      listCrud={getModuleCrud(
-                        currentUser,
-                        accountingSheetKey === 'acc_sales_invoice' ? 'rekap_penjualan' : 'rekap_pembelian'
-                      )}
+                      generatorCrud={mergeModuleCrud(currentUser, [
+                        accountingSheetKey === 'acc_sales_invoice' ? 'penjualan' : 'pembelian',
+                        accountingSheetKey === 'acc_sales_invoice'
+                          ? 'acc_sales_invoice'
+                          : 'acc_purchase_invoice',
+                      ])}
+                      listCrud={mergeModuleCrud(currentUser, [
+                        accountingSheetKey === 'acc_sales_invoice'
+                          ? 'rekap_penjualan'
+                          : 'rekap_pembelian',
+                        accountingSheetKey === 'acc_sales_invoice'
+                          ? 'acc_sales_invoice'
+                          : 'acc_purchase_invoice',
+                      ])}
                       crud={getModuleCrud(currentUser, accountingSheetKey)}
                       onSaveInvoices={async (nextItems, nextShipments, action, details) => {
                         await mutateEndpoint<{
@@ -3075,7 +3081,7 @@ export default function App() {
                         await mutateEndpoint<{
                           settings: CmsSettings;
                           activityLogs: CmsDatabaseSnapshot['activityLogs'];
-                        }>('/api/invoices/tax-options', { taxOptions: nextTaxOptions }, (d) =>
+                        }>('/api/invoices/tax-options', { invoiceTaxOptions: nextTaxOptions }, (d) =>
                           setSnapshot((prev) => ({
                             ...prev,
                             settings: d.settings,
@@ -3087,7 +3093,7 @@ export default function App() {
                         await mutateEndpoint<{
                           settings: CmsSettings;
                           activityLogs: CmsDatabaseSnapshot['activityLogs'];
-                        }>('/api/invoices/note-options', { noteOptions: nextNoteOptions }, (d) =>
+                        }>('/api/invoices/note-options', { invoiceNoteOptions: nextNoteOptions }, (d) =>
                           setSnapshot((prev) => ({
                             ...prev,
                             settings: d.settings,
@@ -3099,7 +3105,7 @@ export default function App() {
                         await mutateEndpoint<{
                           settings: CmsSettings;
                           activityLogs: CmsDatabaseSnapshot['activityLogs'];
-                        }>('/api/invoices/service-options', { serviceOptions: nextServiceOptions }, (d) =>
+                        }>('/api/invoices/service-options', { invoiceServiceOptions: nextServiceOptions }, (d) =>
                           setSnapshot((prev) => ({
                             ...prev,
                             settings: d.settings,
@@ -3107,9 +3113,7 @@ export default function App() {
                           }))
                         );
                       }}
-                      onSwitchMode={() => {}}
-                      onSaveCashBank={async (next, action, details) => {
-                        await mutateEndpoint<{
+                      onSaveCashBank={async (next, action, details) => {                        await mutateEndpoint<{
                           accounting: AccountingConfig;
                           activityLogs: CmsDatabaseSnapshot['activityLogs'];
                         }>(
