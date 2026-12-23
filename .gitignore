@@ -20,3 +20,5 @@ vitest.config.mts.timestamp-*.mjs
 # Data lokal & rahasia. Folder ini berisi hash password, kunci sesi, dan
 # seluruh data bisnis. Dibuat otomatis oleh server, jangan pernah di-commit.
 data/
+
+dev-server.log

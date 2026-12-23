@@ -6,16 +6,20 @@ import mysql from 'mysql2/promise';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type {
   AccountingAccount,
+  AccountingConfig,
   AccountingEntry,
   ActivityLog,
   AlamatGudang,
   AlamatPenagihan,
+  CashBankTransaction,
   CmsDatabaseSnapshot,
   InvoiceRecord,
   InvoiceTaxOption,
   InvoiceTaxOptions,
   InvoiceNoteOptions,
   InvoiceServiceOptions,
+  JournalEntry,
+  JournalLine,
   KepabeananPib,
   ModulePermission,
   PlanShipment,
@@ -31,6 +35,7 @@ import {
   type MysqlEnvConfig,
 } from '../src/utils/mysqlSchema.ts';
 import { deriveModulePermissions, sanitizeCrudMap } from '../src/utils/permissions.ts';
+import { createDefaultAccountingConfig } from '../src/utils/accountingDefaults.ts';
 import { createInitialSnapshot } from '../src/utils/seedData.ts';
 
 export interface StoredUser extends UserAccount {
@@ -263,6 +268,52 @@ export function buildInvoiceTaxOptions(existing?: Partial<InvoiceTaxOptions>): I
   return defaults;
 }
 
+export function buildAccountingConfig(existing?: Partial<AccountingConfig> | null): AccountingConfig {
+  const defaults = createDefaultAccountingConfig();
+  if (!existing || typeof existing !== 'object') return defaults;
+  const arr = <T,>(value: unknown, fallback: T[]): T[] => (Array.isArray(value) ? (value as T[]) : fallback);
+  const str = (value: unknown, fallback: string) =>
+    typeof value === 'string' && value.trim() ? value : fallback;
+  const num = (value: unknown, fallback: number) =>
+    typeof value === 'number' && Number.isFinite(value) ? value : fallback;
+  const bool = (value: unknown, fallback: boolean) => (typeof value === 'boolean' ? value : fallback);
+
+  return {
+    coa: arr(existing.coa, defaults.coa).map((a) => ({
+      ...a,
+      id: str(a.id, `coa-${a.kode}`),
+      saldoAwal: num(a.saldoAwal, 0),
+      kasBank: bool(a.kasBank, false),
+      aktif: bool(a.aktif, true),
+      updatedAt: str(a.updatedAt, defaults.updatedAt),
+    })),
+    customers: arr(existing.customers, defaults.customers),
+    vendors: arr(existing.vendors, defaults.vendors),
+    cashBank: arr<CashBankTransaction>(existing.cashBank, []),
+    journals: arr<JournalEntry>(existing.journals, []).map((j) => ({
+      ...j,
+      lines: arr<JournalLine>(j.lines, []),
+    })),
+    hppRules: arr(existing.hppRules, defaults.hppRules).map((r) => ({
+      ...r,
+      prioritas: num(r.prioritas, 100),
+      aktif: bool(r.aktif, true),
+    })),
+    taxProfiles: arr(existing.taxProfiles, defaults.taxProfiles).map((t) => ({
+      ...t,
+      tarif: num(t.tarif, 0),
+      aktif: bool(t.aktif, true),
+    })),
+    fiscalAdjustments: arr(existing.fiscalAdjustments, defaults.fiscalAdjustments).map((f) => ({
+      ...f,
+      nominal: num(f.nominal, 0),
+    })),
+    defaultAccounts: { ...defaults.defaultAccounts, ...(existing.defaultAccounts ?? {}) },
+    fiscal: { ...defaults.fiscal, ...(existing.fiscal ?? {}) },
+    updatedAt: str(existing.updatedAt, defaults.updatedAt),
+  };
+}
+
 function normalizeLoadedDatabase(parsed: Partial<StoredDatabase>): StoredDatabase {
   const baseSnapshot = createInitialSnapshot();
   const shipments = Array.isArray(parsed.shipments) ? parsed.shipments : baseSnapshot.shipments;
@@ -289,6 +340,7 @@ function normalizeLoadedDatabase(parsed: Partial<StoredDatabase>): StoredDatabas
     accountingEntries: Array.isArray(parsed.accountingEntries)
       ? parsed.accountingEntries
       : baseSnapshot.accountingEntries,
+    accounting: buildAccountingConfig(parsed.accounting),
     users: Array.isArray(parsed.users) ? parsed.users : [],
   };
 }
@@ -739,6 +791,20 @@ async function writeDatabaseToMysql(pool: Pool, db: StoredDatabase): Promise<voi
 
     await batchReplaceTable(
       conn,
+      'cms_accounting_config',
+      ['id', 'payload_json', 'updated_at', 'sort_order'],
+      [
+        [
+          'accounting-config',
+          JSON.stringify(db.accounting ?? createDefaultAccountingConfig()),
+          db.accounting?.updatedAt || nowIso,
+          0,
+        ],
+      ]
+    );
+
+    await batchReplaceTable(
+      conn,
       'cms_activity_logs',
       [
         'id',
@@ -879,6 +945,13 @@ async function loadDatabaseFromMysql(pool: Pool): Promise<StoredDatabase> {
     (r) => JSON.parse(String(r.payload_json)) as AccountingEntry
   );
 
+  const [accCfgRows] = await pool.query<RowDataPacket[]>(
+    'SELECT payload_json FROM cms_accounting_config ORDER BY sort_order ASC LIMIT 1'
+  );
+  const accounting = accCfgRows.length
+    ? (JSON.parse(String(accCfgRows[0].payload_json)) as AccountingConfig)
+    : undefined;
+
   const [logRows] = await pool.query<RowDataPacket[]>(
     'SELECT id, timestamp, date_str, time_str, username, user_name, role, module, action, details FROM cms_activity_logs ORDER BY sort_order ASC'
   );
@@ -906,6 +979,7 @@ async function loadDatabaseFromMysql(pool: Pool): Promise<StoredDatabase> {
     alamatPenagihan,
     accountingAccounts,
     accountingEntries,
+    accounting,
     activityLogs,
     users,
   });
@@ -1046,6 +1120,7 @@ export async function getDatabaseStatus(db: StoredDatabase): Promise<DatabaseSta
     cms_alamat_penagihan: db.alamatPenagihan.length,
     cms_accounting_accounts: (db.accountingAccounts || []).length,
     cms_accounting_entries: (db.accountingEntries || []).length,
+    cms_accounting_config: db.accounting ? 1 : 0,
     cms_activity_logs: db.activityLogs.length,
   };
 

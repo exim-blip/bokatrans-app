@@ -206,6 +206,13 @@ var MYSQL_DDL_STATEMENTS = [
   KEY idx_acc_tanggal (tanggal),
   KEY idx_acc_akun (akun_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+  `CREATE TABLE IF NOT EXISTS cms_accounting_config (
+  id VARCHAR(191) NOT NULL,
+  payload_json LONGTEXT NOT NULL,
+  updated_at VARCHAR(40) NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
   `CREATE TABLE IF NOT EXISTS cms_activity_logs (
   id VARCHAR(191) NOT NULL,
   timestamp VARCHAR(40) NOT NULL DEFAULT '',
@@ -738,8 +745,24 @@ function buildMysqlDumpSql(params) {
     });
     lines.push("");
   }
+  if (snapshot.accounting) {
+    lines.push("-- 12. Konfigurasi Struktur Accounting (14 sheet)");
+    lines.push(
+      buildReplaceRow(
+        "cms_accounting_config",
+        ["id", "payload_json", "updated_at", "sort_order"],
+        [
+          "accounting-config",
+          JSON.stringify(snapshot.accounting),
+          snapshot.accounting.updatedAt || nowIso,
+          0
+        ]
+      )
+    );
+    lines.push("");
+  }
   if (snapshot.activityLogs.length > 0) {
-    lines.push("-- 12. Log Aktivitas");
+    lines.push("-- 13. Log Aktivitas");
     snapshot.activityLogs.forEach((log, idx) => {
       lines.push(
         buildReplaceRow(
@@ -796,9 +819,9 @@ var OPERATIONAL_MODULE_DEFS = [
   { key: "plan_shipment", label: "Job Control: Plan Shipment" },
   { key: "data_shipment", label: "Job Control: Data Shipment" },
   { key: "kepabeanan", label: "Job Control: Data Kepabeanan (PIB)" },
-  { key: "penjualan", label: "Finance: Penjualan" },
+  { key: "penjualan", label: "Finance: Sales Invoice (Penjualan)" },
   { key: "rekap_penjualan", label: "Finance: Rekap Penjualan" },
-  { key: "pembelian", label: "Finance: Pembelian" },
+  { key: "pembelian", label: "Finance: Purchase Invoice (Pembelian)" },
   { key: "rekap_pembelian", label: "Finance: Rekap Pembelian" },
   { key: "generator_surat_jalan", label: "Surat Jalan: Generator" },
   { key: "list_surat_jalan", label: "Surat Jalan: List" },
@@ -811,9 +834,51 @@ var OPERATIONAL_MODULE_DEFS = [
     readOnlyModule: true,
     restrictedByDefault: true
   },
+  { key: "acc_coa", label: "Accounting 01: Master COA", restrictedByDefault: true },
+  { key: "acc_customer", label: "Accounting 02: Master Customer", restrictedByDefault: true },
+  { key: "acc_vendor", label: "Accounting 03: Master Vendor", restrictedByDefault: true },
+  { key: "acc_sales_invoice", label: "Accounting 04: Sales Invoice", restrictedByDefault: true },
+  {
+    key: "acc_purchase_invoice",
+    label: "Accounting 05: Purchase Invoice",
+    restrictedByDefault: true
+  },
+  { key: "acc_kas_bank", label: "Accounting 06: Kas & Bank", restrictedByDefault: true },
+  { key: "acc_jurnal_umum", label: "Accounting 07: Jurnal Umum", restrictedByDefault: true },
+  { key: "acc_buku_besar", label: "Accounting 08: Buku Besar", restrictedByDefault: true },
+  { key: "acc_rekap_hpp", label: "Accounting 09: Rekap HPP", restrictedByDefault: true },
+  {
+    key: "acc_neraca_lajur",
+    label: "Accounting 10: Neraca Lajur",
+    readOnlyModule: true,
+    restrictedByDefault: true
+  },
+  {
+    key: "acc_laba_rugi",
+    label: "Accounting 11: Laba Rugi",
+    readOnlyModule: true,
+    restrictedByDefault: true
+  },
+  {
+    key: "acc_neraca",
+    label: "Accounting 12: Neraca",
+    readOnlyModule: true,
+    restrictedByDefault: true
+  },
+  {
+    key: "acc_rekonsiliasi_fiskal",
+    label: "Accounting 13: Rekonsiliasi Fiskal",
+    restrictedByDefault: true
+  },
+  {
+    key: "acc_laporan_pajak",
+    label: "Accounting 14: Laporan Pajak",
+    restrictedByDefault: true
+  },
+  { key: "acc_pengaturan", label: "Accounting: Pengaturan Struktur & Pemetaan", restrictedByDefault: true },
   {
     key: "pembukuan",
-    label: "Accounting: Transaksi & Buku Besar",
+    label: "Accounting: Transaksi & Buku Besar (Legacy)",
     restrictedByDefault: true
   }
 ];
@@ -908,6 +973,432 @@ function getModuleCrud(user, module) {
     return def?.readOnlyModule ? { create: false, read: true, update: false, delete: false } : FULL_CRUD;
   }
   return NO_CRUD;
+}
+
+// src/utils/accountingDefaults.ts
+var DEFAULT_NORMAL_BALANCE = {
+  ASET: "DEBIT",
+  KEWAJIBAN: "KREDIT",
+  EKUITAS: "KREDIT",
+  PENDAPATAN: "KREDIT",
+  HPP: "DEBIT",
+  BIAYA: "DEBIT",
+  PENDAPATAN_LAIN: "KREDIT",
+  BIAYA_LAIN: "DEBIT"
+};
+function coa(kode, nama, tipe, kelompok, saldoAwal = 0, kasBank = false) {
+  return {
+    id: `coa-${kode}`,
+    kode,
+    nama,
+    tipe,
+    kelompok,
+    saldoNormal: DEFAULT_NORMAL_BALANCE[tipe],
+    saldoAwal,
+    kasBank,
+    aktif: true,
+    updatedAt: "2026-01-01T00:00:00Z"
+  };
+}
+var DEFAULT_COA = [
+  coa("1101", "Kas Kecil Operasional", "ASET", "Aset Lancar", 25e6, true),
+  coa("1102", "Bank Mandiri KCP Sunter", "ASET", "Aset Lancar", 185e6, true),
+  coa("1103", "Bank BCA Operasional", "ASET", "Aset Lancar", 645e5, true),
+  coa("1201", "Piutang Usaha \u2014 Jasa EMKL", "ASET", "Piutang", 0),
+  coa("1202", "Piutang Karyawan", "ASET", "Piutang", 0),
+  coa("1301", "Uang Muka Vendor", "ASET", "Uang Muka", 0),
+  coa("1302", "PPN Masukan", "ASET", "Pajak Dibayar Dimuka", 0),
+  coa("1303", "PPh 23 Dibayar Dimuka", "ASET", "Pajak Dibayar Dimuka", 0),
+  coa("1304", "PPh 25 Dibayar Dimuka", "ASET", "Pajak Dibayar Dimuka", 0),
+  coa("1401", "Perlengkapan Kantor", "ASET", "Aset Lancar Lainnya", 0),
+  coa("1501", "Peralatan Operasional", "ASET", "Aset Tetap", 0),
+  coa("1502", "Akumulasi Penyusutan Peralatan", "ASET", "Akumulasi Penyusutan", 0),
+  coa("1503", "Kendaraan Operasional", "ASET", "Aset Tetap", 0),
+  coa("1504", "Akumulasi Penyusutan Kendaraan", "ASET", "Akumulasi Penyusutan", 0),
+  coa("2101", "Hutang Usaha \u2014 Vendor", "KEWAJIBAN", "Hutang Lancar", 0),
+  coa("2102", "Hutang Pelayaran & DO", "KEWAJIBAN", "Hutang Lancar", 0),
+  coa("2103", "Hutang Gaji & Tunjangan", "KEWAJIBAN", "Hutang Lancar", 0),
+  coa("2201", "PPN Keluaran", "KEWAJIBAN", "Hutang Pajak", 0),
+  coa("2202", "PPh 23 Dipungut", "KEWAJIBAN", "Hutang Pajak", 0),
+  coa("2203", "PPh 21 Karyawan", "KEWAJIBAN", "Hutang Pajak", 0),
+  coa("2204", "PPh 29 Badan", "KEWAJIBAN", "Hutang Pajak", 0),
+  coa("2301", "Pendapatan Diterima Dimuka", "KEWAJIBAN", "Pendapatan Diterima Dimuka", 0),
+  coa("3101", "Modal Disetor", "EKUITAS", "Modal", 0),
+  coa("3201", "Laba Ditahan", "EKUITAS", "Laba Ditahan", 0),
+  coa("3301", "Ikhtisar Laba Rugi", "EKUITAS", "Laba Ditahan", 0),
+  coa("3401", "Prive / Penarikan Pemilik", "EKUITAS", "Prive", 0),
+  coa("4101", "Pendapatan Jasa Customs Clearance (PPJK)", "PENDAPATAN", "Pendapatan Jasa EMKL", 0),
+  coa("4102", "Pendapatan Trucking & Handling", "PENDAPATAN", "Pendapatan Jasa EMKL", 0),
+  coa("4103", "Pendapatan Reimbursement", "PENDAPATAN", "Pendapatan Jasa EMKL", 0),
+  coa("4104", "Pendapatan Lain-lain", "PENDAPATAN", "Pendapatan Jasa EMKL", 0),
+  coa("5101", "HPP \u2014 Biaya Pelayaran, DO & Port Charges", "HPP", "Biaya Langsung Jasa", 0),
+  coa("5102", "HPP \u2014 Biaya Trucking & Armada", "HPP", "Biaya Langsung Jasa", 0),
+  coa("5103", "HPP \u2014 Biaya Handling & Dokumentasi", "HPP", "Biaya Langsung Jasa", 0),
+  coa("5104", "HPP \u2014 Biaya Storage & Penumpukan", "HPP", "Biaya Langsung Jasa", 0),
+  coa("5105", "HPP \u2014 Bea Masuk, PDRI & Pajak Impor", "HPP", "Biaya Langsung Jasa", 0),
+  coa("5106", "HPP \u2014 Reimbursement ke Vendor", "HPP", "Biaya Langsung Jasa", 0),
+  coa("6101", "Beban Gaji & Tunjangan", "BIAYA", "Beban Operasional", 0),
+  coa("6102", "Beban Sewa Kantor & Gudang", "BIAYA", "Beban Operasional", 0),
+  coa("6103", "Beban Listrik, Air & Internet", "BIAYA", "Beban Operasional", 0),
+  coa("6104", "Beban Telekomunikasi & Komunikasi", "BIAYA", "Beban Operasional", 0),
+  coa("6105", "Beban Transportasi & Perjalanan Dinas", "BIAYA", "Beban Operasional", 0),
+  coa("6106", "Beban Perlengkapan & ATK", "BIAYA", "Beban Operasional", 0),
+  coa("6107", "Beban Penyusutan", "BIAYA", "Beban Operasional", 0),
+  coa("6108", "Beban Jasa Profesional & Perizinan", "BIAYA", "Beban Operasional", 0),
+  coa("6109", "Beban Pelatihan & Sertifikasi", "BIAYA", "Beban Operasional", 0),
+  coa("6110", "Beban Asuransi", "BIAYA", "Beban Operasional", 0),
+  coa("7101", "Pendapatan Bunga Bank", "PENDAPATAN_LAIN", "Pendapatan Lain-lain", 0),
+  coa("7102", "Laba Selisih Kurs", "PENDAPATAN_LAIN", "Pendapatan Lain-lain", 0),
+  coa("8101", "Beban Bunga & Administrasi Bank", "BIAYA_LAIN", "Biaya Lain-lain", 0),
+  coa("8102", "Beban Pajak Final & Denda Pajak", "BIAYA_LAIN", "Biaya Lain-lain", 0),
+  coa("8103", "Rugi Selisih Kurs", "BIAYA_LAIN", "Biaya Lain-lain", 0)
+];
+function party(kode, nama, npwp, alamat, kota, terminHari, akunKode) {
+  return {
+    id: `party-${kode}`,
+    kode,
+    nama,
+    npwp,
+    alamat,
+    kota,
+    kontak: "",
+    telepon: "",
+    email: "",
+    terminHari,
+    akunKode,
+    saldoAwal: 0,
+    aktif: true,
+    updatedAt: "2026-01-01T00:00:00Z"
+  };
+}
+var DEFAULT_CUSTOMERS = [
+  party(
+    "C-0001",
+    "PT. NUSANTARA ELEKTRONIK MAJU",
+    "01.432.891.2-054.000",
+    "Jl. Industri Selatan Blok GG No. 5, Kawasan Industri Jababeka",
+    "Cikarang",
+    30,
+    "1201"
+  ),
+  party(
+    "C-0002",
+    "PT. JAVA MESIN INDUSTRI",
+    "03.671.228.5-614.000",
+    "Jl. Rungkut Industri III No. 62, SIER",
+    "Surabaya",
+    45,
+    "1201"
+  ),
+  party(
+    "C-0003",
+    "PT. SINAR TEKSTIL MANDIRI",
+    "02.119.540.8-503.000",
+    "Jl. Raya Semarang - Kendal KM 12, Kawasan Industri Kendal",
+    "Semarang",
+    30,
+    "1201"
+  )
+];
+var DEFAULT_VENDORS = [
+  party(
+    "V-0001",
+    "PT. ARTHA LOGISTIK PRIMA",
+    "04.221.776.3-017.000",
+    "Jl. Raya Cakung Cilincing No. 88",
+    "Jakarta Utara",
+    30,
+    "2101"
+  ),
+  party(
+    "V-0002",
+    "CV. SURYA TRANS NUSANTARA",
+    "05.883.410.7-608.000",
+    "Jl. Tambak Osowilangun No. 21",
+    "Surabaya",
+    30,
+    "2101"
+  ),
+  party(
+    "V-0003",
+    "COSCO SHIPPING LINES INDONESIA",
+    "06.117.884.9-041.000",
+    "Menara Global Lantai 12, Jl. Jend. Gatot Subroto Kav. 27",
+    "Jakarta Selatan",
+    14,
+    "2102"
+  ),
+  party(
+    "V-0004",
+    "MAERSK INDONESIA",
+    "07.334.209.1-042.000",
+    "Jakarta International Container Terminal Building",
+    "Jakarta Utara",
+    14,
+    "2102"
+  )
+];
+var DEFAULT_HPP_RULES = [
+  {
+    id: "hpp-rule-1",
+    nama: "Pelayaran, DO & Port Charges",
+    aktif: true,
+    matchField: "kategori",
+    matchOperator: "MENGANDUNG",
+    matchValue: "Pelayaran",
+    coaKode: "5101",
+    coaNama: "HPP \u2014 Biaya Pelayaran, DO & Port Charges",
+    prioritas: 1,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "hpp-rule-2",
+    nama: "Trucking & Armada",
+    aktif: true,
+    matchField: "kategori",
+    matchOperator: "MENGANDUNG",
+    matchValue: "Trucking",
+    coaKode: "5102",
+    coaNama: "HPP \u2014 Biaya Trucking & Armada",
+    prioritas: 2,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "hpp-rule-3",
+    nama: "Handling & Dokumentasi",
+    aktif: true,
+    matchField: "kategori",
+    matchOperator: "MENGANDUNG",
+    matchValue: "Handling",
+    coaKode: "5103",
+    coaNama: "HPP \u2014 Biaya Handling & Dokumentasi",
+    prioritas: 3,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "hpp-rule-4",
+    nama: "Storage & Penumpukan",
+    aktif: true,
+    matchField: "kategori",
+    matchOperator: "MENGANDUNG",
+    matchValue: "Storage",
+    coaKode: "5104",
+    coaNama: "HPP \u2014 Biaya Storage & Penumpukan",
+    prioritas: 4,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "hpp-rule-5",
+    nama: "Bea Masuk & PDRI",
+    aktif: true,
+    matchField: "kategori",
+    matchOperator: "MENGANDUNG",
+    matchValue: "Bea Masuk",
+    coaKode: "5105",
+    coaNama: "HPP \u2014 Bea Masuk, PDRI & Pajak Impor",
+    prioritas: 5,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "hpp-rule-6",
+    nama: "Reimbursement",
+    aktif: true,
+    matchField: "kategori",
+    matchOperator: "MENGANDUNG",
+    matchValue: "Reimbursement",
+    coaKode: "5106",
+    coaNama: "HPP \u2014 Reimbursement ke Vendor",
+    prioritas: 6,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "hpp-rule-7",
+    nama: "Gaji & Tunjangan (bukan HPP)",
+    aktif: true,
+    matchField: "kategori",
+    matchOperator: "MENGANDUNG",
+    matchValue: "Gaji",
+    coaKode: "6101",
+    coaNama: "Beban Gaji & Tunjangan",
+    prioritas: 7,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "hpp-rule-8",
+    nama: "Operasional Lapangan",
+    aktif: true,
+    matchField: "kategori",
+    matchOperator: "MENGANDUNG",
+    matchValue: "Operasional",
+    coaKode: "6106",
+    coaNama: "Beban Perlengkapan & ATK",
+    prioritas: 8,
+    updatedAt: "2026-01-01T00:00:00Z"
+  }
+];
+var DEFAULT_TAX_PROFILES = [
+  {
+    id: "tax-1",
+    kode: "PPN-OUT",
+    nama: "PPN Keluaran 11%",
+    jenis: "PPN_KELUARAN",
+    tarif: 11,
+    coaKode: "2201",
+    coaNama: "PPN Keluaran",
+    deskripsi: "PPN atas penyerahan jasa EMKL kepada customer",
+    aktif: true,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "tax-2",
+    kode: "PPN-IN",
+    nama: "PPN Masukan 11%",
+    jenis: "PPN_MASUKAN",
+    tarif: 11,
+    coaKode: "1302",
+    coaNama: "PPN Masukan",
+    deskripsi: "PPN atas perolehan barang/jasa dari vendor",
+    aktif: true,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "tax-3",
+    kode: "PPH23-POT",
+    nama: "PPh 23 Dipotong Customer (2%)",
+    jenis: "PPH_23_DIPOTONG",
+    tarif: 2,
+    coaKode: "1303",
+    coaNama: "PPh 23 Dibayar Dimuka",
+    deskripsi: "PPh 23 yang dipotong customer atas jasa kita",
+    aktif: true,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "tax-4",
+    kode: "PPH23-PUNG",
+    nama: "PPh 23 Dipungut dari Vendor (2%)",
+    jenis: "PPH_23_DIPUNGUT",
+    tarif: 2,
+    coaKode: "2202",
+    coaNama: "PPh 23 Dipungut",
+    deskripsi: "PPh 23 yang kita potong atas jasa vendor",
+    aktif: true,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "tax-5",
+    kode: "PPH21",
+    nama: "PPh 21 Karyawan",
+    jenis: "PPH_21",
+    tarif: 5,
+    coaKode: "2203",
+    coaNama: "PPh 21 Karyawan",
+    deskripsi: "Pemotongan PPh 21 atas penghasilan karyawan",
+    aktif: true,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "tax-6",
+    kode: "PPH42",
+    nama: "PPh 4 ayat (2) Final",
+    jenis: "PPH_4_2",
+    tarif: 10,
+    coaKode: "8102",
+    coaNama: "Beban Pajak Final & Denda Pajak",
+    deskripsi: "PPh final atas sewa/pengalihan hak atas tanah & bangunan",
+    aktif: true,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "tax-7",
+    kode: "PPH25",
+    nama: "PPh 25 Angsuran Bulanan",
+    jenis: "PPH_25",
+    tarif: 22,
+    coaKode: "1304",
+    coaNama: "PPh 25 Dibayar Dimuka",
+    deskripsi: "Angsuran PPh 25 bulanan",
+    aktif: true,
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "tax-8",
+    kode: "PPH29",
+    nama: "PPh 29 Badan Kurang Bayar",
+    jenis: "PPH_29",
+    tarif: 22,
+    coaKode: "2204",
+    coaNama: "PPh 29 Badan",
+    deskripsi: "PPh badan kurang bayar akhir tahun",
+    aktif: true,
+    updatedAt: "2026-01-01T00:00:00Z"
+  }
+];
+var DEFAULT_FISCAL_ADJUSTMENTS = [
+  {
+    id: "fiskal-1",
+    nama: "Beban Jamuan & Entertain Tanpa Daftar Nominatif",
+    jenis: "KOREKSI_POSITIF",
+    coaKode: "6105",
+    coaNama: "Beban Transportasi & Perjalanan Dinas",
+    nominal: 0,
+    keterangan: "Koreksi positif sesuai Pasal 6 & 9 UU PPh",
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "fiskal-2",
+    nama: "Penyusutan Kendaraan Non-Komersial",
+    jenis: "KOREKSI_POSITIF",
+    coaKode: "6107",
+    coaNama: "Beban Penyusutan",
+    nominal: 0,
+    keterangan: "Pembebanan penyusutan di atas tarif fiskal",
+    updatedAt: "2026-01-01T00:00:00Z"
+  },
+  {
+    id: "fiskal-3",
+    nama: "Penghasilan Bunga Bank (PPh Final)",
+    jenis: "KOREKSI_NEGATIF",
+    coaKode: "7101",
+    coaNama: "Pendapatan Bunga Bank",
+    nominal: 0,
+    keterangan: "Penghasilan yang sudah dikenakan PPh final dikeluarkan dari DPP",
+    updatedAt: "2026-01-01T00:00:00Z"
+  }
+];
+var DEFAULT_ACCOUNTING_DEFAULT_ACCOUNTS = {
+  piutangUsaha: "1201",
+  hutangUsaha: "2101",
+  ppnKeluaran: "2201",
+  ppnMasukan: "1302",
+  pph23Dipungut: "2202",
+  pendapatanJasa: "4101",
+  hppJasa: "5101",
+  kas: "1101",
+  bank: "1102",
+  labaDitahan: "3201",
+  modal: "3101",
+  biayaOperasional: "6101"
+};
+function createDefaultAccountingConfig() {
+  return {
+    coa: DEFAULT_COA.map((a) => ({ ...a })),
+    customers: DEFAULT_CUSTOMERS.map((p) => ({ ...p })),
+    vendors: DEFAULT_VENDORS.map((p) => ({ ...p })),
+    cashBank: [],
+    journals: [],
+    hppRules: DEFAULT_HPP_RULES.map((r) => ({ ...r })),
+    taxProfiles: DEFAULT_TAX_PROFILES.map((t) => ({ ...t })),
+    fiscalAdjustments: DEFAULT_FISCAL_ADJUSTMENTS.map((f) => ({ ...f })),
+    defaultAccounts: { ...DEFAULT_ACCOUNTING_DEFAULT_ACCOUNTS },
+    fiscal: {
+      tahunPajak: (/* @__PURE__ */ new Date()).getFullYear(),
+      tarifPphBadan: 22,
+      ppnTarif: 11,
+      metodeHpp: "FULL_COSTING"
+    },
+    updatedAt: "2026-01-01T00:00:00Z"
+  };
 }
 
 // src/utils/seedData.ts
@@ -1922,7 +2413,8 @@ function createInitialSnapshot() {
         createdAt: "2026-12-11T10:15:00Z",
         updatedAt: "2026-12-11T10:15:00Z"
       }
-    ]
+    ],
+    accounting: createDefaultAccountingConfig()
   };
 }
 
@@ -2088,6 +2580,48 @@ function buildInvoiceTaxOptions(existing) {
   }
   return defaults;
 }
+function buildAccountingConfig(existing) {
+  const defaults = createDefaultAccountingConfig();
+  if (!existing || typeof existing !== "object") return defaults;
+  const arr = (value, fallback) => Array.isArray(value) ? value : fallback;
+  const str = (value, fallback) => typeof value === "string" && value.trim() ? value : fallback;
+  const num = (value, fallback) => typeof value === "number" && Number.isFinite(value) ? value : fallback;
+  const bool = (value, fallback) => typeof value === "boolean" ? value : fallback;
+  return {
+    coa: arr(existing.coa, defaults.coa).map((a) => ({
+      ...a,
+      id: str(a.id, `coa-${a.kode}`),
+      saldoAwal: num(a.saldoAwal, 0),
+      kasBank: bool(a.kasBank, false),
+      aktif: bool(a.aktif, true),
+      updatedAt: str(a.updatedAt, defaults.updatedAt)
+    })),
+    customers: arr(existing.customers, defaults.customers),
+    vendors: arr(existing.vendors, defaults.vendors),
+    cashBank: arr(existing.cashBank, []),
+    journals: arr(existing.journals, []).map((j) => ({
+      ...j,
+      lines: arr(j.lines, [])
+    })),
+    hppRules: arr(existing.hppRules, defaults.hppRules).map((r) => ({
+      ...r,
+      prioritas: num(r.prioritas, 100),
+      aktif: bool(r.aktif, true)
+    })),
+    taxProfiles: arr(existing.taxProfiles, defaults.taxProfiles).map((t) => ({
+      ...t,
+      tarif: num(t.tarif, 0),
+      aktif: bool(t.aktif, true)
+    })),
+    fiscalAdjustments: arr(existing.fiscalAdjustments, defaults.fiscalAdjustments).map((f) => ({
+      ...f,
+      nominal: num(f.nominal, 0)
+    })),
+    defaultAccounts: { ...defaults.defaultAccounts, ...existing.defaultAccounts ?? {} },
+    fiscal: { ...defaults.fiscal, ...existing.fiscal ?? {} },
+    updatedAt: str(existing.updatedAt, defaults.updatedAt)
+  };
+}
 function normalizeLoadedDatabase(parsed) {
   const baseSnapshot = createInitialSnapshot();
   const shipments = Array.isArray(parsed.shipments) ? parsed.shipments : baseSnapshot.shipments;
@@ -2110,6 +2644,7 @@ function normalizeLoadedDatabase(parsed) {
     },
     accountingAccounts: Array.isArray(parsed.accountingAccounts) ? parsed.accountingAccounts : baseSnapshot.accountingAccounts,
     accountingEntries: Array.isArray(parsed.accountingEntries) ? parsed.accountingEntries : baseSnapshot.accountingEntries,
+    accounting: buildAccountingConfig(parsed.accounting),
     users: Array.isArray(parsed.users) ? parsed.users : []
   };
 }
@@ -2529,6 +3064,19 @@ async function writeDatabaseToMysql(pool, db2) {
     );
     await batchReplaceTable(
       conn,
+      "cms_accounting_config",
+      ["id", "payload_json", "updated_at", "sort_order"],
+      [
+        [
+          "accounting-config",
+          JSON.stringify(db2.accounting ?? createDefaultAccountingConfig()),
+          db2.accounting?.updatedAt || nowIso,
+          0
+        ]
+      ]
+    );
+    await batchReplaceTable(
+      conn,
       "cms_activity_logs",
       [
         "id",
@@ -2652,6 +3200,10 @@ async function loadDatabaseFromMysql(pool) {
   const accountingEntries = accEntRows.map(
     (r) => JSON.parse(String(r.payload_json))
   );
+  const [accCfgRows] = await pool.query(
+    "SELECT payload_json FROM cms_accounting_config ORDER BY sort_order ASC LIMIT 1"
+  );
+  const accounting = accCfgRows.length ? JSON.parse(String(accCfgRows[0].payload_json)) : void 0;
   const [logRows] = await pool.query(
     "SELECT id, timestamp, date_str, time_str, username, user_name, role, module, action, details FROM cms_activity_logs ORDER BY sort_order ASC"
   );
@@ -2678,6 +3230,7 @@ async function loadDatabaseFromMysql(pool) {
     alamatPenagihan,
     accountingAccounts,
     accountingEntries,
+    accounting,
     activityLogs,
     users
   });
@@ -2801,6 +3354,7 @@ async function getDatabaseStatus(db2) {
     cms_alamat_penagihan: db2.alamatPenagihan.length,
     cms_accounting_accounts: (db2.accountingAccounts || []).length,
     cms_accounting_entries: (db2.accountingEntries || []).length,
+    cms_accounting_config: db2.accounting ? 1 : 0,
     cms_activity_logs: db2.activityLogs.length
   };
   if (mysqlConfig && !mysqlPool) {
@@ -2915,6 +3469,26 @@ function resolveInvoiceRecordKind(inv) {
   return inv.recordKind === "PURCHASE" ? "PURCHASE" : "SALE";
 }
 
+// src/utils/accounting.ts
+var ACCOUNTING_SHEET_DEFS = [
+  { key: "acc_coa", no: "01", title: "Master COA", subtitle: "Daftar kode akun", group: "MASTER", icon: "\u{1F4D2}" },
+  { key: "acc_customer", no: "02", title: "Master Customer", subtitle: "Data pelanggan", group: "MASTER", icon: "\u{1F465}" },
+  { key: "acc_vendor", no: "03", title: "Master Vendor", subtitle: "Data pemasok", group: "MASTER", icon: "\u{1F3ED}" },
+  { key: "acc_sales_invoice", no: "04", title: "Sales Invoice", subtitle: "Tagihan pelanggan", group: "TRANSAKSI", icon: "\u{1F9FE}" },
+  { key: "acc_purchase_invoice", no: "05", title: "Purchase Invoice", subtitle: "Tagihan vendor", group: "TRANSAKSI", icon: "\u{1F4E5}" },
+  { key: "acc_kas_bank", no: "06", title: "Kas & Bank", subtitle: "Penerimaan dan pembayaran", group: "TRANSAKSI", icon: "\u{1F3E6}" },
+  { key: "acc_jurnal_umum", no: "07", title: "Jurnal Umum", subtitle: "Pencatatan transaksi", group: "TRANSAKSI", icon: "\u270D\uFE0F" },
+  { key: "acc_buku_besar", no: "08", title: "Buku Besar", subtitle: "Mutasi setiap akun", group: "LAPORAN", icon: "\u{1F4DA}" },
+  { key: "acc_rekap_hpp", no: "09", title: "Rekap HPP", subtitle: "Biaya per nomor JO", group: "LAPORAN", icon: "\u{1F4E6}" },
+  { key: "acc_neraca_lajur", no: "10", title: "Neraca Lajur", subtitle: "Kertas kerja akuntansi", group: "LAPORAN", icon: "\u{1F5C2}\uFE0F" },
+  { key: "acc_laba_rugi", no: "11", title: "Laba Rugi", subtitle: "Laporan komersial", group: "LAPORAN", icon: "\u{1F4C8}" },
+  { key: "acc_neraca", no: "12", title: "Neraca", subtitle: "Posisi keuangan", group: "LAPORAN", icon: "\u2696\uFE0F" },
+  { key: "acc_rekonsiliasi_fiskal", no: "13", title: "Rekonsiliasi Fiskal", subtitle: "Koreksi fiskal", group: "LAPORAN", icon: "\u{1F501}" },
+  { key: "acc_laporan_pajak", no: "14", title: "Laporan Pajak", subtitle: "Perhitungan pajak", group: "LAPORAN", icon: "\u{1F3DB}\uFE0F" },
+  { key: "acc_pengaturan", no: "15", title: "Pengaturan Struktur", subtitle: "Kustomisasi & pemetaan", group: "PENGATURAN", icon: "\u2699\uFE0F" }
+];
+var ACCOUNTING_MODULE_KEYS = ACCOUNTING_SHEET_DEFS.map((s) => s.key);
+
 // server.ts
 dotenv.config();
 var SESSION_TTL_MS = 1e3 * 60 * 60 * 12;
@@ -2931,8 +3505,10 @@ var ALL_PERMISSIONS = [
   "list_surat_jalan",
   "alamat_gudang",
   "alamat_penagihan",
+  "excel_import_export",
   "dashboard_pembukuan",
   "pembukuan",
+  ...ACCOUNTING_MODULE_KEYS,
   "manajemen_user",
   "pengaturan_cms"
 ];
@@ -2948,7 +3524,8 @@ var ADMIN_PERMISSIONS = [
   "generator_surat_jalan",
   "list_surat_jalan",
   "alamat_gudang",
-  "alamat_penagihan"
+  "alamat_penagihan",
+  "excel_import_export"
 ];
 var USER_DEFAULT_PERMISSIONS = [
   "dashboard",
@@ -3110,6 +3687,12 @@ function checkCollectionCrudDiff(user, modules, currentItems, nextItems) {
       if (!canDelete) return "Anda tidak memiliki izin Delete (Hapus) pada modul ini.";
     }
   }
+  return null;
+}
+function checkObjectCrudDiff(user, module, currentValue, nextValue) {
+  if (JSON.stringify(currentValue) === JSON.stringify(nextValue)) return null;
+  const crud = getModuleCrud(user, module);
+  if (!crud.update) return "Anda tidak memiliki izin Update (Ubah) pada modul ini.";
   return null;
 }
 function requireAuth(req, res, next) {
@@ -3997,6 +4580,58 @@ app.put("/api/accounting", requireAuth, async (req, res, next) => {
       invoices: db.invoices,
       activityLogs: db.activityLogs
     });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/accounting/config", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    const body = req.body;
+    if (!body?.config || typeof body.config !== "object") {
+      res.status(400).json({ error: "Struktur pembukuan tidak valid." });
+      return;
+    }
+    const next2 = buildAccountingConfig({ ...db.accounting, ...body.config });
+    const current = db.accounting ?? buildAccountingConfig(void 0);
+    const sections = [
+      { key: "coa", module: "acc_coa" },
+      { key: "customers", module: "acc_customer" },
+      { key: "vendors", module: "acc_vendor" },
+      { key: "cashBank", module: "acc_kas_bank" },
+      { key: "journals", module: "acc_jurnal_umum" },
+      { key: "hppRules", module: "acc_pengaturan" },
+      { key: "taxProfiles", module: "acc_pengaturan" },
+      { key: "fiscalAdjustments", module: "acc_rekonsiliasi_fiskal" },
+      { key: "defaultAccounts", module: "acc_pengaturan" },
+      { key: "fiscal", module: "acc_pengaturan" }
+    ];
+    for (const section of sections) {
+      const currentList = current[section.key];
+      const nextList = next2[section.key];
+      if (JSON.stringify(currentList) === JSON.stringify(nextList)) continue;
+      const items = Array.isArray(currentList) && Array.isArray(nextList) ? checkCollectionCrudDiff(
+        actor,
+        [section.module],
+        currentList,
+        nextList
+      ) : null;
+      const err = items ?? checkObjectCrudDiff(actor, section.module, currentList, nextList);
+      if (err) {
+        res.status(403).json({ error: err });
+        return;
+      }
+    }
+    next2.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+    db.accounting = next2;
+    appendLog(
+      actor,
+      "Accounting",
+      body.action || "UPDATE",
+      body.details || "Memperbarui struktur pembukuan accounting 14 sheet"
+    );
+    await saveDatabase();
+    res.json({ accounting: db.accounting, activityLogs: db.activityLogs });
   } catch (err) {
     next(err);
   }

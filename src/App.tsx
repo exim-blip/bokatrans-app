@@ -56,6 +56,31 @@ const KepabeananView = lazy(() =>
 const PembukuanView = lazy(() =>
   import('./components/PembukuanView.tsx').then((m) => ({ default: m.PembukuanView }))
 );
+const AccountingMasterView = lazy(() =>
+  import('./components/accounting/AccountingMasterView.tsx').then((m) => ({
+    default: m.AccountingMasterView,
+  }))
+);
+const AccountingTransactionView = lazy(() =>
+  import('./components/accounting/AccountingTransactionView.tsx').then((m) => ({
+    default: m.AccountingTransactionView,
+  }))
+);
+const AccountingJournalView = lazy(() =>
+  import('./components/accounting/AccountingJournalView.tsx').then((m) => ({
+    default: m.AccountingJournalView,
+  }))
+);
+const AccountingReportView = lazy(() =>
+  import('./components/accounting/AccountingReportView.tsx').then((m) => ({
+    default: m.AccountingReportView,
+  }))
+);
+const AccountingSettingsView = lazy(() =>
+  import('./components/accounting/AccountingSettingsView.tsx').then((m) => ({
+    default: m.AccountingSettingsView,
+  }))
+);
 const PlanShipmentView = lazy(() =>
   import('./components/PlanShipmentView.tsx').then((m) => ({ default: m.PlanShipmentView }))
 );
@@ -67,6 +92,7 @@ const UserManagementView = lazy(() =>
 );
 import type {
   AccountingAccount,
+  AccountingConfig,
   AccountingEntry,
   AlamatGudang,
   AlamatPenagihan,
@@ -89,11 +115,30 @@ import type {
   UserAccount,
 } from './types.ts';
 import { formatDateId, getDaysUntilEta } from './utils/formatters.ts';
+import {
+  ACCOUNTING_GROUP_LABEL,
+  ACCOUNTING_SHEET_DEFS,
+  type AccountingSheetGroup,
+} from './utils/accounting.ts';
 import { getModuleCrud, OPERATIONAL_MODULE_DEFS } from './utils/permissions.ts';
 import { createInitialSnapshot } from './utils/seedData.ts';
 import { EXCEL_TEMPLATES } from './utils/excelTemplates.ts';
 
-type MenuGroupKey = 'job_control' | 'finance' | 'pembukuan' | 'surat_jalan' | 'alamat' | 'admin';
+type MenuGroupKey =
+  | 'job_control'
+  | 'finance'
+  | 'accounting'
+  | 'pembukuan'
+  | 'surat_jalan'
+  | 'alamat'
+  | 'admin';
+
+const ACCOUNTING_SHEET_GROUPS: AccountingSheetGroup[] = [
+  'MASTER',
+  'TRANSAKSI',
+  'LAPORAN',
+  'PENGATURAN',
+];
 const AUTH_TOKEN_STORAGE_KEY = 'bokatrans.auth-token';
 
 // Requests abort after this delay so a stalled database surfaces a clear timeout message.
@@ -664,6 +709,7 @@ export default function App() {
   const [openGroups, setOpenGroups] = useState<Record<MenuGroupKey, boolean>>({
     job_control: false,
     finance: false,
+    accounting: false,
     pembukuan: false,
     surat_jalan: false,
     alamat: false,
@@ -1110,6 +1156,28 @@ export default function App() {
     );
   }
 
+  if (!authChecked || sessionRestoring) {
+    return (
+      <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center text-sm font-medium">
+        Memuat sistem...
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return (
+      <LoginScreen
+        needsBootstrap={needsBootstrap}
+        serverReachable={serverReachable}
+        onRetryConnection={checkAuthStatus}
+        externalNotice={authNotice}
+        appTitle={snapshot.settings.appTitle}
+        appLogoUrl={snapshot.settings.appLogoUrl}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
+  }
+
   const navBtnClass = (active: boolean) =>
     `w-full text-left px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-2.5 transition-colors cursor-pointer ${
       active
@@ -1123,6 +1191,10 @@ export default function App() {
         ? 'bg-blue-600/20 text-blue-300 font-semibold'
         : 'text-slate-400 hover:bg-slate-800/70 hover:text-slate-100'
     }`;
+
+  const accountingSheets = ACCOUNTING_SHEET_DEFS.filter((s) => canAccess(s.key));
+  const accountingConfig = snapshot.accounting ?? createInitialSnapshot().accounting!;
+  const accountingSheetKey = ACCOUNTING_SHEET_DEFS.find((s) => s.key === activePage)?.key ?? null;
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 text-slate-900 pb-10">
@@ -1629,7 +1701,59 @@ export default function App() {
               </div>
             )}
 
-            {/* Accounting Group */}
+            {/* Accounting Group — 15 sheet Excel-style EMKL bookkeeping */}
+            {accountingSheets.some((s) => canAccess(s.key)) && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup('accounting')}
+                  className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span>Accounting</span>
+                  </span>
+                  {openGroups.accounting ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+                {openGroups.accounting && (
+                  <div className="mt-1 space-y-2">
+                    {ACCOUNTING_SHEET_GROUPS.map((group) => {
+                      const items = accountingSheets.filter((s) => s.group === group);
+                      if (items.length === 0) return null;
+                      return (
+                        <div key={group}>
+                          <p className="pl-9 pr-3 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                            {ACCOUNTING_GROUP_LABEL[group]}
+                          </p>
+                          <div className="space-y-0.5">
+                            {items.map((s) => (
+                              <button
+                                key={s.key}
+                                type="button"
+                                onClick={() => handleNavigate(s.key)}
+                                className={subNavBtnClass(activePage === s.key)}
+                                title={s.subtitle}
+                              >
+                                <span className="font-mono text-[10px] text-slate-500 mr-1.5">
+                                  {s.no}
+                                </span>
+                                {s.title}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Legacy Buku Kas Group */}
             {canAccess('pembukuan') && (
               <div className="pt-1">
                 <button
@@ -1638,8 +1762,8 @@ export default function App() {
                   className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
                 >
                   <span className="flex items-center gap-2.5">
-                    <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Accounting</span>
+                    <Wallet className="w-4 h-4 text-slate-400 shrink-0" />
+                    <span>Accounting (Legacy)</span>
                   </span>
                   {openGroups.pembukuan ? (
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
@@ -2852,6 +2976,212 @@ export default function App() {
                     );
                   }}
                 />
+              )}
+
+              {accountingSheetKey && canAccess(accountingSheetKey) && (
+                <Suspense
+                  fallback={
+                    <div className="p-10 text-center text-xs text-slate-500">
+                      Memuat sheet akuntansi…
+                    </div>
+                  }
+                >
+                  {(accountingSheetKey === 'acc_coa' ||
+                    accountingSheetKey === 'acc_customer' ||
+                    accountingSheetKey === 'acc_vendor') && (
+                    <AccountingMasterView
+                      sheet={accountingSheetKey}
+                      config={accountingConfig}
+                      crud={getModuleCrud(currentUser, accountingSheetKey)}
+                      onSaveCoa={async (next, action, details) => {
+                        await mutateEndpoint<{
+                          accounting: AccountingConfig;
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>('/api/accounting/config', { config: { coa: next }, action, details }, (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            accounting: d.accounting,
+                            activityLogs: d.activityLogs,
+                          }))
+                        );
+                      }}
+                      onSaveParty={async (kind, next, action, details) => {
+                        await mutateEndpoint<{
+                          accounting: AccountingConfig;
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/accounting/config',
+                          {
+                            config: kind === 'CUSTOMER' ? { customers: next } : { vendors: next },
+                            action,
+                            details,
+                          },
+                          (d) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              accounting: d.accounting,
+                              activityLogs: d.activityLogs,
+                            }))
+                        );
+                      }}
+                    />
+                  )}
+
+                  {(accountingSheetKey === 'acc_sales_invoice' ||
+                    accountingSheetKey === 'acc_purchase_invoice' ||
+                    accountingSheetKey === 'acc_kas_bank') && (
+                    <AccountingTransactionView
+                      sheet={accountingSheetKey}
+                      config={accountingConfig}
+                      settings={snapshot.settings}
+                      shipments={snapshot.shipments}
+                      planShipments={snapshot.planShipments}
+                      alamatPenagihan={snapshot.alamatPenagihan}
+                      alamatGudang={snapshot.alamatGudang}
+                      invoices={snapshot.invoices}
+                      currentUserName={currentUser.name}
+                      generatorCrud={getModuleCrud(
+                        currentUser,
+                        accountingSheetKey === 'acc_sales_invoice' ? 'penjualan' : 'pembelian'
+                      )}
+                      listCrud={getModuleCrud(
+                        currentUser,
+                        accountingSheetKey === 'acc_sales_invoice' ? 'rekap_penjualan' : 'rekap_pembelian'
+                      )}
+                      crud={getModuleCrud(currentUser, accountingSheetKey)}
+                      onSaveInvoices={async (nextItems, nextShipments, action, details) => {
+                        await mutateEndpoint<{
+                          invoices: InvoiceRecord[];
+                          shipments: Shipment[];
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/invoices',
+                          {
+                            items: nextItems,
+                            shipments: nextShipments,
+                            action,
+                            details,
+                          },
+                          (d) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              invoices: d.invoices,
+                              shipments: d.shipments,
+                              activityLogs: d.activityLogs,
+                            }))
+                        );
+                      }}
+                      onSaveTaxOptions={async (nextTaxOptions) => {
+                        await mutateEndpoint<{
+                          settings: CmsSettings;
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>('/api/invoices/tax-options', { taxOptions: nextTaxOptions }, (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            settings: d.settings,
+                            activityLogs: d.activityLogs,
+                          }))
+                        );
+                      }}
+                      onSaveNoteOptions={async (nextNoteOptions) => {
+                        await mutateEndpoint<{
+                          settings: CmsSettings;
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>('/api/invoices/note-options', { noteOptions: nextNoteOptions }, (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            settings: d.settings,
+                            activityLogs: d.activityLogs,
+                          }))
+                        );
+                      }}
+                      onSaveServiceOptions={async (nextServiceOptions) => {
+                        await mutateEndpoint<{
+                          settings: CmsSettings;
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>('/api/invoices/service-options', { serviceOptions: nextServiceOptions }, (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            settings: d.settings,
+                            activityLogs: d.activityLogs,
+                          }))
+                        );
+                      }}
+                      onSwitchMode={() => {}}
+                      onSaveCashBank={async (next, action, details) => {
+                        await mutateEndpoint<{
+                          accounting: AccountingConfig;
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/accounting/config',
+                          { config: { cashBank: next }, action, details },
+                          (d) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              accounting: d.accounting,
+                              activityLogs: d.activityLogs,
+                            }))
+                        );
+                      }}
+                    />
+                  )}
+
+                  {accountingSheetKey === 'acc_jurnal_umum' && (
+                    <AccountingJournalView
+                      config={accountingConfig}
+                      invoices={snapshot.invoices}
+                      crud={getModuleCrud(currentUser, 'acc_jurnal_umum')}
+                      onSaveJournals={async (next, action, details) => {
+                        await mutateEndpoint<{
+                          accounting: AccountingConfig;
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/accounting/config',
+                          { config: { journals: next }, action, details },
+                          (d) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              accounting: d.accounting,
+                              activityLogs: d.activityLogs,
+                            }))
+                        );
+                      }}
+                    />
+                  )}
+
+                  {(accountingSheetKey === 'acc_buku_besar' ||
+                    accountingSheetKey === 'acc_rekap_hpp' ||
+                    accountingSheetKey === 'acc_neraca_lajur' ||
+                    accountingSheetKey === 'acc_laba_rugi' ||
+                    accountingSheetKey === 'acc_neraca' ||
+                    accountingSheetKey === 'acc_rekonsiliasi_fiskal' ||
+                    accountingSheetKey === 'acc_laporan_pajak') && (
+                    <AccountingReportView
+                      sheet={accountingSheetKey}
+                      config={accountingConfig}
+                      invoices={snapshot.invoices}
+                    />
+                  )}
+
+                  {accountingSheetKey === 'acc_pengaturan' && (
+                    <AccountingSettingsView
+                      config={accountingConfig}
+                      crud={getModuleCrud(currentUser, 'acc_pengaturan')}
+                      onSave={async (patch, details) => {
+                        await mutateEndpoint<{
+                          accounting: AccountingConfig;
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>('/api/accounting/config', { config: patch, details }, (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            accounting: d.accounting,
+                            activityLogs: d.activityLogs,
+                          }))
+                        );
+                      }}
+                    />
+                  )}
+                </Suspense>
               )}
 
               {activePage === 'manajemen_user' && currentUser.role === 'super_admin' && (

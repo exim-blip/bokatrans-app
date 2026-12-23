@@ -14,6 +14,21 @@ export type ModulePermission =
   | 'alamat_gudang'
   | 'alamat_penagihan'
   | 'excel_import_export'
+  | 'acc_coa'
+  | 'acc_customer'
+  | 'acc_vendor'
+  | 'acc_sales_invoice'
+  | 'acc_purchase_invoice'
+  | 'acc_kas_bank'
+  | 'acc_jurnal_umum'
+  | 'acc_buku_besar'
+  | 'acc_rekap_hpp'
+  | 'acc_neraca_lajur'
+  | 'acc_laba_rugi'
+  | 'acc_neraca'
+  | 'acc_rekonsiliasi_fiskal'
+  | 'acc_laporan_pajak'
+  | 'acc_pengaturan'
   | 'dashboard_pembukuan'
   | 'pembukuan'
   | 'manajemen_user'
@@ -418,6 +433,199 @@ export interface AccountingEntry {
   updatedAt: string;
 }
 
+// ===========================================================================
+// ACCOUNTING — Sistem Pembukuan EMKL (Excel-style, 14 sheet)
+// ===========================================================================
+
+export type CoaAccountType =
+  | 'ASET'
+  | 'KEWAJIBAN'
+  | 'EKUITAS'
+  | 'PENDAPATAN'
+  | 'HPP'
+  | 'BIAYA'
+  | 'PENDAPATAN_LAIN'
+  | 'BIAYA_LAIN';
+
+export type CoaNormalBalance = 'DEBIT' | 'KREDIT';
+
+export interface CoaAccount {
+  id: string;
+  kode: string;
+  nama: string;
+  tipe: CoaAccountType;
+  kelompok: string;
+  saldoNormal: CoaNormalBalance;
+  saldoAwal?: number;
+  kasBank?: boolean;
+  aktif: boolean;
+  catatan?: string;
+  updatedAt: string;
+}
+
+export interface AccountingParty {
+  id: string;
+  kode: string;
+  nama: string;
+  npwp: string;
+  alamat: string;
+  kota?: string;
+  kontak?: string;
+  telepon?: string;
+  email?: string;
+  terminHari: number;
+  akunKode?: string;
+  saldoAwal?: number;
+  aktif: boolean;
+  catatan?: string;
+  updatedAt: string;
+}
+
+export type CashBankJenis = 'PENERIMAAN' | 'PENGELUARAN' | 'TRANSFER';
+
+export interface CashBankTransaction {
+  id: string;
+  noBukti: string;
+  tanggal: string;
+  jenis: CashBankJenis;
+  coaKode: string;
+  coaNama: string;
+  coaTujuanKode?: string;
+  coaTujuanNama?: string;
+  coaLawanKode?: string;
+  coaLawanNama?: string;
+  nominal: number;
+  metode: AccountingPaymentMethod;
+  pihak: string;
+  noInvoice?: string;
+  noOrder?: string;
+  uraian: string;
+  referensi?: string;
+  catatan?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface JournalLine {
+  id: string;
+  coaKode: string;
+  coaNama: string;
+  debit: number;
+  kredit: number;
+  keterangan?: string;
+}
+
+export type JournalEntryType =
+  | 'UMUM'
+  | 'PENJUALAN'
+  | 'PEMBELIAN'
+  | 'KAS_BANK'
+  | 'HPP'
+  | 'PENYESUAIAN';
+
+export interface JournalEntry {
+  id: string;
+  noBukti: string;
+  tanggal: string;
+  tipe: JournalEntryType;
+  referensi?: string;
+  noOrder?: string;
+  uraian: string;
+  lines: JournalLine[];
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type HppMatchField = 'kategori' | 'deskripsi' | 'coaKode' | 'vendor' | 'noOrder';
+export type HppMatchOperator = 'MENGANDUNG' | 'SAMA_DENGAN' | 'DIAWALI';
+
+export interface HppMappingRule {
+  id: string;
+  nama: string;
+  aktif: boolean;
+  matchField: HppMatchField;
+  matchOperator: HppMatchOperator;
+  matchValue: string;
+  coaKode: string;
+  coaNama: string;
+  prioritas: number;
+  updatedAt: string;
+}
+
+export type TaxProfileJenis =
+  | 'PPN_KELUARAN'
+  | 'PPN_MASUKAN'
+  | 'PPH_23_DIPUNGUT'
+  | 'PPH_23_DIPOTONG'
+  | 'PPH_21'
+  | 'PPH_4_2'
+  | 'PPH_25'
+  | 'PPH_29';
+
+export interface TaxProfile {
+  id: string;
+  kode: string;
+  nama: string;
+  jenis: TaxProfileJenis;
+  tarif: number;
+  coaKode: string;
+  coaNama: string;
+  deskripsi?: string;
+  aktif: boolean;
+  updatedAt: string;
+}
+
+export type FiscalAdjustmentJenis = 'KOREKSI_POSITIF' | 'KOREKSI_NEGATIF';
+
+export interface FiscalAdjustment {
+  id: string;
+  nama: string;
+  jenis: FiscalAdjustmentJenis;
+  coaKode: string;
+  coaNama: string;
+  nominal: number;
+  keterangan: string;
+  updatedAt: string;
+}
+
+export interface AccountingDefaultAccounts {
+  piutangUsaha: string;
+  hutangUsaha: string;
+  ppnKeluaran: string;
+  ppnMasukan: string;
+  pph23Dipungut: string;
+  pendapatanJasa: string;
+  hppJasa: string;
+  kas: string;
+  bank: string;
+  labaDitahan: string;
+  modal: string;
+  biayaOperasional: string;
+}
+
+export interface AccountingFiscalConfig {
+  tahunPajak: number;
+  tarifPphBadan: number;
+  ppnTarif: number;
+  metodeHpp: string;
+}
+
+export interface AccountingConfig {
+  coa: CoaAccount[];
+  customers: AccountingParty[];
+  vendors: AccountingParty[];
+  cashBank: CashBankTransaction[];
+  journals: JournalEntry[];
+  hppRules: HppMappingRule[];
+  taxProfiles: TaxProfile[];
+  fiscalAdjustments: FiscalAdjustment[];
+  defaultAccounts: AccountingDefaultAccounts;
+  fiscal: AccountingFiscalConfig;
+  updatedAt: string;
+}
+
 export interface CmsDatabaseSnapshot {
   settings: CmsSettings;
   planShipments: PlanShipment[];
@@ -429,5 +637,6 @@ export interface CmsDatabaseSnapshot {
   alamatPenagihan: AlamatPenagihan[];
   accountingAccounts?: AccountingAccount[];
   accountingEntries?: AccountingEntry[];
+  accounting?: AccountingConfig;
   activityLogs: ActivityLog[];
 }

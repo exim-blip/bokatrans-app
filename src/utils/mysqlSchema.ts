@@ -35,6 +35,7 @@ export const MYSQL_TABLES_DOC: MysqlTableDoc[] = [
   { tableName: 'cms_alamat_penagihan', primaryKey: 'id', description: 'Master data alamat penagihan / NPWP' },
   { tableName: 'cms_accounting_accounts', primaryKey: 'id', description: 'Daftar akun Kas & Bank accounting' },
   { tableName: 'cms_accounting_entries', primaryKey: 'id', description: 'Transaksi pemasukan, pengeluaran, mutasi & pelunasan' },
+  { tableName: 'cms_accounting_config', primaryKey: 'id', description: 'Struktur pembukuan 14 sheet: COA, customer/vendor, jurnal, HPP, pajak (payload JSON)' },
   { tableName: 'cms_activity_logs', primaryKey: 'id', description: 'Jejak audit aktivitas pengguna sistem' },
 ];
 
@@ -242,6 +243,14 @@ export const MYSQL_DDL_STATEMENTS: string[] = [
   PRIMARY KEY (id),
   KEY idx_acc_tanggal (tanggal),
   KEY idx_acc_akun (akun_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
+
+  `CREATE TABLE IF NOT EXISTS cms_accounting_config (
+  id VARCHAR(191) NOT NULL,
+  payload_json LONGTEXT NOT NULL,
+  updated_at VARCHAR(40) NOT NULL DEFAULT '',
+  sort_order INT NOT NULL DEFAULT 0,
+  PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
 
   `CREATE TABLE IF NOT EXISTS cms_activity_logs (
@@ -801,8 +810,25 @@ export function buildMysqlDumpSql(params: {
     lines.push('');
   }
 
+  if (snapshot.accounting) {
+    lines.push('-- 12. Konfigurasi Struktur Accounting (14 sheet)');
+    lines.push(
+      buildReplaceRow(
+        'cms_accounting_config',
+        ['id', 'payload_json', 'updated_at', 'sort_order'],
+        [
+          'accounting-config',
+          JSON.stringify(snapshot.accounting),
+          snapshot.accounting.updatedAt || nowIso,
+          0,
+        ]
+      )
+    );
+    lines.push('');
+  }
+
   if (snapshot.activityLogs.length > 0) {
-    lines.push('-- 12. Log Aktivitas');
+    lines.push('-- 13. Log Aktivitas');
     snapshot.activityLogs.forEach((log, idx) => {
       lines.push(
         buildReplaceRow(

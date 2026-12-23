@@ -20,6 +20,7 @@ import {
 } from './server/storage.ts';
 import type {
   AccountingAccount,
+  AccountingConfig,
   AccountingEntry,
   ActivityLog,
   AlamatGudang,
@@ -47,6 +48,8 @@ import type {
 } from './src/types.ts';
 import { buildMysqlDumpSql } from './src/utils/mysqlSchema.ts';
 import { resolveInvoiceRecordKind } from './src/utils/formatters.ts';
+import { ACCOUNTING_MODULE_KEYS } from './src/utils/accounting.ts';
+import { buildAccountingConfig } from './server/storage.ts';
 import {
   deriveModulePermissions,
   getModuleCrud,
@@ -76,8 +79,10 @@ const ALL_PERMISSIONS: ModulePermission[] = [
   'list_surat_jalan',
   'alamat_gudang',
   'alamat_penagihan',
+  'excel_import_export',
   'dashboard_pembukuan',
   'pembukuan',
+  ...ACCOUNTING_MODULE_KEYS,
   'manajemen_user',
   'pengaturan_cms',
 ];
@@ -95,6 +100,7 @@ const ADMIN_PERMISSIONS: ModulePermission[] = [
   'list_surat_jalan',
   'alamat_gudang',
   'alamat_penagihan',
+  'excel_import_export',
 ];
 
 const USER_DEFAULT_PERMISSIONS: ModulePermission[] = [
@@ -301,6 +307,18 @@ function checkCollectionCrudDiff<T extends { id: string }>(
     }
   }
 
+  return null;
+}
+
+function checkObjectCrudDiff(
+  user: StoredUser,
+  module: ModulePermission,
+  currentValue: unknown,
+  nextValue: unknown
+): string | null {
+  if (JSON.stringify(currentValue) === JSON.stringify(nextValue)) return null;
+  const crud = getModuleCrud(user, module);
+  if (!crud.update) return 'Anda tidak memiliki izin Update (Ubah) pada modul ini.';
   return null;
 }
 
@@ -1387,6 +1405,71 @@ app.put('/api/accounting', requireAuth, async (req: AuthedRequest, res, next) =>
       invoices: db.invoices,
       activityLogs: db.activityLogs,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 9b2. Struktur Pembukuan Accounting (14 sheet) — kustomisasi penuh
+app.put('/api/accounting/config', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    const body = req.body as {
+      config?: Partial<AccountingConfig>;
+      action?: ActivityLog['action'];
+      details?: string;
+    };
+    if (!body?.config || typeof body.config !== 'object') {
+      res.status(400).json({ error: 'Struktur pembukuan tidak valid.' });
+      return;
+    }
+
+    const next = buildAccountingConfig({ ...db.accounting, ...body.config });
+    const current = db.accounting ?? buildAccountingConfig(undefined);
+
+    const sections: Array<{ key: keyof AccountingConfig; module: ModulePermission }> = [
+      { key: 'coa', module: 'acc_coa' },
+      { key: 'customers', module: 'acc_customer' },
+      { key: 'vendors', module: 'acc_vendor' },
+      { key: 'cashBank', module: 'acc_kas_bank' },
+      { key: 'journals', module: 'acc_jurnal_umum' },
+      { key: 'hppRules', module: 'acc_pengaturan' },
+      { key: 'taxProfiles', module: 'acc_pengaturan' },
+      { key: 'fiscalAdjustments', module: 'acc_rekonsiliasi_fiskal' },
+      { key: 'defaultAccounts', module: 'acc_pengaturan' },
+      { key: 'fiscal', module: 'acc_pengaturan' },
+    ];
+
+    for (const section of sections) {
+      const currentList = current[section.key];
+      const nextList = next[section.key];
+      if (JSON.stringify(currentList) === JSON.stringify(nextList)) continue;
+      const items = Array.isArray(currentList) && Array.isArray(nextList)
+        ? checkCollectionCrudDiff(
+            actor,
+            [section.module],
+            currentList as Array<{ id: string }>,
+            nextList as Array<{ id: string }>
+          )
+        : null;
+      const err = items ?? checkObjectCrudDiff(actor, section.module, currentList, nextList);
+      if (err) {
+        res.status(403).json({ error: err });
+        return;
+      }
+    }
+
+    next.updatedAt = new Date().toISOString();
+    db.accounting = next;
+
+    appendLog(
+      actor,
+      'Accounting',
+      body.action || 'UPDATE',
+      body.details || 'Memperbarui struktur pembukuan accounting 14 sheet'
+    );
+    await saveDatabase();
+    res.json({ accounting: db.accounting, activityLogs: db.activityLogs });
   } catch (err) {
     next(err);
   }

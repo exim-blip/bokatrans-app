@@ -1,4 +1,5 @@
 import type { CmsDatabaseSnapshot } from '../types.ts';
+import { createDefaultAccountingConfig } from './accountingDefaults.ts';
 
 function addDaysIso(baseDate: Date, days: number): string {
   const d = new Date(baseDate);
@@ -1022,5 +1023,6 @@ export function createInitialSnapshot(): CmsDatabaseSnapshot {
         updatedAt: '2026-12-11T10:15:00Z',
       },
     ],
+    accounting: createDefaultAccountingConfig(),
   };
 }
