@@ -1125,7 +1125,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('list_invoice')}
+            onClick={() => onNavigate('rekap_penjualan')}
             className="px-4 py-2.5 text-xs font-semibold text-slate-900 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             Kelola Invoice
@@ -1179,7 +1179,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('generator_invoice')}
+                onClick={() => onNavigate('penjualan')}
                 className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border border-slate-200 hover:border-slate-300 hover:bg-slate-50 text-left text-xs font-semibold text-slate-800 transition-colors cursor-pointer"
               >
                 <Receipt className="w-4 h-4 text-blue-800 shrink-0" />

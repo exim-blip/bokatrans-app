@@ -1581,8 +1581,8 @@ export default function App() {
                     {canAccess('generator_invoice') && (
                       <button
                         type="button"
-                        onClick={() => handleNavigate('generator_invoice')}
-                        className={subNavBtnClass(activePage === 'generator_invoice')}
+                        onClick={() => handleNavigate('penjualan')}
+                        className={subNavBtnClass(activePage === 'penjualan')}
                       >
                         Penjualan
                       </button>
@@ -1590,8 +1590,8 @@ export default function App() {
                     {canAccess('list_invoice') && (
                       <button
                         type="button"
-                        onClick={() => handleNavigate('list_invoice')}
-                        className={subNavBtnClass(activePage === 'list_invoice')}
+                        onClick={() => handleNavigate('rekap_penjualan')}
+                        className={subNavBtnClass(activePage === 'rekap_penjualan')}
                       >
                         Rekap Penjualan
                       </button>

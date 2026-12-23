@@ -797,7 +797,7 @@ var OPERATIONAL_MODULE_DEFS = [
   { key: "data_shipment", label: "Job Control: Data Shipment" },
   { key: "kepabeanan", label: "Job Control: Data Kepabeanan (PIB)" },
   { key: "penjualan", label: "Finance: Penjualan" },
-  { key: "list_invoice", label: "Finance: Rekap Penjualan" },
+  { key: "rekap_penjualan", label: "Finance: Rekap Penjualan" },
   { key: "generator_surat_jalan", label: "Surat Jalan: Generator" },
   { key: "list_surat_jalan", label: "Surat Jalan: List" },
   { key: "alamat_gudang", label: "Alamat: Gudang" },
