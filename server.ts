@@ -65,8 +65,8 @@ const ALL_PERMISSIONS: ModulePermission[] = [
   'plan_shipment',
   'data_shipment',
   'kepabeanan',
-  'generator_invoice',
-  'list_invoice',
+  'penjualan',
+  'rekap_penjualan',
   'generator_surat_jalan',
   'list_surat_jalan',
   'alamat_gudang',
@@ -82,8 +82,8 @@ const ADMIN_PERMISSIONS: ModulePermission[] = [
   'plan_shipment',
   'data_shipment',
   'kepabeanan',
-  'generator_invoice',
-  'list_invoice',
+  'penjualan',
+  'rekap_penjualan',
   'generator_surat_jalan',
   'list_surat_jalan',
   'alamat_gudang',
@@ -901,9 +901,9 @@ app.put('/api/invoices/tax-options', requireAuth, async (req: AuthedRequest, res
     const actor = req.authUser!;
     if (
       actor.role !== 'super_admin' &&
-      !hasModuleAccess(actor, 'generator_invoice', 'create') &&
-      !hasModuleAccess(actor, 'generator_invoice', 'update') &&
-      !hasModuleAccess(actor, 'list_invoice', 'update')
+      !hasModuleAccess(actor, 'penjualan', 'create') &&
+      !hasModuleAccess(actor, 'penjualan', 'update') &&
+      !hasModuleAccess(actor, 'rekap_penjualan', 'update')
     ) {
       res.status(403).json({
         error: 'Anda tidak memiliki izin untuk mengatur daftar pilihan PPN & PPh 23.',
@@ -937,9 +937,9 @@ app.put('/api/invoices/note-options', requireAuth, async (req: AuthedRequest, re
     const actor = req.authUser!;
     if (
       actor.role !== 'super_admin' &&
-      !hasModuleAccess(actor, 'generator_invoice', 'create') &&
-      !hasModuleAccess(actor, 'generator_invoice', 'update') &&
-      !hasModuleAccess(actor, 'list_invoice', 'update')
+      !hasModuleAccess(actor, 'penjualan', 'create') &&
+      !hasModuleAccess(actor, 'penjualan', 'update') &&
+      !hasModuleAccess(actor, 'rekap_penjualan', 'update')
     ) {
       res.status(403).json({ error: 'Anda tidak memiliki izin untuk mengatur daftar pilihan invoice.' });
       return;
@@ -1155,7 +1155,7 @@ app.put('/api/invoices', requireAuth, async (req: AuthedRequest, res, next) => {
     }
     const errMsg = checkCollectionCrudDiff(
       actor,
-      ['generator_invoice', 'list_invoice'],
+      ['penjualan', 'rekap_penjualan'],
       db.invoices,
       items
     );
@@ -1294,7 +1294,7 @@ app.put('/api/accounting', requireAuth, async (req: AuthedRequest, res, next) =>
     if (Array.isArray(invoices) && JSON.stringify(invoices) !== JSON.stringify(db.invoices)) {
       const invErr = checkCollectionCrudDiff(
         actor,
-        ['list_invoice', 'generator_invoice'],
+        ['rekap_penjualan', 'penjualan'],
         db.invoices,
         invoices
       );
@@ -1552,3 +1552,7 @@ startServer().catch((err) => {
   console.error('Gagal memulai server BOKATRANS CMS:', err);
   process.exit(1);
 });
+
+
+
+
