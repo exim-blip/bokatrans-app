@@ -72,6 +72,11 @@ export interface InvoiceNoteOptions {
   catatanOptions: string[];
 }
 
+export interface InvoiceServiceOptions {
+  salesOptions: string[];
+  purchaseOptions: string[];
+}
+
 export interface ShipmentTrackingLink {
   id: string;
   name: string;
@@ -110,6 +115,7 @@ export interface CmsSettings {
   shipmentFieldOptions?: ShipmentFieldOptions;
   invoiceTaxOptions?: InvoiceTaxOptions;
   invoiceNoteOptions?: InvoiceNoteOptions;
+  invoiceServiceOptions?: InvoiceServiceOptions;
   kepabeananResponOptions?: string[];
   shipmentTrackingLinks?: ShipmentTrackingLink[];
   headerQuickLinks?: HeaderQuickLink[];

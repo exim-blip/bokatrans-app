@@ -52,6 +52,22 @@ export function createInitialSnapshot(): CmsDatabaseSnapshot {
           'Bukti transfer harap dikirimkan ke email exim@bokatrans.com dengan mencantumkan No. Invoice.',
         ],
       },
+      invoiceServiceOptions: {
+        salesOptions: [
+          'Jasa Customs Clearance Import (PPJK)',
+          'Reimbursement Biaya Pelayaran / Kepabeanan',
+          'Trucking / Pengiriman Door to Door',
+          'Handling & Dokumentasi Kepabeanan',
+          'Biaya Storage / Penumpukan',
+        ],
+        purchaseOptions: [
+          'Jasa Customs Clearance Import (PPJK)',
+          'Reimbursement Biaya Pelayaran / Kepabeanan',
+          'Trucking / Pengiriman Door to Door',
+          'Handling & Dokumentasi Kepabeanan',
+          'Biaya Storage / Penumpukan',
+        ],
+      },
       customShipmentColumns: [
         { id: 'col-1', key: 'no_aju_asuransi', label: 'No. Polis Asuransi', type: 'text' },
       ],

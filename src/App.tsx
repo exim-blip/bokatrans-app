@@ -75,6 +75,7 @@ import type {
   HeaderQuickLink,
   HeaderQuickLinkCategory,
   InvoiceNoteOptions,
+  InvoiceServiceOptions,
   InvoiceRecord,
   InvoiceTaxOptions,
   KepabeananPib,
@@ -2649,6 +2650,21 @@ export default function App() {
                           }))
                       );
                     }}
+                    onSaveServiceOptions={async (nextServiceOptions: InvoiceServiceOptions) => {
+                      await mutateEndpoint<{
+                        settings: CmsSettings;
+                        activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                      }>(
+                        '/api/invoices/service-options',
+                        { invoiceServiceOptions: nextServiceOptions },
+                        (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            settings: d.settings,
+                            activityLogs: d.activityLogs,
+                          }))
+                      );
+                    }}
                   />
                 )}
 
@@ -2713,6 +2729,21 @@ export default function App() {
                       }>(
                         '/api/invoices/note-options',
                         { invoiceNoteOptions: nextNoteOptions },
+                        (d) =>
+                          setSnapshot((prev) => ({
+                            ...prev,
+                            settings: d.settings,
+                            activityLogs: d.activityLogs,
+                          }))
+                      );
+                    }}
+                    onSaveServiceOptions={async (nextServiceOptions: InvoiceServiceOptions) => {
+                      await mutateEndpoint<{
+                        settings: CmsSettings;
+                        activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                      }>(
+                        '/api/invoices/service-options',
+                        { invoiceServiceOptions: nextServiceOptions },
                         (d) =>
                           setSnapshot((prev) => ({
                             ...prev,

@@ -15,6 +15,7 @@ import type {
   InvoiceTaxOption,
   InvoiceTaxOptions,
   InvoiceNoteOptions,
+  InvoiceServiceOptions,
   KepabeananPib,
   ModulePermission,
   PlanShipment,
@@ -225,6 +226,28 @@ export function buildInvoiceNoteOptions(existing?: Partial<InvoiceNoteOptions>):
   };
 }
 
+export function buildInvoiceServiceOptions(
+  existing?: Partial<InvoiceServiceOptions>
+): InvoiceServiceOptions {
+  const defaults = createInitialSnapshot().settings.invoiceServiceOptions!;
+  const sanitize = (values: unknown, fallback: string[]) =>
+    Array.isArray(values)
+      ? [
+          ...new Set(
+            values
+              .filter((value): value is string => typeof value === 'string')
+              .map((value) => value.trim())
+              .filter(Boolean)
+          ),
+        ]
+      : fallback;
+
+  return {
+    salesOptions: sanitize(existing?.salesOptions, defaults.salesOptions),
+    purchaseOptions: sanitize(existing?.purchaseOptions, defaults.purchaseOptions),
+  };
+}
+
 export function buildInvoiceTaxOptions(existing?: Partial<InvoiceTaxOptions>): InvoiceTaxOptions {
   const defaults = createInitialSnapshot().settings.invoiceTaxOptions!;
   if (existing && typeof existing === 'object') {
@@ -258,6 +281,7 @@ function normalizeLoadedDatabase(parsed: Partial<StoredDatabase>): StoredDatabas
       ),
       invoiceTaxOptions: buildInvoiceTaxOptions(parsed.settings?.invoiceTaxOptions),
       invoiceNoteOptions: buildInvoiceNoteOptions(parsed.settings?.invoiceNoteOptions),
+      invoiceServiceOptions: buildInvoiceServiceOptions(parsed.settings?.invoiceServiceOptions),
     },
     accountingAccounts: Array.isArray(parsed.accountingAccounts)
       ? parsed.accountingAccounts

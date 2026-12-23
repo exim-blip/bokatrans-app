@@ -25,6 +25,7 @@ import type {
   InvoiceNoteOptions,
   InvoiceRecord,
   InvoiceRecordKind,
+  InvoiceServiceOptions,
   InvoiceTaxOption,
   InvoiceTaxOptions,
   PlanShipment,
@@ -61,6 +62,7 @@ interface FinanceInvoiceViewProps {
   ) => Promise<void>;
   onSaveTaxOptions: (nextTaxOptions: InvoiceTaxOptions) => Promise<void>;
   onSaveNoteOptions: (nextNoteOptions: InvoiceNoteOptions) => Promise<void>;
+  onSaveServiceOptions: (nextServiceOptions: InvoiceServiceOptions) => Promise<void>;
   onSwitchMode: (mode: 'generator' | 'list') => void;
 }
 
@@ -84,6 +86,23 @@ const DEFAULT_NOTE_OPTIONS: InvoiceNoteOptions = {
   catatanOptions: [
     'Bukti transfer harap dikirimkan ke email finance dengan mencantumkan No. Invoice / Debit Note.',
     'Bukti transfer harap dikirimkan ke email exim@bokatrans.com dengan mencantumkan No. Invoice.',
+  ],
+};
+
+const DEFAULT_SERVICE_OPTIONS: InvoiceServiceOptions = {
+  salesOptions: [
+    'Jasa Customs Clearance Import (PPJK)',
+    'Reimbursement Biaya Pelayaran / Kepabeanan',
+    'Trucking / Pengiriman Door to Door',
+    'Handling & Dokumentasi Kepabeanan',
+    'Biaya Storage / Penumpukan',
+  ],
+  purchaseOptions: [
+    'Jasa Customs Clearance Import (PPJK)',
+    'Reimbursement Biaya Pelayaran / Kepabeanan',
+    'Trucking / Pengiriman Door to Door',
+    'Handling & Dokumentasi Kepabeanan',
+    'Biaya Storage / Penumpukan',
   ],
 };
 
@@ -556,6 +575,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   onSaveInvoices,
   onSaveTaxOptions,
   onSaveNoteOptions,
+  onSaveServiceOptions,
   onSwitchMode,
 }) => {
   const isPurchase = variant === 'PURCHASE';
@@ -589,6 +609,18 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
     }),
     [settings.invoiceNoteOptions]
   );
+
+  const serviceOptions: InvoiceServiceOptions = useMemo(
+    () => ({
+      salesOptions:
+        settings.invoiceServiceOptions?.salesOptions ?? DEFAULT_SERVICE_OPTIONS.salesOptions,
+      purchaseOptions:
+        settings.invoiceServiceOptions?.purchaseOptions ?? DEFAULT_SERVICE_OPTIONS.purchaseOptions,
+    }),
+    [settings.invoiceServiceOptions]
+  );
+
+  const serviceOptionList = isPurchase ? serviceOptions.purchaseOptions : serviceOptions.salesOptions;
 
   function buildAutoDocNumber(
     docType: InvoiceDocType,
@@ -794,6 +826,17 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   const [editingNoteText, setEditingNoteText] = useState('');
   const [noteError, setNoteError] = useState<string | null>(null);
   const [savingNote, setSavingNote] = useState(false);
+
+  // Customizable "Uraian Jasa" Dropdown Options Modal State
+  const [showServiceModal, setShowServiceModal] = useState(false);
+  const [serviceModalTab, setServiceModalTab] = useState<'salesOptions' | 'purchaseOptions'>(
+    'salesOptions'
+  );
+  const [newServiceText, setNewServiceText] = useState('');
+  const [editingServiceIndex, setEditingServiceIndex] = useState<number | null>(null);
+  const [editingServiceText, setEditingServiceText] = useState('');
+  const [serviceError, setServiceError] = useState<string | null>(null);
+  const [savingService, setSavingService] = useState(false);
 
   function recalculateTotals(
     items: InvoiceLineItem[],
@@ -1090,6 +1133,87 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       return;
     }
     if (editingNoteIndex === index) setEditingNoteIndex(null);
+  }
+
+  async function saveServiceOptionsList(nextOptions: InvoiceServiceOptions) {
+    setSavingService(true);
+    setServiceError(null);
+    try {
+      await onSaveServiceOptions(nextOptions);
+    } catch (err) {
+      setServiceError((err as Error).message || 'Gagal menyimpan daftar Uraian Jasa.');
+      throw err;
+    } finally {
+      setSavingService(false);
+    }
+  }
+
+  async function handleAddServiceOption(e: React.FormEvent) {
+    e.preventDefault();
+    const text = newServiceText.trim();
+    if (!text) return;
+    if (serviceOptions[serviceModalTab].some((t) => t.toLowerCase() === text.toLowerCase())) {
+      setServiceError('Uraian tersebut sudah ada di daftar.');
+      return;
+    }
+    try {
+      await saveServiceOptionsList({
+        ...serviceOptions,
+        [serviceModalTab]: [...serviceOptions[serviceModalTab], text],
+      });
+    } catch {
+      return;
+    }
+    setNewServiceText('');
+  }
+
+  async function handleSaveEditedServiceOption(index: number) {
+    const text = editingServiceText.trim();
+    if (!text) {
+      setServiceError('Uraian jasa tidak boleh kosong.');
+      return;
+    }
+    const list = serviceOptions[serviceModalTab];
+    if (list.some((t, i) => i !== index && t.toLowerCase() === text.toLowerCase())) {
+      setServiceError('Uraian tersebut sudah ada di daftar.');
+      return;
+    }
+    const previous = list[index];
+    const nextList = list.filter((_, i) => i !== index);
+    nextList.splice(index, 0, text);
+    try {
+      await saveServiceOptionsList({ ...serviceOptions, [serviceModalTab]: nextList });
+    } catch {
+      return;
+    }
+    // Ikut memperbarui baris item pada form yang masih memakai uraian lama.
+    const nextItems = form.items.map((x) =>
+      x.deskripsi === previous ? { ...x, deskripsi: text } : x
+    );
+    updateLineItems(nextItems);
+    setEditingServiceIndex(null);
+    setEditingServiceText('');
+  }
+
+  async function handleDeleteServiceOption(index: number) {
+    const list = serviceOptions[serviceModalTab];
+    const previous = list[index];
+    if (
+      !window.confirm(
+        `Hapus uraian "${previous.length > 60 ? `${previous.slice(0, 60)}…` : previous}"?`
+      )
+    ) {
+      return;
+    }
+    try {
+      await saveServiceOptionsList({
+        ...serviceOptions,
+        [serviceModalTab]: list.filter((_, i) => i !== index),
+      });
+    } catch {
+      return;
+    }
+    if (editingServiceIndex === index) setEditingServiceIndex(null);
   }
 
   async function saveInvoiceRecord(): Promise<InvoiceRecord | null> {
@@ -1653,27 +1777,43 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                     ? 'Uraian Jasa / Biaya (Debit Note)'
                     : 'Uraian Jasa (Invoice)'}
                 </span>
-                <button
-                  type="button"
-                  onClick={() =>
-                    updateLineItems([
-                      ...form.items,
-                      {
-                        id: `itm-${Date.now()}`,
-                        deskripsi: '',
-                        kategori: 'Jasa Import / Clearance',
-                        qty: 1,
-                        satuan: 'Job',
-                        hargaSatuan: 0,
-                        jumlah: 0,
-                      },
-                    ])
-                  }
-                  className="px-2.5 py-1 bg-slate-900 text-white rounded font-semibold inline-flex items-center gap-1 cursor-pointer"
-                >
-                  <Plus className="w-3 h-3" />
-                  <span>Tambah Biaya</span>
-                </button>
+                <div className="flex items-center gap-1.5">
+                  {canManageTaxOptions && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setServiceModalTab(isPurchase ? 'purchaseOptions' : 'salesOptions');
+                        setServiceError(null);
+                        setShowServiceModal(true);
+                      }}
+                      className="px-2.5 py-1 border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 rounded-md font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <SlidersHorizontal className="w-3 h-3" />
+                      <span>Kelola Uraian Jasa</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateLineItems([
+                        ...form.items,
+                        {
+                          id: `itm-${Date.now()}`,
+                          deskripsi: '',
+                          kategori: 'Jasa Import / Clearance',
+                          qty: 1,
+                          satuan: 'Job',
+                          hargaSatuan: 0,
+                          jumlah: 0,
+                        },
+                      ])
+                    }
+                    className="px-2.5 py-1 bg-slate-900 text-white rounded font-semibold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Tambah Biaya</span>
+                  </button>
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -1682,18 +1822,41 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                     key={it.id}
                     className="grid grid-cols-12 gap-1.5 items-center p-2 border border-slate-200 rounded-lg bg-slate-50/50"
                   >
-                    <input
-                      type="text"
-                      value={it.deskripsi}
-                      onChange={(e) => {
-                        const next = form.items.map((x) =>
-                          x.id === it.id ? { ...x, deskripsi: e.target.value } : x
-                        );
-                        updateLineItems(next);
-                      }}
-                      placeholder="Uraian Biaya Jasa"
-                      className="col-span-8 border border-slate-300 bg-white rounded px-2 py-1.5"
-                    />
+                    <div className="col-span-8 flex items-center gap-1.5 min-w-0">
+                      <select
+                        value={it.deskripsi}
+                        onChange={(e) => {
+                          const next = form.items.map((x) =>
+                            x.id === it.id ? { ...x, deskripsi: e.target.value } : x
+                          );
+                          updateLineItems(next);
+                        }}
+                        title={it.deskripsi || 'Pilih uraian jasa'}
+                        className="flex-1 min-w-0 border border-slate-300 bg-white rounded px-2 py-1.5 cursor-pointer"
+                      >
+                        <option value="">-- Pilih Uraian Jasa --</option>
+                        {it.deskripsi && !serviceOptionList.includes(it.deskripsi) && (
+                          <option value={it.deskripsi}>{it.deskripsi}</option>
+                        )}
+                        {serviceOptionList.map((text, index) => (
+                          <option key={`${index}-${text}`} value={text}>
+                            {text}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={it.deskripsi}
+                        onChange={(e) => {
+                          const next = form.items.map((x) =>
+                            x.id === it.id ? { ...x, deskripsi: e.target.value } : x
+                          );
+                          updateLineItems(next);
+                        }}
+                        placeholder="Atau ketik manual..."
+                        className="w-40 shrink-0 border border-slate-300 bg-white rounded px-2 py-1.5"
+                      />
+                    </div>
                     <input
                       type="number"
                       min={1}
@@ -2618,6 +2781,170 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                   />                  <button
                     type="submit"
                     disabled={savingNote}
+                    className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Tambah</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showServiceModal && (
+        <div className="no-print fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-xl w-full max-w-lg max-h-[88vh] flex flex-col overflow-hidden text-xs shadow-xl">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-200">
+              <div className="flex items-center gap-2 font-display font-bold text-sm text-slate-900">
+                <Settings2 className="w-4 h-4 text-blue-700" />
+                <span>Kelola Daftar Uraian Jasa</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowServiceModal(false);
+                  setEditingServiceIndex(null);
+                  setServiceError(null);
+                }}
+                className="p-1 text-slate-500 hover:text-slate-800 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="flex border-b border-slate-200 px-5 pt-2 gap-2 bg-slate-50">
+              <button
+                type="button"
+                onClick={() => {
+                  setServiceModalTab('salesOptions');
+                  setEditingServiceIndex(null);
+                  setServiceError(null);
+                }}
+                className={`px-3.5 py-2 font-semibold border-b-2 cursor-pointer transition-colors ${
+                  serviceModalTab === 'salesOptions'
+                    ? 'border-blue-700 text-blue-700'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Penjualan ({serviceOptions.salesOptions.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setServiceModalTab('purchaseOptions');
+                  setEditingServiceIndex(null);
+                  setServiceError(null);
+                }}
+                className={`px-3.5 py-2 font-semibold border-b-2 cursor-pointer transition-colors ${
+                  serviceModalTab === 'purchaseOptions'
+                    ? 'border-blue-700 text-blue-700'
+                    : 'border-transparent text-slate-500 hover:text-slate-800'
+                }`}
+              >
+                Pembelian ({serviceOptions.purchaseOptions.length})
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 overflow-y-auto flex-1">
+              <p className="text-[11px] text-slate-500">
+                Daftar ini muncul pada dropdown kolom Uraian Jasa. Anda dapat menambah, mengubah, dan
+                menghapus pilihan.
+              </p>
+
+              {serviceError && (
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-[11px]">
+                  {serviceError}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                {serviceOptions[serviceModalTab].length === 0 ? (
+                  <div className="p-4 text-center border border-dashed border-slate-300 rounded-lg text-slate-500">
+                    Daftar kosong. Tambahkan uraian baru di bawah.
+                  </div>
+                ) : (
+                  serviceOptions[serviceModalTab].map((text, index) => (
+                    <div
+                      key={`${index}-${text}`}
+                      className="flex items-center gap-2 p-2.5 border border-slate-200 rounded-lg bg-slate-50/50"
+                    >
+                      {editingServiceIndex === index ? (
+                        <>
+                          <input
+                            type="text"
+                            value={editingServiceText}
+                            onChange={(e) => setEditingServiceText(e.target.value)}
+                            className="flex-1 border border-slate-300 bg-white rounded px-2 py-1"
+                          />
+                          <button
+                            type="button"
+                            disabled={savingService}
+                            onClick={() => handleSaveEditedServiceOption(index)}
+                            className="px-2 py-1.5 bg-blue-700 text-white rounded hover:bg-blue-800 cursor-pointer inline-flex items-center gap-1 font-semibold"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Update</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingServiceIndex(null)}
+                            className="p-1.5 border border-slate-300 text-slate-600 rounded hover:bg-slate-100 cursor-pointer"
+                            title="Batal"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <span className="flex-1 min-w-0 text-slate-800">{text}</span>
+                          <button
+                            type="button"
+                            disabled={savingService}
+                            onClick={() => {
+                              setEditingServiceIndex(index);
+                              setEditingServiceText(text);
+                              setServiceError(null);
+                            }}
+                            className="px-2 py-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer inline-flex items-center gap-1 font-semibold"
+                          >
+                            <Edit3 className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={savingService}
+                            onClick={() => handleDeleteServiceOption(index)}
+                            className="px-2 py-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer inline-flex items-center gap-1 font-semibold"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Hapus</span>
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+
+              <form
+                onSubmit={handleAddServiceOption}
+                className="pt-3 border-t border-slate-200 space-y-2"
+              >
+                <div className="font-semibold text-slate-800">Tambah Uraian Jasa Baru</div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    required
+                    value={newServiceText}
+                    onChange={(e) => setNewServiceText(e.target.value)}
+                    placeholder="Contoh: Jasa Customs Clearance Import (PPJK)"
+                    className="flex-1 border border-slate-300 rounded-lg px-2.5 py-2"
+                  />
+                  <button
+                    type="submit"
+                    disabled={savingService}
                     className="px-3.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
                   >
                     <Plus className="w-3.5 h-3.5" />

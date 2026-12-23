@@ -84,6 +84,8 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
       shipmentFieldOptions: _omitOptions,
       customShipmentColumns: _omitCols,
       invoiceTaxOptions: _omitTaxOptions,
+      invoiceNoteOptions: _omitNoteOptions,
+      invoiceServiceOptions: _omitServiceOptions,
       ...generalPayload
     } = nextForm;
     await onSaveSettings(generalPayload as CmsSettings);

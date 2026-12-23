@@ -7,6 +7,7 @@ import express from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import {
   buildInvoiceNoteOptions,
+  buildInvoiceServiceOptions,
   buildInvoiceTaxOptions,
   buildSeededFieldOptions,
   getDatabaseStatus,
@@ -31,6 +32,7 @@ import type {
   HeaderQuickLinkCategory,
   InvoiceNoteOptions,
   InvoiceRecord,
+  InvoiceServiceOptions,
   InvoiceTaxOptions,
   KepabeananPib,
   ModuleCrudMap,
@@ -705,6 +707,9 @@ app.put('/api/settings', requireAuth, async (req: AuthedRequest, res, next) => {
       invoiceNoteOptions: nextSettings.invoiceNoteOptions
         ? buildInvoiceNoteOptions(nextSettings.invoiceNoteOptions)
         : db.settings.invoiceNoteOptions,
+      invoiceServiceOptions: nextSettings.invoiceServiceOptions
+        ? buildInvoiceServiceOptions(nextSettings.invoiceServiceOptions)
+        : db.settings.invoiceServiceOptions,
     };
     appendLog(actor, 'Pengaturan CMS', 'SETTINGS', 'Memperbarui konfigurasi judul/logo/kop surat CMS');
     await saveDatabase();
@@ -962,6 +967,45 @@ app.put('/api/invoices/note-options', requireAuth, async (req: AuthedRequest, re
       'Finance Invoice',
       'SETTINGS',
       'Memperbarui daftar pilihan Informasi Mengenai Tagihan dan Keterangan invoice'
+    );
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 8e. Customizable Invoice "Uraian Jasa" Dropdown Options (terpisah Penjualan & Pembelian)
+app.put('/api/invoices/service-options', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (
+      actor.role !== 'super_admin' &&
+      !hasModuleAccess(actor, 'penjualan', 'create') &&
+      !hasModuleAccess(actor, 'penjualan', 'update') &&
+      !hasModuleAccess(actor, 'rekap_penjualan', 'update') &&
+      !hasModuleAccess(actor, 'pembelian', 'create') &&
+      !hasModuleAccess(actor, 'pembelian', 'update') &&
+      !hasModuleAccess(actor, 'rekap_pembelian', 'update')
+    ) {
+      res.status(403).json({
+        error: 'Anda tidak memiliki izin untuk mengatur daftar pilihan Uraian Jasa.',
+      });
+      return;
+    }
+    const { invoiceServiceOptions } = req.body as {
+      invoiceServiceOptions?: Partial<InvoiceServiceOptions>;
+    };
+    if (!invoiceServiceOptions || typeof invoiceServiceOptions !== 'object') {
+      res.status(400).json({ error: 'Format daftar pilihan Uraian Jasa tidak valid.' });
+      return;
+    }
+    db.settings.invoiceServiceOptions = buildInvoiceServiceOptions(invoiceServiceOptions);
+    appendLog(
+      actor,
+      'Finance Invoice',
+      'SETTINGS',
+      'Memperbarui daftar pilihan Uraian Jasa Penjualan & Pembelian'
     );
     await saveDatabase();
     res.json({ settings: db.settings, activityLogs: db.activityLogs });

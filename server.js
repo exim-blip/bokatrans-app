@@ -960,6 +960,22 @@ function createInitialSnapshot() {
           "Bukti transfer harap dikirimkan ke email exim@bokatrans.com dengan mencantumkan No. Invoice."
         ]
       },
+      invoiceServiceOptions: {
+        salesOptions: [
+          "Jasa Customs Clearance Import (PPJK)",
+          "Reimbursement Biaya Pelayaran / Kepabeanan",
+          "Trucking / Pengiriman Door to Door",
+          "Handling & Dokumentasi Kepabeanan",
+          "Biaya Storage / Penumpukan"
+        ],
+        purchaseOptions: [
+          "Jasa Customs Clearance Import (PPJK)",
+          "Reimbursement Biaya Pelayaran / Kepabeanan",
+          "Trucking / Pengiriman Door to Door",
+          "Handling & Dokumentasi Kepabeanan",
+          "Biaya Storage / Penumpukan"
+        ]
+      },
       customShipmentColumns: [
         { id: "col-1", key: "no_aju_asuransi", label: "No. Polis Asuransi", type: "text" }
       ],
@@ -2050,6 +2066,18 @@ function buildInvoiceNoteOptions(existing) {
     catatanOptions: sanitize(existing?.catatanOptions, defaults.catatanOptions)
   };
 }
+function buildInvoiceServiceOptions(existing) {
+  const defaults = createInitialSnapshot().settings.invoiceServiceOptions;
+  const sanitize = (values, fallback) => Array.isArray(values) ? [
+    ...new Set(
+      values.filter((value) => typeof value === "string").map((value) => value.trim()).filter(Boolean)
+    )
+  ] : fallback;
+  return {
+    salesOptions: sanitize(existing?.salesOptions, defaults.salesOptions),
+    purchaseOptions: sanitize(existing?.purchaseOptions, defaults.purchaseOptions)
+  };
+}
 function buildInvoiceTaxOptions(existing) {
   const defaults = createInitialSnapshot().settings.invoiceTaxOptions;
   if (existing && typeof existing === "object") {
@@ -2077,7 +2105,8 @@ function normalizeLoadedDatabase(parsed) {
         parsed.settings?.shipmentFieldOptions
       ),
       invoiceTaxOptions: buildInvoiceTaxOptions(parsed.settings?.invoiceTaxOptions),
-      invoiceNoteOptions: buildInvoiceNoteOptions(parsed.settings?.invoiceNoteOptions)
+      invoiceNoteOptions: buildInvoiceNoteOptions(parsed.settings?.invoiceNoteOptions),
+      invoiceServiceOptions: buildInvoiceServiceOptions(parsed.settings?.invoiceServiceOptions)
     },
     accountingAccounts: Array.isArray(parsed.accountingAccounts) ? parsed.accountingAccounts : baseSnapshot.accountingAccounts,
     accountingEntries: Array.isArray(parsed.accountingEntries) ? parsed.accountingEntries : baseSnapshot.accountingEntries,
@@ -3406,7 +3435,8 @@ app.put("/api/settings", requireAuth, async (req, res, next) => {
       customShipmentColumns: Array.isArray(nextSettings.customShipmentColumns) ? nextSettings.customShipmentColumns : db.settings.customShipmentColumns,
       shipmentFieldOptions: nextSettings.shipmentFieldOptions ? buildSeededFieldOptions(db.shipments, nextSettings.shipmentFieldOptions) : db.settings.shipmentFieldOptions,
       invoiceTaxOptions: nextSettings.invoiceTaxOptions ? buildInvoiceTaxOptions(nextSettings.invoiceTaxOptions) : db.settings.invoiceTaxOptions,
-      invoiceNoteOptions: nextSettings.invoiceNoteOptions ? buildInvoiceNoteOptions(nextSettings.invoiceNoteOptions) : db.settings.invoiceNoteOptions
+      invoiceNoteOptions: nextSettings.invoiceNoteOptions ? buildInvoiceNoteOptions(nextSettings.invoiceNoteOptions) : db.settings.invoiceNoteOptions,
+      invoiceServiceOptions: nextSettings.invoiceServiceOptions ? buildInvoiceServiceOptions(nextSettings.invoiceServiceOptions) : db.settings.invoiceServiceOptions
     };
     appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui konfigurasi judul/logo/kop surat CMS");
     await saveDatabase();
@@ -3624,6 +3654,33 @@ app.put("/api/invoices/note-options", requireAuth, async (req, res, next) => {
       "Finance Invoice",
       "SETTINGS",
       "Memperbarui daftar pilihan Informasi Mengenai Tagihan dan Keterangan invoice"
+    );
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/invoices/service-options", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "penjualan", "create") && !hasModuleAccess(actor, "penjualan", "update") && !hasModuleAccess(actor, "rekap_penjualan", "update") && !hasModuleAccess(actor, "pembelian", "create") && !hasModuleAccess(actor, "pembelian", "update") && !hasModuleAccess(actor, "rekap_pembelian", "update")) {
+      res.status(403).json({
+        error: "Anda tidak memiliki izin untuk mengatur daftar pilihan Uraian Jasa."
+      });
+      return;
+    }
+    const { invoiceServiceOptions } = req.body;
+    if (!invoiceServiceOptions || typeof invoiceServiceOptions !== "object") {
+      res.status(400).json({ error: "Format daftar pilihan Uraian Jasa tidak valid." });
+      return;
+    }
+    db.settings.invoiceServiceOptions = buildInvoiceServiceOptions(invoiceServiceOptions);
+    appendLog(
+      actor,
+      "Finance Invoice",
+      "SETTINGS",
+      "Memperbarui daftar pilihan Uraian Jasa Penjualan & Pembelian"
     );
     await saveDatabase();
     res.json({ settings: db.settings, activityLogs: db.activityLogs });
