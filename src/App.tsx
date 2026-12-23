@@ -1449,7 +1449,7 @@ export default function App() {
               </button>
             )}
 
-            {/* Dashboard Pembukuan */}
+            {/* Dashboard Accounting */}
             {canAccess('dashboard_pembukuan') && (
               <button
                 type="button"
@@ -1457,7 +1457,7 @@ export default function App() {
                 className={navBtnClass(activePage === 'dashboard_pembukuan')}
               >
                 <Wallet className="w-4 h-4 shrink-0" />
-                <span>Dashboard Pembukuan</span>
+                <span>Dashboard Accounting</span>
               </button>
             )}
 
@@ -1601,7 +1601,7 @@ export default function App() {
               </div>
             )}
 
-            {/* Pembukuan Group */}
+            {/* Accounting Group */}
             {canAccess('pembukuan') && (
               <div className="pt-1">
                 <button
@@ -1611,7 +1611,7 @@ export default function App() {
                 >
                   <span className="flex items-center gap-2.5">
                     <Wallet className="w-4 h-4 text-emerald-400 shrink-0" />
-                    <span>Pembukuan</span>
+                    <span>Accounting</span>
                   </span>
                   {openGroups.pembukuan ? (
                     <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
@@ -1943,8 +1943,8 @@ export default function App() {
             {activePage === 'pembukuan' && (
               <>
                 <ExcelDataActions
-                  title="Transaksi Pembukuan"
-                  fileName="transaksi-pembukuan"
+                  title="Transaksi Accounting"
+                  fileName="transaksi-accounting"
                   records={snapshot.accountingEntries || []}
                   template={EXCEL_TEMPLATES.accountingEntries}
                   requiredFields={[
@@ -2307,8 +2307,8 @@ export default function App() {
                     <>
                       <ExcelDataActions
                         title="Transaksi Accounting"
-                        description="Ekspor buku transaksi atau impor jurnal, kas, dan laporan pembukuan."
-                        fileName="transaksi-pembukuan"
+                        description="Ekspor buku transaksi atau impor jurnal, kas, dan laporan accounting."
+                        fileName="transaksi-accounting"
                         records={snapshot.accountingEntries || []}
                         template={EXCEL_TEMPLATES.accountingEntries}
                         requiredFields={[

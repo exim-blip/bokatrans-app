@@ -588,7 +588,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
             </div>
             <p className="text-slate-600 leading-relaxed max-w-3xl">
               Gunakan fitur ini untuk memindahkan seluruh data operasional saat ini (Shipment, PIB,
-              Surat Jalan, Invoice, Pembukuan, Alamat, Pengaturan, dan User) ke database MySQL di{' '}
+              Surat Jalan, Invoice, Accounting, Alamat, Pengaturan, dan User) ke database MySQL di{' '}
               <span className="font-mono font-semibold">bokamuaratransco.web-id.id</span> lewat menu{' '}
               <strong>phpMyAdmin â†’ Import</strong>.
             </p>

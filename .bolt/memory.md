@@ -4,7 +4,7 @@
 
 - BOKATRANS Operational CMS — aplikasi web manajemen operasional perusahaan logistik/ekspedisi.
 - Seluruh UI berbahasa Indonesia; audiens: staf operasional, keuangan, dan admin internal.
-- Modul utama: operasional (dashboard, Plan Shipment, Data Shipment), keuangan (Finance/Invoice dengan opsi pajak, dashboard akunting, Pembukuan), dokumen (Surat Jalan, Kepabeanan/PIB), master data (Alamat Gudang, Alamat Penagihan), manajemen pengguna.
+- Modul utama: operasional (dashboard, Plan Shipment, Data Shipment), keuangan (Finance/Invoice dengan opsi pajak, dashboard akunting, Accounting), dokumen (Surat Jalan, Kepabeanan/PIB), master data (Alamat Gudang, Alamat Penagihan), manajemen pengguna.
 - Fitur pendukung: ekspor HTML, template surat jalan, skema MySQL, data seed awal.
 - Peringatan ETA: pengiriman jatuh tempo < 4 hari ditampilkan sebagai teks berjalan di footer dashboard.
 

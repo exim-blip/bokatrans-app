@@ -662,7 +662,7 @@ function buildMysqlDumpSql(params) {
   }
   const accounts = snapshot.accountingAccounts || [];
   if (accounts.length > 0) {
-    lines.push("-- 10. Akun Kas & Bank Pembukuan");
+    lines.push("-- 10. Akun Kas & Bank Accounting");
     accounts.forEach((acc, idx) => {
       lines.push(
         buildReplaceRow(
@@ -698,7 +698,7 @@ function buildMysqlDumpSql(params) {
   }
   const entries = snapshot.accountingEntries || [];
   if (entries.length > 0) {
-    lines.push("-- 11. Transaksi Pembukuan");
+    lines.push("-- 11. Transaksi Accounting");
     entries.forEach((en, idx) => {
       lines.push(
         buildReplaceRow(
@@ -3817,12 +3817,12 @@ app.put("/api/accounting", requireAuth, async (req, res, next) => {
     const actor = req.authUser;
     const { items, accounts, invoices, action, details } = req.body;
     if (!Array.isArray(items)) {
-      res.status(400).json({ error: "Data transaksi pembukuan tidak valid." });
+      res.status(400).json({ error: "Data transaksi accounting tidak valid." });
       return;
     }
     for (const entry of items) {
       if (!entry || typeof entry !== "object" || !entry.id) {
-        res.status(400).json({ error: "Setiap entri pembukuan wajib memiliki ID yang valid." });
+        res.status(400).json({ error: "Setiap entri accounting wajib memiliki ID yang valid." });
         return;
       }
       const nominal = Number(entry.nominal);
@@ -3831,11 +3831,11 @@ app.put("/api/accounting", requireAuth, async (req, res, next) => {
         return;
       }
       if (!["PEMASUKAN", "PENGELUARAN", "MUTASI"].includes(entry.tipe)) {
-        res.status(400).json({ error: "Tipe transaksi pembukuan tidak valid." });
+        res.status(400).json({ error: "Tipe transaksi accounting tidak valid." });
         return;
       }
       if (!["LUNAS", "PIUTANG", "HUTANG"].includes(entry.statusPembayaran)) {
-        res.status(400).json({ error: "Status pembayaran pembukuan tidak valid." });
+        res.status(400).json({ error: "Status pembayaran accounting tidak valid." });
         return;
       }
     }
@@ -3882,9 +3882,9 @@ app.put("/api/accounting", requireAuth, async (req, res, next) => {
     if (Array.isArray(invoices)) db.invoices = invoices;
     appendLog(
       actor,
-      "Pembukuan",
+      "Accounting",
       action || "UPDATE",
-      details || "Memperbarui transaksi pembukuan & kas/bank"
+      details || "Memperbarui transaksi accounting & kas/bank"
     );
     await saveDatabase();
     res.json({
@@ -3902,13 +3902,13 @@ app.put("/api/accounting/access", requireAuth, async (req, res, next) => {
     const actor = req.authUser;
     if (actor.role !== "super_admin") {
       res.status(403).json({
-        error: "Hanya Super Admin yang dapat mengatur hak akses Dashboard & Modul Pembukuan."
+        error: "Hanya Super Admin yang dapat mengatur hak akses Dashboard & Modul Accounting."
       });
       return;
     }
     const { updates } = req.body;
     if (!Array.isArray(updates)) {
-      res.status(400).json({ error: "Format pengaturan akses pembukuan tidak valid." });
+      res.status(400).json({ error: "Format pengaturan akses accounting tidak valid." });
       return;
     }
     const changedNames = [];
@@ -3939,9 +3939,9 @@ app.put("/api/accounting/access", requireAuth, async (req, res, next) => {
     }
     appendLog(
       actor,
-      "Pembukuan",
+      "Accounting",
       "SETTINGS",
-      `Memperbarui pengaturan akses Dashboard & Modul Pembukuan (${changedNames.length} user)`
+      `Memperbarui pengaturan akses Dashboard & Modul Accounting (${changedNames.length} user)`
     );
     await saveDatabase();
     res.json({

@@ -618,7 +618,7 @@ export const PembukuanView: React.FC<PembukuanViewProps> = ({
         undefined,
         undefined,
         'DELETE',
-        `Menghapus transaksi pembukuan ${ent.noBukti} (${ent.uraian})`
+        `Menghapus transaksi accounting ${ent.noBukti} (${ent.uraian})`
       );
     } catch (err) {
       setErrorMsg((err as Error).message);
@@ -770,7 +770,7 @@ export const PembukuanView: React.FC<PembukuanViewProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pembukuan-bokatrans-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `accounting-bokatrans-${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -781,7 +781,7 @@ export const PembukuanView: React.FC<PembukuanViewProps> = ({
       <div className="no-print flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
-            Modul Pembukuan &amp; Buku Besar
+            Modul Accounting &amp; Buku Besar
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             Pencatatan kas &amp; bank, jurnal pemasukan/pengeluaran, buku piutang &amp; hutang, serta
@@ -1247,7 +1247,7 @@ export const PembukuanView: React.FC<PembukuanViewProps> = ({
               <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
                 <div>
                   <h3 className="font-display text-sm font-bold text-slate-900">
-                    Piutang Manual Pembukuan ({openPiutangEntries.length})
+                    Piutang Manual Accounting ({openPiutangEntries.length})
                   </h3>
                   <p className="text-xs text-slate-500">
                     Entri pemasukan dengan status masih PIUTANG
@@ -1533,7 +1533,7 @@ export const PembukuanView: React.FC<PembukuanViewProps> = ({
         <div className="space-y-4">
           <div className="flex items-center justify-between gap-3">
             <div className="text-xs text-slate-500">
-              Kelola daftar rekening Bank dan Kas Tunai beserta saldo awal pembukuan
+              Kelola daftar rekening Bank dan Kas Tunai beserta saldo awal accounting
             </div>
             {crud.create && (
               <button
@@ -1650,7 +1650,7 @@ export const PembukuanView: React.FC<PembukuanViewProps> = ({
           <div className="bg-white border border-slate-200 rounded-xl w-full max-w-3xl max-h-[92vh] overflow-y-auto">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white z-10">
               <h3 className="font-display text-base font-bold text-slate-900">
-                {editEntryId ? 'Edit Transaksi Pembukuan' : 'Catat Transaksi Pembukuan Baru'}
+                {editEntryId ? 'Edit Transaksi Accounting' : 'Catat Transaksi Accounting Baru'}
               </h3>
               <button
                 type="button"
@@ -1777,7 +1777,7 @@ export const PembukuanView: React.FC<PembukuanViewProps> = ({
                 ) : (
                   <div>
                     <label className="block font-semibold text-slate-700 mb-1">
-                      Kategori Pos Pembukuan *
+                      Kategori Pos Accounting *
                     </label>
                     <select
                       value={

@@ -33,7 +33,7 @@ export const MYSQL_TABLES_DOC: MysqlTableDoc[] = [
   { tableName: 'cms_invoices', primaryKey: 'id', description: 'Arsip Invoice & Debit Note penagihan' },
   { tableName: 'cms_alamat_gudang', primaryKey: 'id', description: 'Master data alamat gudang bongkar' },
   { tableName: 'cms_alamat_penagihan', primaryKey: 'id', description: 'Master data alamat penagihan / NPWP' },
-  { tableName: 'cms_accounting_accounts', primaryKey: 'id', description: 'Daftar akun Kas & Bank pembukuan' },
+  { tableName: 'cms_accounting_accounts', primaryKey: 'id', description: 'Daftar akun Kas & Bank accounting' },
   { tableName: 'cms_accounting_entries', primaryKey: 'id', description: 'Transaksi pemasukan, pengeluaran, mutasi & pelunasan' },
   { tableName: 'cms_activity_logs', primaryKey: 'id', description: 'Jejak audit aktivitas pengguna sistem' },
 ];
@@ -723,7 +723,7 @@ export function buildMysqlDumpSql(params: {
 
   const accounts = snapshot.accountingAccounts || [];
   if (accounts.length > 0) {
-    lines.push('-- 10. Akun Kas & Bank Pembukuan');
+    lines.push('-- 10. Akun Kas & Bank Accounting');
     accounts.forEach((acc, idx) => {
       lines.push(
         buildReplaceRow(
@@ -760,7 +760,7 @@ export function buildMysqlDumpSql(params: {
 
   const entries = snapshot.accountingEntries || [];
   if (entries.length > 0) {
-    lines.push('-- 11. Transaksi Pembukuan');
+    lines.push('-- 11. Transaksi Accounting');
     entries.forEach((en, idx) => {
       lines.push(
         buildReplaceRow(

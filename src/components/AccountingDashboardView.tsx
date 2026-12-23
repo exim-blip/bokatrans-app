@@ -202,11 +202,11 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
       });
       const data = await res.json();
       if (!res.ok) {
-        setAccessError(data.error || 'Gagal menyimpan pengaturan akses pembukuan.');
+        setAccessError(data.error || 'Gagal menyimpan pengaturan akses accounting.');
         return;
       }
       onUsersUpdated(data.users || []);
-      setAccessSuccess('Pengaturan akses user untuk Dashboard & Modul Pembukuan berhasil disimpan.');
+      setAccessSuccess('Pengaturan akses user untuk Dashboard & Modul Accounting berhasil disimpan.');
       setTimeout(() => {
         setAccessModalOpen(false);
       }, 650);
@@ -398,7 +398,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             Ringkasan Keuangan, Kas &amp; Bank, Piutang, dan Laba Rugi Operasional
           </div>
           <h1 className="font-display text-2xl lg:text-3xl font-bold tracking-tight text-white">
-            Dashboard Pembukuan
+            Dashboard Accounting
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-[11px] pt-1.5">
             <span className="rounded-full border border-white/10 bg-white/10 px-2.5 py-1 text-slate-100">
@@ -412,7 +412,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             </span>
             {isSuperAdmin && (
               <span className="rounded-full border border-blue-300/20 bg-blue-400/10 px-2.5 py-1 font-medium text-blue-100">
-                Akses Pembukuan: {authorizedUserCount} user terpilih + Super Admin
+                Akses Accounting: {authorizedUserCount} user terpilih + Super Admin
               </span>
             )}
           </div>
@@ -420,7 +420,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
 
         <div className="relative z-10 flex flex-wrap items-center gap-2.5 shrink-0">
           <select
-            aria-label="Filter Bulan Pembukuan"
+            aria-label="Filter Bulan Accounting"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
             className="bg-slate-800/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-xs font-medium text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
@@ -434,7 +434,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
           </select>
 
           <select
-            aria-label="Filter Tahun Pembukuan"
+            aria-label="Filter Tahun Accounting"
             value={selectedYear}
             onChange={(e) =>
               setSelectedYear(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))
@@ -456,7 +456,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
               className="bg-blue-700 hover:bg-blue-600 text-white px-4 py-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5" />
-              <span>Buka Modul Pembukuan</span>
+              <span>Buka Modul Accounting</span>
             </button>
           )}
 
@@ -816,7 +816,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                 {orderProfitability.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="px-5 py-8 text-center text-slate-500">
-                      Belum ada transaksi pembukuan yang tertaut ke No. Order pada periode ini.
+                      Belum ada transaksi accounting yang tertaut ke No. Order pada periode ini.
                     </td>
                   </tr>
                 ) : (
@@ -850,7 +850,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
           </div>
         </div>
 
-        {/* Transaksi Pembukuan Terbaru */}
+        {/* Transaksi Accounting Terbaru */}
         <div className="xl:col-span-6 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
           <div className="px-6 py-4 border-b border-blue-100 bg-gradient-to-r from-blue-50/80 via-white to-white flex items-center justify-between">
             <div>
@@ -958,7 +958,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
         </div>
       </section>
 
-      {/* Modal Pengaturan Akses User Khusus Pembukuan (Hanya Super Admin) */}
+      {/* Modal Pengaturan Akses User Khusus Accounting (Hanya Super Admin) */}
       {isSuperAdmin && accessModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
@@ -967,11 +967,11 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                 <ShieldCheck className="w-5 h-5 text-blue-800" />
                 <div>
                   <h3 className="font-display text-base font-bold text-slate-900">
-                    Pengaturan Akses User — Dashboard &amp; Modul Pembukuan
+                    Pengaturan Akses User — Dashboard &amp; Modul Accounting
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Pilih user tertentu yang diizinkan mengakses Dashboard Pembukuan maupun mencatat,
-                    mengubah, atau menghapus data pembukuan.
+                    Pilih user tertentu yang diizinkan mengakses Dashboard Accounting maupun mencatat,
+                    mengubah, atau menghapus data accounting.
                   </p>
                 </div>
               </div>
@@ -1000,7 +1000,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
 
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-600">
                 Akun <strong>Super Admin</strong> selalu memiliki akses penuh. Akun Admin &amp; User
-                lainnya tidak memiliki akses Pembukuan kecuali diaktifkan di bawah ini.
+                lainnya tidak memiliki akses Accounting kecuali diaktifkan di bawah ini.
               </div>
 
               {nonSuperUsers.length === 0 ? (
@@ -1013,8 +1013,8 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
                       <tr>
                         <th className="px-4 py-3">User &amp; Role</th>
-                        <th className="px-3 py-3 text-center">Dashboard Pembukuan (Read)</th>
-                        <th className="px-3 py-3 text-center">Pembukuan Read</th>
+                        <th className="px-3 py-3 text-center">Dashboard Accounting (Read)</th>
+                        <th className="px-3 py-3 text-center">Accounting Read</th>
                         <th className="px-3 py-3 text-center">Create</th>
                         <th className="px-3 py-3 text-center">Update</th>
                         <th className="px-3 py-3 text-center">Delete</th>
@@ -1040,7 +1040,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                             <td className="px-3 py-3 text-center">
                               <input
                                 type="checkbox"
-                                aria-label={`Dashboard Pembukuan ${u.name}`}
+                                aria-label={`Dashboard Accounting ${u.name}`}
                                 checked={draft.dashboardPembukuanRead}
                                 onChange={(e) => updateDraftDashboard(u.id, e.target.checked)}
                                 className="w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600 cursor-pointer"
@@ -1049,7 +1049,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                             <td className="px-3 py-3 text-center">
                               <input
                                 type="checkbox"
-                                aria-label={`Pembukuan Read ${u.name}`}
+                                aria-label={`Accounting Read ${u.name}`}
                                 checked={draft.pembukuan.read}
                                 onChange={() => updateDraftPembukuan(u.id, 'read')}
                                 className="w-4 h-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600 cursor-pointer"
@@ -1058,7 +1058,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                             <td className="px-3 py-3 text-center">
                               <input
                                 type="checkbox"
-                                aria-label={`Pembukuan Create ${u.name}`}
+                                aria-label={`Accounting Create ${u.name}`}
                                 checked={draft.pembukuan.create}
                                 onChange={() => updateDraftPembukuan(u.id, 'create')}
                                 className="w-4 h-4 rounded border-slate-300 text-emerald-700 focus:ring-emerald-600 cursor-pointer"
@@ -1067,7 +1067,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                             <td className="px-3 py-3 text-center">
                               <input
                                 type="checkbox"
-                                aria-label={`Pembukuan Update ${u.name}`}
+                                aria-label={`Accounting Update ${u.name}`}
                                 checked={draft.pembukuan.update}
                                 onChange={() => updateDraftPembukuan(u.id, 'update')}
                                 className="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-600 cursor-pointer"
@@ -1076,7 +1076,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                             <td className="px-3 py-3 text-center">
                               <input
                                 type="checkbox"
-                                aria-label={`Pembukuan Delete ${u.name}`}
+                                aria-label={`Accounting Delete ${u.name}`}
                                 checked={draft.pembukuan.delete}
                                 onChange={() => updateDraftPembukuan(u.id, 'delete')}
                                 className="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-600 cursor-pointer"
