@@ -806,7 +806,7 @@ const MasterPartySheet: React.FC<{
           </div>
           <div className="mt-4 flex items-center justify-between">
             <p className="text-[11px] text-slate-400">
-              Data ini terpisah dari daftar Alamat Penagihan dan hanya dipakai modul Accounting.
+              Data ini menjadi sumber otomatis untuk Bill To / Vendor beserta NPWP pada form invoice.
             </p>
             {crud.delete && list.some((p) => p.id === editing.id) && (
               <button

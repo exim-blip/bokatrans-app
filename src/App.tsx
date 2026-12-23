@@ -35,9 +35,6 @@ const AccountingDashboardView = lazy(() =>
 const AlamatGudangView = lazy(() =>
   import('./components/AlamatView.tsx').then((m) => ({ default: m.AlamatGudangView }))
 );
-const AlamatPenagihanView = lazy(() =>
-  import('./components/AlamatView.tsx').then((m) => ({ default: m.AlamatPenagihanView }))
-);
 const CmsSettingsView = lazy(() =>
   import('./components/CmsSettingsView.tsx').then((m) => ({ default: m.CmsSettingsView }))
 );
@@ -95,7 +92,6 @@ import type {
   AccountingConfig,
   AccountingEntry,
   AlamatGudang,
-  AlamatPenagihan,
   CmsDatabaseSnapshot,
   CmsSettings,
   HeaderQuickLink,
@@ -1786,7 +1782,7 @@ export default function App() {
             )}
 
             {/* ALAMAT Group */}
-            {(canAccess('alamat_gudang') || canAccess('alamat_penagihan')) && (
+            {(canAccess('alamat_gudang')) && (
               <div className="pt-1">
                 <button
                   type="button"
@@ -1812,15 +1808,6 @@ export default function App() {
                         className={subNavBtnClass(activePage === 'alamat_gudang')}
                       >
                         Alamat Gudang
-                      </button>
-                    )}
-                    {canAccess('alamat_penagihan') && (
-                      <button
-                        type="button"
-                        onClick={() => handleNavigate('alamat_penagihan')}
-                        className={subNavBtnClass(activePage === 'alamat_penagihan')}
-                      >
-                        Alamat Penagihan
                       </button>
                     )}
                   </div>
@@ -2057,35 +2044,6 @@ export default function App() {
                       setSnapshot((prev) => ({
                         ...prev,
                         alamatGudang: data.alamatGudang,
-                        activityLogs: data.activityLogs,
-                      }))
-                  )
-                }
-              />
-            )}
-            {activePage === 'alamat_penagihan' && (
-              <ExcelDataActions
-                title="Alamat Penagihan"
-                fileName="alamat-penagihan"
-                records={snapshot.alamatPenagihan}
-                template={EXCEL_TEMPLATES.alamatPenagihan}
-                requiredFields={['cnee']}
-                canImport={canImportModule(currentUser, 'alamat_penagihan')}
-                onImport={async (items, summary) =>
-                  mutateEndpoint<{
-                    alamatPenagihan: AlamatPenagihan[];
-                    activityLogs: CmsDatabaseSnapshot['activityLogs'];
-                  }>(
-                    '/api/alamat-penagihan',
-                    {
-                      items,
-                      action: 'UPDATE',
-                      details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
-                    },
-                    (data) =>
-                      setSnapshot((prev) => ({
-                        ...prev,
-                        alamatPenagihan: data.alamatPenagihan,
                         activityLogs: data.activityLogs,
                       }))
                   )
@@ -2424,37 +2382,6 @@ export default function App() {
                     />
                   )}
 
-                  {canAccess('alamat_penagihan') && (
-                    <ExcelDataActions
-                      title="Alamat Penagihan"
-                      description="Ekspor master CNEE dan NPWP atau impor alamat penagihan baru."
-                      fileName="alamat-penagihan"
-                      records={snapshot.alamatPenagihan}
-                      template={EXCEL_TEMPLATES.alamatPenagihan}
-                      requiredFields={['cnee']}
-                      canImport={canImportModule(currentUser, 'alamat_penagihan')}
-                      onImport={async (items, summary) =>
-                        mutateEndpoint<{
-                          alamatPenagihan: AlamatPenagihan[];
-                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
-                        }>(
-                          '/api/alamat-penagihan',
-                          {
-                            items,
-                            action: 'UPDATE',
-                            details: `Impor Excel: ${summary.added} baru, ${summary.updated} diperbarui`,
-                          },
-                          (data) =>
-                            setSnapshot((prev) => ({
-                              ...prev,
-                              alamatPenagihan: data.alamatPenagihan,
-                              activityLogs: data.activityLogs,
-                            }))
-                        )
-                      }
-                    />
-                  )}
-
                   {canAccess('pembukuan') && (
                     <>
                       <ExcelDataActions
@@ -2713,7 +2640,7 @@ export default function App() {
                     settings={snapshot.settings}
                     shipments={snapshot.shipments}
                     planShipments={snapshot.planShipments}
-                    alamatPenagihan={snapshot.alamatPenagihan}
+                    customers={accountingConfig.customers}
                     alamatGudang={snapshot.alamatGudang}
                     invoices={snapshot.invoices}
                     currentUserName={currentUser.name}
@@ -2800,7 +2727,8 @@ export default function App() {
                     settings={snapshot.settings}
                     shipments={snapshot.shipments}
                     planShipments={snapshot.planShipments}
-                    alamatPenagihan={snapshot.alamatPenagihan}
+                    customers={accountingConfig.customers}
+                    vendors={accountingConfig.vendors}
                     alamatGudang={snapshot.alamatGudang}
                     invoices={snapshot.invoices}
                     currentUserName={currentUser.name}
@@ -2891,25 +2819,6 @@ export default function App() {
                       setSnapshot((prev) => ({
                         ...prev,
                         alamatGudang: d.alamatGudang,
-                        activityLogs: d.activityLogs,
-                      }))
-                    );
-                  }}
-                />
-              )}
-
-              {activePage === 'alamat_penagihan' && canAccess('alamat_penagihan') && (
-                <AlamatPenagihanView
-                  items={snapshot.alamatPenagihan}
-                  crud={getModuleCrud(currentUser, 'alamat_penagihan')}
-                  onSave={async (next: AlamatPenagihan[], action, details) => {
-                    await mutateEndpoint<{
-                      alamatPenagihan: AlamatPenagihan[];
-                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
-                    }>('/api/alamat-penagihan', { items: next, action, details }, (d) =>
-                      setSnapshot((prev) => ({
-                        ...prev,
-                        alamatPenagihan: d.alamatPenagihan,
                         activityLogs: d.activityLogs,
                       }))
                     );
@@ -3036,7 +2945,6 @@ export default function App() {
                       settings={snapshot.settings}
                       shipments={snapshot.shipments}
                       planShipments={snapshot.planShipments}
-                      alamatPenagihan={snapshot.alamatPenagihan}
                       alamatGudang={snapshot.alamatGudang}
                       invoices={snapshot.invoices}
                       currentUserName={currentUser.name}

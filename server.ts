@@ -24,7 +24,6 @@ import type {
   AccountingEntry,
   ActivityLog,
   AlamatGudang,
-  AlamatPenagihan,
   CmsDatabaseSnapshot,
   CmsSettings,
   CrudAction,
@@ -78,7 +77,6 @@ const ALL_PERMISSIONS: ModulePermission[] = [
   'generator_surat_jalan',
   'list_surat_jalan',
   'alamat_gudang',
-  'alamat_penagihan',
   'excel_import_export',
   'dashboard_pembukuan',
   'pembukuan',
@@ -99,7 +97,6 @@ const ADMIN_PERMISSIONS: ModulePermission[] = [
   'generator_surat_jalan',
   'list_surat_jalan',
   'alamat_gudang',
-  'alamat_penagihan',
   'excel_import_export',
 ];
 
@@ -227,7 +224,6 @@ function buildSyncSnapshotPayload() {
     suratJalanList: db.suratJalanList,
     invoices: db.invoices,
     alamatGudang: db.alamatGudang,
-    alamatPenagihan: db.alamatPenagihan,
     accountingAccounts: db.accountingAccounts || [],
     accountingEntries: db.accountingEntries || [],
     activityLogs: db.activityLogs,
@@ -518,7 +514,6 @@ app.get('/api/snapshot', requireAuth, (req: AuthedRequest, res) => {
     suratJalanList: db.suratJalanList,
     invoices: db.invoices,
     alamatGudang: db.alamatGudang,
-    alamatPenagihan: db.alamatPenagihan,
     accountingAccounts: canReadAccounting ? db.accountingAccounts || [] : [],
     accountingEntries: canReadAccounting ? db.accountingEntries || [] : [],
     activityLogs: db.activityLogs,
@@ -1286,32 +1281,6 @@ app.put('/api/alamat-gudang', requireAuth, async (req: AuthedRequest, res, next)
     appendLog(actor, 'Alamat Gudang', action || 'UPDATE', details || 'Memperbarui daftar Alamat Gudang');
     await saveDatabase();
     res.json({ alamatGudang: db.alamatGudang, activityLogs: db.activityLogs });
-  } catch (err) {
-    next(err);
-  }
-});
-
-app.put('/api/alamat-penagihan', requireAuth, async (req: AuthedRequest, res, next) => {
-  try {
-    const actor = req.authUser!;
-    const { items, action, details } = req.body as {
-      items: AlamatPenagihan[];
-      action?: ActivityLog['action'];
-      details?: string;
-    };
-    if (!Array.isArray(items)) {
-      res.status(400).json({ error: 'Data Alamat Penagihan tidak valid.' });
-      return;
-    }
-    const errMsg = checkCollectionCrudDiff(actor, ['alamat_penagihan'], db.alamatPenagihan, items);
-    if (errMsg) {
-      res.status(403).json({ error: errMsg });
-      return;
-    }
-    db.alamatPenagihan = items;
-    appendLog(actor, 'Alamat Penagihan', action || 'UPDATE', details || 'Memperbarui daftar Alamat Penagihan');
-    await saveDatabase();
-    res.json({ alamatPenagihan: db.alamatPenagihan, activityLogs: db.activityLogs });
   } catch (err) {
     next(err);
   }

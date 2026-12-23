@@ -32,7 +32,6 @@ export const MYSQL_TABLES_DOC: MysqlTableDoc[] = [
   { tableName: 'cms_surat_jalan', primaryKey: 'id', description: 'Arsip & nomor Surat Jalan pengiriman' },
   { tableName: 'cms_invoices', primaryKey: 'id', description: 'Arsip Invoice & Debit Note penagihan' },
   { tableName: 'cms_alamat_gudang', primaryKey: 'id', description: 'Master data alamat gudang bongkar' },
-  { tableName: 'cms_alamat_penagihan', primaryKey: 'id', description: 'Master data alamat penagihan / NPWP' },
   { tableName: 'cms_accounting_accounts', primaryKey: 'id', description: 'Daftar akun Kas & Bank accounting' },
   { tableName: 'cms_accounting_entries', primaryKey: 'id', description: 'Transaksi pemasukan, pengeluaran, mutasi & pelunasan' },
   { tableName: 'cms_accounting_config', primaryKey: 'id', description: 'Struktur pembukuan 14 sheet: COA, customer/vendor, jurnal, HPP, pajak (payload JSON)' },
@@ -198,16 +197,6 @@ export const MYSQL_DDL_STATEMENTS: string[] = [
   alamat_lengkap TEXT NOT NULL,
   pic VARCHAR(191) NOT NULL DEFAULT '',
   no_tlp VARCHAR(100) NOT NULL DEFAULT '',
-  sort_order INT NOT NULL DEFAULT 0,
-  PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
-
-  `CREATE TABLE IF NOT EXISTS cms_alamat_penagihan (
-  id VARCHAR(191) NOT NULL,
-  no_urut INT NOT NULL DEFAULT 0,
-  cnee VARCHAR(191) NOT NULL DEFAULT '',
-  npwp VARCHAR(100) NOT NULL DEFAULT '',
-  alamat_cnee TEXT NOT NULL,
   sort_order INT NOT NULL DEFAULT 0,
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
@@ -709,30 +698,9 @@ export function buildMysqlDumpSql(params: {
     lines.push('');
   }
 
-  if (snapshot.alamatPenagihan.length > 0) {
-    lines.push('-- 9. Alamat Penagihan');
-    snapshot.alamatPenagihan.forEach((ap, idx) => {
-      lines.push(
-        buildReplaceRow(
-          'cms_alamat_penagihan',
-          ['id', 'no_urut', 'cnee', 'npwp', 'alamat_cnee', 'sort_order'],
-          [
-            ap.id,
-            Number(ap.noUrut) || 0,
-            ap.cnee || '',
-            ap.npwp || '',
-            ap.alamatCnee || '',
-            idx,
-          ]
-        )
-      );
-    });
-    lines.push('');
-  }
-
   const accounts = snapshot.accountingAccounts || [];
   if (accounts.length > 0) {
-    lines.push('-- 10. Akun Kas & Bank Accounting');
+    lines.push('-- 9. Akun Kas & Bank Accounting');
     accounts.forEach((acc, idx) => {
       lines.push(
         buildReplaceRow(
@@ -769,7 +737,7 @@ export function buildMysqlDumpSql(params: {
 
   const entries = snapshot.accountingEntries || [];
   if (entries.length > 0) {
-    lines.push('-- 11. Transaksi Accounting');
+    lines.push('-- 10. Transaksi Accounting');
     entries.forEach((en, idx) => {
       lines.push(
         buildReplaceRow(
@@ -811,7 +779,7 @@ export function buildMysqlDumpSql(params: {
   }
 
   if (snapshot.accounting) {
-    lines.push('-- 12. Konfigurasi Struktur Accounting (14 sheet)');
+    lines.push('-- 11. Konfigurasi Struktur Accounting (14 sheet)');
     lines.push(
       buildReplaceRow(
         'cms_accounting_config',
@@ -828,7 +796,7 @@ export function buildMysqlDumpSql(params: {
   }
 
   if (snapshot.activityLogs.length > 0) {
-    lines.push('-- 13. Log Aktivitas');
+    lines.push('-- 12. Log Aktivitas');
     snapshot.activityLogs.forEach((log, idx) => {
       lines.push(
         buildReplaceRow(

@@ -55,7 +55,6 @@ interface AccountingTransactionViewProps {
   settings: CmsSettings;
   shipments: import('../../types.ts').Shipment[];
   planShipments?: import('../../types.ts').PlanShipment[];
-  alamatPenagihan: import('../../types.ts').AlamatPenagihan[];
   alamatGudang?: import('../../types.ts').AlamatGudang[];
   invoices: InvoiceRecord[];
   currentUserName: string;
@@ -133,7 +132,8 @@ export const AccountingTransactionView: React.FC<AccountingTransactionViewProps>
           settings={props.settings}
           shipments={props.shipments}
           planShipments={props.planShipments}
-          alamatPenagihan={props.alamatPenagihan}
+          customers={config.customers}
+          vendors={config.vendors}
           alamatGudang={props.alamatGudang}
           invoices={props.invoices}
           currentUserName={props.currentUserName}

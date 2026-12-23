@@ -12,7 +12,6 @@ export type ModulePermission =
   | 'generator_surat_jalan'
   | 'list_surat_jalan'
   | 'alamat_gudang'
-  | 'alamat_penagihan'
   | 'excel_import_export'
   | 'acc_coa'
   | 'acc_customer'
@@ -323,6 +322,7 @@ export interface InvoiceRecord {
   gwKgs?: string;
   cbm?: string;
   party: string;
+  // Menyimpan id Master Customer (penjualan) atau Master Vendor (pembelian).
   billingId: string;
   cnee: string;
   npwp: string;
@@ -358,14 +358,6 @@ export interface AlamatGudang {
   alamatLengkap: string;
   pic: string;
   noTlp: string;
-}
-
-export interface AlamatPenagihan {
-  id: string;
-  noUrut: number;
-  cnee: string;
-  npwp: string;
-  alamatCnee: string;
 }
 
 export interface ActivityLog {
@@ -634,7 +626,6 @@ export interface CmsDatabaseSnapshot {
   suratJalanList: SuratJalan[];
   invoices: InvoiceRecord[];
   alamatGudang: AlamatGudang[];
-  alamatPenagihan: AlamatPenagihan[];
   accountingAccounts?: AccountingAccount[];
   accountingEntries?: AccountingEntry[];
   accounting?: AccountingConfig;

@@ -166,15 +166,6 @@ var MYSQL_DDL_STATEMENTS = [
   sort_order INT NOT NULL DEFAULT 0,
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
-  `CREATE TABLE IF NOT EXISTS cms_alamat_penagihan (
-  id VARCHAR(191) NOT NULL,
-  no_urut INT NOT NULL DEFAULT 0,
-  cnee VARCHAR(191) NOT NULL DEFAULT '',
-  npwp VARCHAR(100) NOT NULL DEFAULT '',
-  alamat_cnee TEXT NOT NULL,
-  sort_order INT NOT NULL DEFAULT 0,
-  PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
   `CREATE TABLE IF NOT EXISTS cms_accounting_accounts (
   id VARCHAR(191) NOT NULL,
   kode_akun VARCHAR(64) NOT NULL DEFAULT '',
@@ -647,29 +638,9 @@ function buildMysqlDumpSql(params) {
     });
     lines.push("");
   }
-  if (snapshot.alamatPenagihan.length > 0) {
-    lines.push("-- 9. Alamat Penagihan");
-    snapshot.alamatPenagihan.forEach((ap, idx) => {
-      lines.push(
-        buildReplaceRow(
-          "cms_alamat_penagihan",
-          ["id", "no_urut", "cnee", "npwp", "alamat_cnee", "sort_order"],
-          [
-            ap.id,
-            Number(ap.noUrut) || 0,
-            ap.cnee || "",
-            ap.npwp || "",
-            ap.alamatCnee || "",
-            idx
-          ]
-        )
-      );
-    });
-    lines.push("");
-  }
   const accounts = snapshot.accountingAccounts || [];
   if (accounts.length > 0) {
-    lines.push("-- 10. Akun Kas & Bank Accounting");
+    lines.push("-- 9. Akun Kas & Bank Accounting");
     accounts.forEach((acc, idx) => {
       lines.push(
         buildReplaceRow(
@@ -705,7 +676,7 @@ function buildMysqlDumpSql(params) {
   }
   const entries = snapshot.accountingEntries || [];
   if (entries.length > 0) {
-    lines.push("-- 11. Transaksi Accounting");
+    lines.push("-- 10. Transaksi Accounting");
     entries.forEach((en, idx) => {
       lines.push(
         buildReplaceRow(
@@ -746,7 +717,7 @@ function buildMysqlDumpSql(params) {
     lines.push("");
   }
   if (snapshot.accounting) {
-    lines.push("-- 12. Konfigurasi Struktur Accounting (14 sheet)");
+    lines.push("-- 11. Konfigurasi Struktur Accounting (14 sheet)");
     lines.push(
       buildReplaceRow(
         "cms_accounting_config",
@@ -762,7 +733,7 @@ function buildMysqlDumpSql(params) {
     lines.push("");
   }
   if (snapshot.activityLogs.length > 0) {
-    lines.push("-- 13. Log Aktivitas");
+    lines.push("-- 12. Log Aktivitas");
     snapshot.activityLogs.forEach((log, idx) => {
       lines.push(
         buildReplaceRow(
@@ -826,7 +797,6 @@ var OPERATIONAL_MODULE_DEFS = [
   { key: "generator_surat_jalan", label: "Surat Jalan: Generator" },
   { key: "list_surat_jalan", label: "Surat Jalan: List" },
   { key: "alamat_gudang", label: "Alamat: Gudang" },
-  { key: "alamat_penagihan", label: "Alamat: Penagihan" },
   { key: "excel_import_export", label: "Export & Import Excel" },
   {
     key: "dashboard_pembukuan",
@@ -1549,29 +1519,6 @@ function createInitialSnapshot() {
         noTlp: "0856-4112-7788"
       }
     ],
-    alamatPenagihan: [
-      {
-        id: "bill-1",
-        noUrut: 1,
-        cnee: "PT. NUSANTARA ELEKTRONIK MAJU",
-        npwp: "01.432.891.2-054.000",
-        alamatCnee: "Jl. Jenderal Sudirman Kav. 52-53, SCBD Lot 10, Jakarta Selatan 12190"
-      },
-      {
-        id: "bill-2",
-        noUrut: 2,
-        cnee: "PT. SINAR TEKSTIL MANDIRI",
-        npwp: "02.119.540.8-503.000",
-        alamatCnee: "Jl. Raya Solo-Sragen Km 11, Kebakkramat, Karanganyar, Jawa Tengah 57762"
-      },
-      {
-        id: "bill-3",
-        noUrut: 3,
-        cnee: "PT. JAVA MESIN INDUSTRI",
-        npwp: "03.671.228.5-614.000",
-        alamatCnee: "Kawasan Industri SIER, Jl. Rungkut Industri III No. 27, Surabaya 60293"
-      }
-    ],
     planShipments: [
       {
         id: "plan-1",
@@ -2103,7 +2050,7 @@ function createInitialSnapshot() {
         gwKgs: "11.800 KGS",
         cbm: "26.4 CBM",
         party: "1x20ft",
-        billingId: "bill-3",
+        billingId: "C-0002",
         cnee: "PT. JAVA MESIN INDUSTRI",
         npwp: "03.671.228.5-614.000",
         alamatCnee: "Kawasan Industri SIER, Jl. Rungkut Industri III No. 27, Surabaya 60293",
@@ -2628,9 +2575,10 @@ function normalizeLoadedDatabase(parsed) {
   const legacySettings = { ...parsed.settings || {} };
   delete legacySettings.gasWebAppUrl;
   delete legacySettings.autoSyncGoogleSheet;
+  const { alamatPenagihan: legacyAlamatPenagihan, ...rest } = parsed;
   return {
     ...baseSnapshot,
-    ...parsed,
+    ...rest,
     settings: {
       ...baseSnapshot.settings,
       ...legacySettings,
@@ -2644,9 +2592,55 @@ function normalizeLoadedDatabase(parsed) {
     },
     accountingAccounts: Array.isArray(parsed.accountingAccounts) ? parsed.accountingAccounts : baseSnapshot.accountingAccounts,
     accountingEntries: Array.isArray(parsed.accountingEntries) ? parsed.accountingEntries : baseSnapshot.accountingEntries,
-    accounting: buildAccountingConfig(parsed.accounting),
+    accounting: migrateBillingPartiesToCustomers(
+      buildAccountingConfig(parsed.accounting),
+      legacyAlamatPenagihan
+    ),
     users: Array.isArray(parsed.users) ? parsed.users : []
   };
+}
+function migrateBillingPartiesToCustomers(config, legacy) {
+  if (!Array.isArray(legacy) || legacy.length === 0) return config;
+  const normalize = (value) => value.trim().toLowerCase().replace(/\s+/g, " ");
+  const byName = /* @__PURE__ */ new Map();
+  config.customers.forEach((c, idx) => {
+    const key = normalize(c.nama || "");
+    if (key) byName.set(key, idx);
+  });
+  const customers = [...config.customers];
+  const additions = [];
+  for (const row of legacy) {
+    const nama = String(row?.cnee ?? "").trim();
+    if (!nama) continue;
+    const npwp = String(row?.npwp ?? "").trim();
+    const alamat = String(row?.alamatCnee ?? "").trim();
+    const key = normalize(nama);
+    const existingIndex = byName.get(key);
+    if (existingIndex !== void 0) {
+      const existing = customers[existingIndex];
+      if (!existing.npwp && npwp || !existing.alamat && alamat) {
+        customers[existingIndex] = {
+          ...existing,
+          npwp: existing.npwp || npwp,
+          alamat: existing.alamat || alamat
+        };
+      }
+      continue;
+    }
+    byName.set(key, customers.length + additions.length);
+    additions.push({
+      id: `C-${crypto.randomUUID().slice(0, 8)}`,
+      kode: `C-${String(customers.length + additions.length + 1).padStart(4, "0")}`,
+      nama,
+      npwp,
+      alamat,
+      terminHari: 30,
+      aktif: true,
+      updatedAt: config.updatedAt
+    });
+  }
+  if (additions.length === 0 && customers.every((c, i) => c === config.customers[i])) return config;
+  return { ...config, customers: [...customers, ...additions] };
 }
 function loadJsonDatabase() {
   if (!fs.existsSync(activeDataDir)) {
@@ -2985,19 +2979,6 @@ async function writeDatabaseToMysql(pool, db2) {
         idx
       ])
     );
-    await batchReplaceTable(
-      conn,
-      "cms_alamat_penagihan",
-      ["id", "no_urut", "cnee", "npwp", "alamat_cnee", "sort_order"],
-      db2.alamatPenagihan.map((ap, idx) => [
-        ap.id,
-        Number(ap.noUrut) || 0,
-        ap.cnee || "",
-        ap.npwp || "",
-        ap.alamatCnee || "",
-        idx
-      ])
-    );
     const accounts = db2.accountingAccounts || [];
     await batchReplaceTable(
       conn,
@@ -3180,8 +3161,8 @@ async function loadDatabaseFromMysql(pool) {
   }));
   const [apRows] = await pool.query(
     "SELECT id, no_urut, cnee, npwp, alamat_cnee FROM cms_alamat_penagihan ORDER BY sort_order ASC"
-  );
-  const alamatPenagihan = apRows.map((r) => ({
+  ).catch(() => [[]]);
+  const legacyAlamatPenagihan = apRows.map((r) => ({
     id: String(r.id),
     noUrut: Number(r.no_urut) || 0,
     cnee: String(r.cnee || ""),
@@ -3227,7 +3208,7 @@ async function loadDatabaseFromMysql(pool) {
     suratJalanList,
     invoices,
     alamatGudang,
-    alamatPenagihan,
+    alamatPenagihan: legacyAlamatPenagihan,
     accountingAccounts,
     accountingEntries,
     accounting,
@@ -3351,7 +3332,6 @@ async function getDatabaseStatus(db2) {
     cms_surat_jalan: db2.suratJalanList.length,
     cms_invoices: db2.invoices.length,
     cms_alamat_gudang: db2.alamatGudang.length,
-    cms_alamat_penagihan: db2.alamatPenagihan.length,
     cms_accounting_accounts: (db2.accountingAccounts || []).length,
     cms_accounting_entries: (db2.accountingEntries || []).length,
     cms_accounting_config: db2.accounting ? 1 : 0,
@@ -3504,7 +3484,6 @@ var ALL_PERMISSIONS = [
   "generator_surat_jalan",
   "list_surat_jalan",
   "alamat_gudang",
-  "alamat_penagihan",
   "excel_import_export",
   "dashboard_pembukuan",
   "pembukuan",
@@ -3524,7 +3503,6 @@ var ADMIN_PERMISSIONS = [
   "generator_surat_jalan",
   "list_surat_jalan",
   "alamat_gudang",
-  "alamat_penagihan",
   "excel_import_export"
 ];
 var USER_DEFAULT_PERMISSIONS = [
@@ -3629,7 +3607,6 @@ function buildSyncSnapshotPayload() {
     suratJalanList: db.suratJalanList,
     invoices: db.invoices,
     alamatGudang: db.alamatGudang,
-    alamatPenagihan: db.alamatPenagihan,
     accountingAccounts: db.accountingAccounts || [],
     accountingEntries: db.accountingEntries || [],
     activityLogs: db.activityLogs
@@ -3854,7 +3831,6 @@ app.get("/api/snapshot", requireAuth, (req, res) => {
     suratJalanList: db.suratJalanList,
     invoices: db.invoices,
     alamatGudang: db.alamatGudang,
-    alamatPenagihan: db.alamatPenagihan,
     accountingAccounts: canReadAccounting ? db.accountingAccounts || [] : [],
     accountingEntries: canReadAccounting ? db.accountingEntries || [] : [],
     activityLogs: db.activityLogs
@@ -4474,27 +4450,6 @@ app.put("/api/alamat-gudang", requireAuth, async (req, res, next) => {
     appendLog(actor, "Alamat Gudang", action || "UPDATE", details || "Memperbarui daftar Alamat Gudang");
     await saveDatabase();
     res.json({ alamatGudang: db.alamatGudang, activityLogs: db.activityLogs });
-  } catch (err) {
-    next(err);
-  }
-});
-app.put("/api/alamat-penagihan", requireAuth, async (req, res, next) => {
-  try {
-    const actor = req.authUser;
-    const { items, action, details } = req.body;
-    if (!Array.isArray(items)) {
-      res.status(400).json({ error: "Data Alamat Penagihan tidak valid." });
-      return;
-    }
-    const errMsg = checkCollectionCrudDiff(actor, ["alamat_penagihan"], db.alamatPenagihan, items);
-    if (errMsg) {
-      res.status(403).json({ error: errMsg });
-      return;
-    }
-    db.alamatPenagihan = items;
-    appendLog(actor, "Alamat Penagihan", action || "UPDATE", details || "Memperbarui daftar Alamat Penagihan");
-    await saveDatabase();
-    res.json({ alamatPenagihan: db.alamatPenagihan, activityLogs: db.activityLogs });
   } catch (err) {
     next(err);
   }

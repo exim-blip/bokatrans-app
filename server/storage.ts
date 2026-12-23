@@ -8,9 +8,9 @@ import type {
   AccountingAccount,
   AccountingConfig,
   AccountingEntry,
+  AccountingParty,
   ActivityLog,
   AlamatGudang,
-  AlamatPenagihan,
   CashBankTransaction,
   CmsDatabaseSnapshot,
   InvoiceRecord,
@@ -41,6 +41,15 @@ import { createInitialSnapshot } from '../src/utils/seedData.ts';
 export interface StoredUser extends UserAccount {
   passwordHash: string;
   salt: string;
+}
+
+// Tipe legacy: master Alamat Penagihan sudah dihapus dan datanya dimigrasikan ke Master Customer.
+interface AlamatPenagihan {
+  id: string;
+  noUrut: number;
+  cnee: string;
+  npwp: string;
+  alamatCnee: string;
 }
 
 export interface StoredDatabase extends CmsDatabaseSnapshot {
@@ -320,9 +329,12 @@ function normalizeLoadedDatabase(parsed: Partial<StoredDatabase>): StoredDatabas
   const legacySettings = { ...(parsed.settings || {}) } as Record<string, unknown>;
   delete legacySettings.gasWebAppUrl;
   delete legacySettings.autoSyncGoogleSheet;
+  const { alamatPenagihan: legacyAlamatPenagihan, ...rest } = parsed as Partial<StoredDatabase> & {
+    alamatPenagihan?: AlamatPenagihan[];
+  };
   return {
     ...baseSnapshot,
-    ...parsed,
+    ...rest,
     settings: {
       ...baseSnapshot.settings,
       ...legacySettings,
@@ -340,9 +352,65 @@ function normalizeLoadedDatabase(parsed: Partial<StoredDatabase>): StoredDatabas
     accountingEntries: Array.isArray(parsed.accountingEntries)
       ? parsed.accountingEntries
       : baseSnapshot.accountingEntries,
-    accounting: buildAccountingConfig(parsed.accounting),
+    accounting: migrateBillingPartiesToCustomers(
+      buildAccountingConfig(parsed.accounting),
+      legacyAlamatPenagihan
+    ),
     users: Array.isArray(parsed.users) ? parsed.users : [],
   };
+}
+
+/**
+ * Migrasi sekali jalan: master "Alamat Penagihan" (cnee/npwp/alamatCnee) yang lama
+ * dipindahkan menjadi entri Master Customer pada modul Accounting supaya tidak ada data
+ * yang hilang setelah menu Alamat Penagihan dihapus.
+ */
+function migrateBillingPartiesToCustomers(
+  config: AccountingConfig,
+  legacy?: AlamatPenagihan[]
+): AccountingConfig {
+  if (!Array.isArray(legacy) || legacy.length === 0) return config;
+  const normalize = (value: string) => value.trim().toLowerCase().replace(/\s+/g, ' ');
+  const byName = new Map<string, number>();
+  config.customers.forEach((c, idx) => {
+    const key = normalize(c.nama || '');
+    if (key) byName.set(key, idx);
+  });
+  const customers = [...config.customers];
+  const additions: AccountingParty[] = [];
+  for (const row of legacy) {
+    const nama = String(row?.cnee ?? '').trim();
+    if (!nama) continue;
+    const npwp = String(row?.npwp ?? '').trim();
+    const alamat = String(row?.alamatCnee ?? '').trim();
+    const key = normalize(nama);
+    const existingIndex = byName.get(key);
+    if (existingIndex !== undefined) {
+      const existing = customers[existingIndex];
+      // Lengkapi NPWP/alamat Master Customer yang masih kosong dari data lama.
+      if ((!existing.npwp && npwp) || (!existing.alamat && alamat)) {
+        customers[existingIndex] = {
+          ...existing,
+          npwp: existing.npwp || npwp,
+          alamat: existing.alamat || alamat,
+        };
+      }
+      continue;
+    }
+    byName.set(key, customers.length + additions.length);
+    additions.push({
+      id: `C-${crypto.randomUUID().slice(0, 8)}`,
+      kode: `C-${String(customers.length + additions.length + 1).padStart(4, '0')}`,
+      nama,
+      npwp,
+      alamat,
+      terminHari: 30,
+      aktif: true,
+      updatedAt: config.updatedAt,
+    });
+  }
+  if (additions.length === 0 && customers.every((c, i) => c === config.customers[i])) return config;
+  return { ...config, customers: [...customers, ...additions] };
 }
 
 function loadJsonDatabase(): StoredDatabase {
@@ -709,20 +777,6 @@ async function writeDatabaseToMysql(pool: Pool, db: StoredDatabase): Promise<voi
       ])
     );
 
-    await batchReplaceTable(
-      conn,
-      'cms_alamat_penagihan',
-      ['id', 'no_urut', 'cnee', 'npwp', 'alamat_cnee', 'sort_order'],
-      db.alamatPenagihan.map((ap, idx) => [
-        ap.id,
-        Number(ap.noUrut) || 0,
-        ap.cnee || '',
-        ap.npwp || '',
-        ap.alamatCnee || '',
-        idx,
-      ])
-    );
-
     const accounts = db.accountingAccounts || [];
     await batchReplaceTable(
       conn,
@@ -922,8 +976,8 @@ async function loadDatabaseFromMysql(pool: Pool): Promise<StoredDatabase> {
 
   const [apRows] = await pool.query<RowDataPacket[]>(
     'SELECT id, no_urut, cnee, npwp, alamat_cnee FROM cms_alamat_penagihan ORDER BY sort_order ASC'
-  );
-  const alamatPenagihan: AlamatPenagihan[] = apRows.map((r) => ({
+  ).catch(() => [[] as RowDataPacket[]]);
+  const legacyAlamatPenagihan: AlamatPenagihan[] = apRows.map((r) => ({
     id: String(r.id),
     noUrut: Number(r.no_urut) || 0,
     cnee: String(r.cnee || ''),
@@ -976,13 +1030,13 @@ async function loadDatabaseFromMysql(pool: Pool): Promise<StoredDatabase> {
     suratJalanList,
     invoices,
     alamatGudang,
-    alamatPenagihan,
+    alamatPenagihan: legacyAlamatPenagihan,
     accountingAccounts,
     accountingEntries,
     accounting,
     activityLogs,
     users,
-  });
+  } as Partial<StoredDatabase> & { alamatPenagihan?: AlamatPenagihan[] });
 }
 
 export async function initStorage(): Promise<StoredDatabase> {
@@ -1117,7 +1171,6 @@ export async function getDatabaseStatus(db: StoredDatabase): Promise<DatabaseSta
     cms_surat_jalan: db.suratJalanList.length,
     cms_invoices: db.invoices.length,
     cms_alamat_gudang: db.alamatGudang.length,
-    cms_alamat_penagihan: db.alamatPenagihan.length,
     cms_accounting_accounts: (db.accountingAccounts || []).length,
     cms_accounting_entries: (db.accountingEntries || []).length,
     cms_accounting_config: db.accounting ? 1 : 0,

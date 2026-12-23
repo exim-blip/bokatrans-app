@@ -16,8 +16,8 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  AccountingParty,
   AlamatGudang,
-  AlamatPenagihan,
   CmsSettings,
   CrudPermission,
   InvoiceDocType,
@@ -48,7 +48,8 @@ interface FinanceInvoiceViewProps {
   settings: CmsSettings;
   shipments: Shipment[];
   planShipments?: PlanShipment[];
-  alamatPenagihan: AlamatPenagihan[];
+  customers: AccountingParty[];
+  vendors?: AccountingParty[];
   alamatGudang?: AlamatGudang[];
   invoices: InvoiceRecord[];
   currentUserName: string;
@@ -566,7 +567,8 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   settings,
   shipments,
   planShipments = [],
-  alamatPenagihan,
+  customers,
+  vendors = [],
   alamatGudang = [],
   invoices,
   currentUserName,
@@ -591,6 +593,12 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   const variantInvoices = useMemo(
     () => invoices.filter((i) => resolveInvoiceRecordKind(i) === variant),
     [invoices, variant]
+  );
+
+  // Bill To / Vendor diambil dari Master COA bagian Master Customer (atau Master Vendor untuk pembelian).
+  const billingParties = useMemo(
+    () => (isPurchase ? vendors : customers).filter((p) => p.aktif !== false),
+    [isPurchase, vendors, customers]
   );
 
   const taxOptions: InvoiceTaxOptions = useMemo(
@@ -901,11 +909,11 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
     const shp = shipments.find((s) => s.id === shipmentId);
     if (!shp) return;
     const ref = deriveShipmentRefFields(shp, planShipments, form.tanggalInvoice || today);
-    const matchedBilling = alamatPenagihan.find(
-      (b) => b.cnee.trim().toLowerCase() === shp.cnee.trim().toLowerCase()
+    const matchedBilling = billingParties.find(
+      (b) => b.nama.trim().toLowerCase() === shp.cnee.trim().toLowerCase()
     );
-    const resolvedCnee = matchedBilling?.cnee || shp.cnee;
-    const resolvedAlamat = matchedBilling?.alamatCnee || form.alamatCnee;
+    const resolvedCnee = matchedBilling?.nama || shp.cnee;
+    const resolvedAlamat = matchedBilling?.alamat || form.alamatCnee;
     const currentType = resolveInvoiceDocType(form);
     const exists = invoices.some((i) => i.id === form.id);
     const shouldAutoNumber = !manualDocNoEdited || !exists;
@@ -939,16 +947,16 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   }
 
   function handleSelectBilling(billingId: string) {
-    const b = alamatPenagihan.find((x) => x.id === billingId);
+    const b = billingParties.find((x) => x.id === billingId);
     if (!b) return;
     setForm((prev) => ({
       ...prev,
       billingId: b.id,
-      cnee: b.cnee,
+      cnee: b.nama,
       npwp: b.npwp,
-      alamatCnee: b.alamatCnee,
-      shippingCnee: prev.shippingCnee || b.cnee,
-      shippingAddress: prev.shippingAddress || b.alamatCnee,
+      alamatCnee: b.alamat,
+      shippingCnee: prev.shippingCnee || b.nama,
+      shippingAddress: prev.shippingAddress || b.alamat,
     }));
   }
 
@@ -1371,8 +1379,8 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             {isPurchase
-              ? 'Tagihan dari vendor atas jasa customs clearance & logistik, terintegrasi dengan Data Shipment & Alamat Penagihan (NPWP)'
-              : 'Penagihan jasa customs clearance & logistik terintegrasi dengan Data Shipment & Alamat Penagihan (NPWP)'}
+              ? 'Tagihan dari vendor atas jasa customs clearance & logistik, terintegrasi dengan Data Shipment & Master Vendor (NPWP)'
+              : 'Penagihan jasa customs clearance & logistik terintegrasi dengan Data Shipment & Master Customer (NPWP)'}
           </p>
         </div>
 
@@ -1459,17 +1467,23 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
               </div>
               <div>
                 <label className="block font-semibold text-slate-700 mb-1">
-                  Alamat Penagihan (Master NPWP)
+                  {isPurchase
+                    ? 'Master Vendor (Nama & NPWP)'
+                    : 'Master Customer (Nama & NPWP)'}
                 </label>
                 <select
                   value={form.billingId}
                   onChange={(e) => handleSelectBilling(e.target.value)}
                   className="w-full border border-blue-300 bg-blue-50/40 rounded-lg px-3 py-2"
                 >
-                  <option value="">-- Pilih CNEE dari Alamat Penagihan --</option>
-                  {alamatPenagihan.map((b) => (
+                  <option value="">
+                    {isPurchase
+                      ? `-- Pilih ${partyLabel} dari Master Vendor --`
+                      : `-- Pilih ${partyLabel} dari Master Customer --`}
+                  </option>
+                  {billingParties.map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.cnee} (NPWP: {b.npwp})
+                      {b.nama} (NPWP: {b.npwp})
                     </option>
                   ))}
                 </select>
@@ -1698,7 +1712,9 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">Alamat Penagihan</label>
+                <label className="block font-semibold text-slate-700 mb-1">
+                  Alamat {partyLabel}
+                </label>
                 <textarea
                   rows={2}
                   value={form.alamatCnee}

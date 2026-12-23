@@ -154,32 +154,6 @@ export function createInitialSnapshot(): CmsDatabaseSnapshot {
         noTlp: '0856-4112-7788',
       },
     ],
-    alamatPenagihan: [
-      {
-        id: 'bill-1',
-        noUrut: 1,
-        cnee: 'PT. NUSANTARA ELEKTRONIK MAJU',
-        npwp: '01.432.891.2-054.000',
-        alamatCnee:
-          'Jl. Jenderal Sudirman Kav. 52-53, SCBD Lot 10, Jakarta Selatan 12190',
-      },
-      {
-        id: 'bill-2',
-        noUrut: 2,
-        cnee: 'PT. SINAR TEKSTIL MANDIRI',
-        npwp: '02.119.540.8-503.000',
-        alamatCnee:
-          'Jl. Raya Solo-Sragen Km 11, Kebakkramat, Karanganyar, Jawa Tengah 57762',
-      },
-      {
-        id: 'bill-3',
-        noUrut: 3,
-        cnee: 'PT. JAVA MESIN INDUSTRI',
-        npwp: '03.671.228.5-614.000',
-        alamatCnee:
-          'Kawasan Industri SIER, Jl. Rungkut Industri III No. 27, Surabaya 60293',
-      },
-    ],
     planShipments: [
       {
         id: 'plan-1',
@@ -712,7 +686,7 @@ export function createInitialSnapshot(): CmsDatabaseSnapshot {
         gwKgs: '11.800 KGS',
         cbm: '26.4 CBM',
         party: '1x20ft',
-        billingId: 'bill-3',
+        billingId: 'C-0002',
         cnee: 'PT. JAVA MESIN INDUSTRI',
         npwp: '03.671.228.5-614.000',
         alamatCnee: 'Kawasan Industri SIER, Jl. Rungkut Industri III No. 27, Surabaya 60293',
