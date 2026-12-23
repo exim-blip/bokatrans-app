@@ -1572,6 +1572,49 @@ export default function App() {
               </div>
             )}
 
+            {/* Surat Jalan Group */}
+            {(canAccess('generator_surat_jalan') || canAccess('list_surat_jalan')) && (
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => toggleGroup('surat_jalan')}
+                  className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <Truck className="w-4 h-4 text-blue-400 shrink-0" />
+                    <span>Surat Jalan</span>
+                  </span>
+                  {openGroups.surat_jalan ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                  )}
+                </button>
+                {openGroups.surat_jalan && (
+                  <div className="mt-1 space-y-0.5">
+                    {canAccess('generator_surat_jalan') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('generator_surat_jalan')}
+                        className={subNavBtnClass(activePage === 'generator_surat_jalan')}
+                      >
+                        Generator Surat Jalan
+                      </button>
+                    )}
+                    {canAccess('list_surat_jalan') && (
+                      <button
+                        type="button"
+                        onClick={() => handleNavigate('list_surat_jalan')}
+                        className={subNavBtnClass(activePage === 'list_surat_jalan')}
+                      >
+                        List Surat Jalan
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
             {/* Finance Group */}
             {(canAccess('generator_invoice') || canAccess('list_invoice')) && (
               <div className="pt-1">
@@ -1642,49 +1685,6 @@ export default function App() {
                     >
                       Buku Kas, Jurnal &amp; Laporan
                     </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Surat Jalan Group */}
-            {(canAccess('generator_surat_jalan') || canAccess('list_surat_jalan')) && (
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => toggleGroup('surat_jalan')}
-                  className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Truck className="w-4 h-4 text-blue-400 shrink-0" />
-                    <span>Surat Jalan</span>
-                  </span>
-                  {openGroups.surat_jalan ? (
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                  ) : (
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                  )}
-                </button>
-                {openGroups.surat_jalan && (
-                  <div className="mt-1 space-y-0.5">
-                    {canAccess('generator_surat_jalan') && (
-                      <button
-                        type="button"
-                        onClick={() => handleNavigate('generator_surat_jalan')}
-                        className={subNavBtnClass(activePage === 'generator_surat_jalan')}
-                      >
-                        Generator Surat Jalan
-                      </button>
-                    )}
-                    {canAccess('list_surat_jalan') && (
-                      <button
-                        type="button"
-                        onClick={() => handleNavigate('list_surat_jalan')}
-                        className={subNavBtnClass(activePage === 'list_surat_jalan')}
-                      >
-                        List Surat Jalan
-                      </button>
-                    )}
                   </div>
                 )}
               </div>
