@@ -802,15 +802,16 @@ var OPERATIONAL_MODULE_DEFS = [
   { key: "list_surat_jalan", label: "Surat Jalan: List" },
   { key: "alamat_gudang", label: "Alamat: Gudang" },
   { key: "alamat_penagihan", label: "Alamat: Penagihan" },
+  { key: "excel_import_export", label: "Export & Import Excel" },
   {
     key: "dashboard_pembukuan",
-    label: "Pembukuan: Dashboard Pembukuan",
+    label: "Accounting: Dashboard Accounting",
     readOnlyModule: true,
     restrictedByDefault: true
   },
   {
     key: "pembukuan",
-    label: "Pembukuan: Transaksi & Buku Besar",
+    label: "Accounting: Transaksi & Buku Besar",
     restrictedByDefault: true
   }
 ];
@@ -914,8 +915,6 @@ function createInitialSnapshot() {
       bankAccountNumber: "120-00-8841299-1",
       companyStampUrl: "",
       defaultSignatureUrl: "",
-      gasWebAppUrl: "",
-      autoSyncGoogleSheet: true,
       invoiceTaxOptions: {
         ppnOptions: [
           { id: "ppn-0", rate: 0, label: "0% (Non PPN)" },
@@ -925,6 +924,16 @@ function createInitialSnapshot() {
         pph23Options: [
           { id: "pph-0", rate: 0, label: "0% (Tanpa PPh 23)" },
           { id: "pph-2", rate: 2, label: "2% (Jasa Non-Reimburse)" }
+        ]
+      },
+      invoiceNoteOptions: {
+        billingNoteOptions: [
+          "Pembayaran ditujukan ke rekening perusahaan sebelum jatuh tempo.",
+          "Mohon melakukan pembayaran sebelum tanggal jatuh tempo sesuai nominal tagihan."
+        ],
+        catatanOptions: [
+          "Bukti transfer harap dikirimkan ke email finance dengan mencantumkan No. Invoice / Debit Note.",
+          "Bukti transfer harap dikirimkan ke email exim@bokatrans.com dengan mencantumkan No. Invoice."
         ]
       },
       customShipmentColumns: [
@@ -947,7 +956,41 @@ function createInitialSnapshot() {
           "CV. SURYA TRANS NUSANTARA",
           "PT. SEMARANG PORT TRANS"
         ]
-      }
+      },
+      kepabeananResponOptions: ["SPJH", "SPJM", "SPJK", "SPPB", "NPD/DNP", "SPTNP"],
+      shipmentTrackingLinks: [
+        {
+          id: "tracking-cosco",
+          name: "COSCO",
+          url: "https://elines.coscoshipping.com/ebusiness/cargotracking"
+        }
+      ],
+      headerQuickLinks: [
+        {
+          id: "storage-npct1",
+          name: "NPCT1",
+          url: "https://econ.npct1.co.id/",
+          category: "storage"
+        },
+        {
+          id: "depo-jakarta-jict",
+          name: "JICT",
+          url: "https://www.jict.co.id/index.php/container-tracking",
+          category: "depo-jakarta"
+        },
+        {
+          id: "depo-semarang-tpks",
+          name: "TPKS",
+          url: "https://ibstpks.pelindo.co.id/webaccess/Home",
+          category: "depo-semarang"
+        },
+        {
+          id: "depo-surabaya-tps",
+          name: "TPS",
+          url: "https://webaccess.tps.co.id/webaccess/",
+          category: "depo-surabaya"
+        }
+      ]
     },
     alamatGudang: [
       {
@@ -1971,6 +2014,18 @@ function sanitizeInvoiceTaxList(arr) {
   }
   return result;
 }
+function buildInvoiceNoteOptions(existing) {
+  const defaults = createInitialSnapshot().settings.invoiceNoteOptions;
+  const sanitize = (values, fallback) => Array.isArray(values) ? [
+    ...new Set(
+      values.filter((value) => typeof value === "string").map((value) => value.trim()).filter(Boolean)
+    )
+  ] : fallback;
+  return {
+    billingNoteOptions: sanitize(existing?.billingNoteOptions, defaults.billingNoteOptions),
+    catatanOptions: sanitize(existing?.catatanOptions, defaults.catatanOptions)
+  };
+}
 function buildInvoiceTaxOptions(existing) {
   const defaults = createInitialSnapshot().settings.invoiceTaxOptions;
   if (existing && typeof existing === "object") {
@@ -1984,17 +2039,21 @@ function buildInvoiceTaxOptions(existing) {
 function normalizeLoadedDatabase(parsed) {
   const baseSnapshot = createInitialSnapshot();
   const shipments = Array.isArray(parsed.shipments) ? parsed.shipments : baseSnapshot.shipments;
+  const legacySettings = { ...parsed.settings || {} };
+  delete legacySettings.gasWebAppUrl;
+  delete legacySettings.autoSyncGoogleSheet;
   return {
     ...baseSnapshot,
     ...parsed,
     settings: {
       ...baseSnapshot.settings,
-      ...parsed.settings || {},
+      ...legacySettings,
       shipmentFieldOptions: buildSeededFieldOptions(
         shipments,
         parsed.settings?.shipmentFieldOptions
       ),
-      invoiceTaxOptions: buildInvoiceTaxOptions(parsed.settings?.invoiceTaxOptions)
+      invoiceTaxOptions: buildInvoiceTaxOptions(parsed.settings?.invoiceTaxOptions),
+      invoiceNoteOptions: buildInvoiceNoteOptions(parsed.settings?.invoiceNoteOptions)
     },
     accountingAccounts: Array.isArray(parsed.accountingAccounts) ? parsed.accountingAccounts : baseSnapshot.accountingAccounts,
     accountingEntries: Array.isArray(parsed.accountingEntries) ? parsed.accountingEntries : baseSnapshot.accountingEntries,
@@ -2920,9 +2979,8 @@ async function syncEnvSuperAdmin() {
       salt
     });
   }
-  await saveDatabase(false);
+  await saveDatabase();
 }
-var autoSyncTimer = null;
 function buildSyncSnapshotPayload() {
   return {
     settings: db.settings,
@@ -2938,43 +2996,8 @@ function buildSyncSnapshotPayload() {
     activityLogs: db.activityLogs
   };
 }
-async function pushSnapshotToGoogleSheet(validatedUrl) {
-  const upstream = await fetch(validatedUrl.toString(), {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    redirect: "follow",
-    body: JSON.stringify({
-      action: "sync_snapshot",
-      snapshot: buildSyncSnapshotPayload()
-    })
-  });
-  const text = await upstream.text();
-  return { ok: upstream.ok, status: upstream.status, response: text };
-}
-function scheduleAutoSheetSync() {
-  const rawUrl = (db.settings.gasWebAppUrl || "").trim();
-  if (!rawUrl || db.settings.autoSyncGoogleSheet === false) return;
-  let validatedUrl;
-  try {
-    validatedUrl = validateGoogleAppsScriptUrl(rawUrl);
-  } catch {
-    return;
-  }
-  if (autoSyncTimer) {
-    clearTimeout(autoSyncTimer);
-  }
-  autoSyncTimer = setTimeout(() => {
-    autoSyncTimer = null;
-    pushSnapshotToGoogleSheet(validatedUrl).catch((err) => {
-      console.error("Auto-sync Google Sheet gagal:", err.message);
-    });
-  }, 1500);
-}
-async function saveDatabase(triggerAutoSync = true) {
+async function saveDatabase() {
   await persistDatabase(db);
-  if (triggerAutoSync) {
-    scheduleAutoSheetSync();
-  }
 }
 function appendLog(user, module, action, details) {
   const now = /* @__PURE__ */ new Date();
@@ -3048,19 +3071,19 @@ function requireAuth(req, res, next) {
   req.authToken = token;
   next();
 }
-function validateGoogleAppsScriptUrl(rawUrl) {
-  const parsed = new URL(rawUrl.trim());
-  if (parsed.protocol !== "https:") {
-    throw new Error("URL Google Apps Script harus menggunakan protokol HTTPS.");
-  }
-  const allowedHosts = ["script.google.com", "script.googleusercontent.com"];
-  if (!allowedHosts.includes(parsed.hostname)) {
-    throw new Error("Host URL harus berasal dari script.google.com atau script.googleusercontent.com.");
-  }
-  return parsed;
-}
+var storageReady = false;
 var app = express();
 app.use(express.json({ limit: "5mb" }));
+app.use("/api", (_req, res, next) => {
+  if (!storageReady) {
+    res.setHeader("Retry-After", "2");
+    res.status(503).json({
+      error: "Server sedang menyiapkan koneksi database. Coba kembali sebentar lagi."
+    });
+    return;
+  }
+  next();
+});
 app.get("/api/auth/status", (_req, res) => {
   const hasSuperAdmin = db.users.some((u) => u.role === "super_admin");
   res.json({
@@ -3157,7 +3180,7 @@ app.post("/api/auth/login", async (req, res, next) => {
     }
     const token = issueSessionToken(user.id);
     appendLog(user, "Autentikasi", "LOGIN", `Login berhasil sebagai ${user.role}`);
-    await saveDatabase(false);
+    await saveDatabase();
     res.json({
       token,
       user: sanitizeUser(user)
@@ -3344,22 +3367,132 @@ app.put("/api/settings", requireAuth, async (req, res, next) => {
       return;
     }
     const nextSettings = req.body;
-    if (nextSettings.gasWebAppUrl && nextSettings.gasWebAppUrl.trim() !== "") {
-      try {
-        validateGoogleAppsScriptUrl(nextSettings.gasWebAppUrl);
-      } catch (err) {
-        res.status(400).json({ error: err.message });
-        return;
-      }
-    }
     db.settings = {
       ...db.settings,
       ...nextSettings,
       customShipmentColumns: Array.isArray(nextSettings.customShipmentColumns) ? nextSettings.customShipmentColumns : db.settings.customShipmentColumns,
       shipmentFieldOptions: nextSettings.shipmentFieldOptions ? buildSeededFieldOptions(db.shipments, nextSettings.shipmentFieldOptions) : db.settings.shipmentFieldOptions,
-      invoiceTaxOptions: nextSettings.invoiceTaxOptions ? buildInvoiceTaxOptions(nextSettings.invoiceTaxOptions) : db.settings.invoiceTaxOptions
+      invoiceTaxOptions: nextSettings.invoiceTaxOptions ? buildInvoiceTaxOptions(nextSettings.invoiceTaxOptions) : db.settings.invoiceTaxOptions,
+      invoiceNoteOptions: nextSettings.invoiceNoteOptions ? buildInvoiceNoteOptions(nextSettings.invoiceNoteOptions) : db.settings.invoiceNoteOptions
     };
-    appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui konfigurasi judul/logo/kop surat/Google Sheet CMS");
+    appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui konfigurasi judul/logo/kop surat CMS");
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/settings/shipment-tracking-links", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat mengelola tautan tracking shipment." });
+      return;
+    }
+    const { links } = req.body;
+    if (!Array.isArray(links) || links.length > 100) {
+      res.status(400).json({ error: "Daftar tautan tracking shipment tidak valid." });
+      return;
+    }
+    const ids = /* @__PURE__ */ new Set();
+    const names = /* @__PURE__ */ new Set();
+    const normalizedLinks = [];
+    for (const rawLink of links) {
+      if (!rawLink || typeof rawLink !== "object") {
+        res.status(400).json({ error: "Data tautan tracking shipment tidak valid." });
+        return;
+      }
+      const id = typeof rawLink.id === "string" ? rawLink.id.trim() : "";
+      const name = typeof rawLink.name === "string" ? rawLink.name.trim() : "";
+      const url = typeof rawLink.url === "string" ? rawLink.url.trim() : "";
+      if (!id || id.length > 100 || !name || name.length > 80 || !url || url.length > 2048) {
+        res.status(400).json({ error: "Nama, ID, atau URL tautan tracking tidak valid." });
+        return;
+      }
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(url);
+      } catch {
+        res.status(400).json({ error: `URL tracking untuk ${name} tidak valid.` });
+        return;
+      }
+      if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password) {
+        res.status(400).json({ error: `URL tracking untuk ${name} harus menggunakan HTTPS yang valid.` });
+        return;
+      }
+      const normalizedName = name.toLocaleLowerCase();
+      if (ids.has(id) || names.has(normalizedName)) {
+        res.status(400).json({ error: "ID dan nama tautan tracking harus unik." });
+        return;
+      }
+      ids.add(id);
+      names.add(normalizedName);
+      normalizedLinks.push({ id, name, url: parsedUrl.toString() });
+    }
+    db.settings.shipmentTrackingLinks = normalizedLinks;
+    appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui daftar tautan tracking shipment");
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/settings/header-quick-links", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat mengelola tautan Storage dan Depo." });
+      return;
+    }
+    const { links } = req.body;
+    if (!Array.isArray(links) || links.length > 100) {
+      res.status(400).json({ error: "Daftar tautan Storage dan Depo tidak valid." });
+      return;
+    }
+    const allowedCategories = /* @__PURE__ */ new Set([
+      "storage",
+      "depo-jakarta",
+      "depo-semarang",
+      "depo-surabaya"
+    ]);
+    const ids = /* @__PURE__ */ new Set();
+    const names = /* @__PURE__ */ new Set();
+    const normalizedLinks = [];
+    for (const rawLink of links) {
+      if (!rawLink || typeof rawLink !== "object") {
+        res.status(400).json({ error: "Data tautan Storage dan Depo tidak valid." });
+        return;
+      }
+      const id = typeof rawLink.id === "string" ? rawLink.id.trim() : "";
+      const name = typeof rawLink.name === "string" ? rawLink.name.trim() : "";
+      const url = typeof rawLink.url === "string" ? rawLink.url.trim() : "";
+      const category = rawLink.category;
+      if (!id || id.length > 100 || !name || name.length > 80 || !url || url.length > 2048 || !category || !allowedCategories.has(category)) {
+        res.status(400).json({ error: "Nama, kategori, ID, atau URL tautan tidak valid." });
+        return;
+      }
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(url);
+      } catch {
+        res.status(400).json({ error: `URL tautan untuk ${name} tidak valid.` });
+        return;
+      }
+      if (parsedUrl.protocol !== "https:" || parsedUrl.username || parsedUrl.password) {
+        res.status(400).json({ error: `URL tautan untuk ${name} harus menggunakan HTTPS yang valid.` });
+        return;
+      }
+      const normalizedName = `${category}:${name.toLocaleLowerCase()}`;
+      if (ids.has(id) || names.has(normalizedName)) {
+        res.status(400).json({ error: "ID harus unik dan nama tautan harus unik dalam kategorinya." });
+        return;
+      }
+      ids.add(id);
+      names.add(normalizedName);
+      normalizedLinks.push({ id, name, url: parsedUrl.toString(), category });
+    }
+    db.settings.headerQuickLinks = normalizedLinks;
+    appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui tautan Storage dan Depo");
     await saveDatabase();
     res.json({ settings: db.settings, activityLogs: db.activityLogs });
   } catch (err) {
@@ -3440,6 +3573,31 @@ app.put("/api/invoices/tax-options", requireAuth, async (req, res, next) => {
     next(err);
   }
 });
+app.put("/api/invoices/note-options", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "generator_invoice", "create") && !hasModuleAccess(actor, "generator_invoice", "update") && !hasModuleAccess(actor, "list_invoice", "update")) {
+      res.status(403).json({ error: "Anda tidak memiliki izin untuk mengatur daftar pilihan invoice." });
+      return;
+    }
+    const { invoiceNoteOptions } = req.body;
+    if (!invoiceNoteOptions || typeof invoiceNoteOptions !== "object") {
+      res.status(400).json({ error: "Format daftar pilihan informasi invoice tidak valid." });
+      return;
+    }
+    db.settings.invoiceNoteOptions = buildInvoiceNoteOptions(invoiceNoteOptions);
+    appendLog(
+      actor,
+      "Finance Invoice",
+      "SETTINGS",
+      "Memperbarui daftar pilihan Informasi Mengenai Tagihan dan Keterangan invoice"
+    );
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
 app.put("/api/plan-shipments", requireAuth, async (req, res, next) => {
   try {
     const actor = req.authUser;
@@ -3511,6 +3669,46 @@ app.put("/api/kepabeanan", requireAuth, async (req, res, next) => {
       shipments: db.shipments,
       activityLogs: db.activityLogs
     });
+  } catch (err) {
+    next(err);
+  }
+});
+app.put("/api/kepabeanan/respon-options", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (!hasModuleAccess(actor, "kepabeanan", "create") && !hasModuleAccess(actor, "kepabeanan", "update")) {
+      res.status(403).json({
+        error: "Anda tidak memiliki izin untuk mengatur daftar pilihan Respon Kepabeanan."
+      });
+      return;
+    }
+    const { options } = req.body;
+    if (!Array.isArray(options) || options.length === 0 || options.length > 100 || options.some((option) => typeof option !== "string")) {
+      res.status(400).json({ error: "Daftar pilihan Respon Kepabeanan tidak valid." });
+      return;
+    }
+    const normalizedOptions = Array.from(
+      new Set(
+        options.map((option) => option.trim().toUpperCase()).filter(Boolean)
+      )
+    );
+    if (normalizedOptions.length === 0) {
+      res.status(400).json({ error: "Daftar Respon Kepabeanan harus memiliki minimal satu pilihan." });
+      return;
+    }
+    if (normalizedOptions.some((option) => option.length > 50)) {
+      res.status(400).json({ error: "Nama pilihan Respon Kepabeanan maksimal 50 karakter." });
+      return;
+    }
+    db.settings.kepabeananResponOptions = normalizedOptions;
+    appendLog(
+      actor,
+      "Kepabeanan (PIB)",
+      "SETTINGS",
+      "Memperbarui daftar pilihan Respon Kepabeanan (PIB)"
+    );
+    await saveDatabase();
+    res.json({ settings: db.settings, activityLogs: db.activityLogs });
   } catch (err) {
     next(err);
   }
@@ -3754,56 +3952,6 @@ app.put("/api/accounting/access", requireAuth, async (req, res, next) => {
     next(err);
   }
 });
-app.post("/api/sheets/sync", requireAuth, async (req, res) => {
-  const actor = req.authUser;
-  const body = req.body;
-  const requestedUrl = actor.role === "super_admin" ? body.url : void 0;
-  const targetUrlStr = (requestedUrl || db.settings.gasWebAppUrl || "").trim();
-  if (!targetUrlStr) {
-    res.status(400).json({
-      error: actor.role === "super_admin" ? "URL Google Apps Script Web App belum dikonfigurasi." : "URL Google Apps Script Web App belum dikonfigurasi oleh Super Admin di Pengaturan CMS & Sheet."
-    });
-    return;
-  }
-  let validatedUrl;
-  try {
-    validatedUrl = validateGoogleAppsScriptUrl(targetUrlStr);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-    return;
-  }
-  try {
-    if (body.mode === "ping") {
-      const pingUrl = new URL(validatedUrl.toString());
-      pingUrl.searchParams.set("action", "ping");
-      const upstream = await fetch(pingUrl.toString(), { method: "GET", redirect: "follow" });
-      const text = await upstream.text();
-      res.json({ ok: upstream.ok, status: upstream.status, response: text });
-      return;
-    }
-    if (autoSyncTimer) {
-      clearTimeout(autoSyncTimer);
-      autoSyncTimer = null;
-    }
-    const result = await pushSnapshotToGoogleSheet(validatedUrl);
-    if (!result.ok) {
-      res.status(502).json({
-        error: `Google Apps Script mengembalikan status ${result.status}. Pastikan deployment Web App aktif dan akses diset ke "Anyone".`
-      });
-      return;
-    }
-    appendLog(actor, "Google Sheet Sync", "SYNC", "Sinkronisasi manual seluruh data ke Google Sheet Web App");
-    await saveDatabase(false);
-    res.json({
-      ok: result.ok,
-      status: result.status,
-      response: result.response,
-      activityLogs: db.activityLogs
-    });
-  } catch (err) {
-    res.status(502).json({ error: `Gagal terhubung ke Google Apps Script: ${err.message}` });
-  }
-});
 app.get("/api/database/status", requireAuth, async (req, res, next) => {
   try {
     if (req.authUser.role !== "super_admin") {
@@ -3851,13 +3999,19 @@ app.use("/api", (err, _req, res, _next) => {
   console.error("API Error:", err);
   res.status(500).json({ error: err?.message || "Terjadi kesalahan internal pada server." });
 });
-async function startServer() {
+async function initializeStorage() {
   db = await initStorage();
   SESSION_SECRET = await resolveStorageSessionSecret();
   await syncEnvSuperAdmin();
+  storageReady = true;
+  console.log("[Startup] Database dan autentikasi siap.");
+}
+async function startServer() {
   const rawPort = process.env.PORT;
   const port = rawPort && /^\d+$/.test(rawPort) ? Number(rawPort) : rawPort || 3e3;
-  if (process.env.NODE_ENV !== "production") {
+  const useViteMiddleware = process.env.NODE_ENV !== "production" && !rawPort;
+  if (useViteMiddleware) {
+    await initializeStorage();
     let viteMiddleware = null;
     app.use((req, res, next) => {
       if (viteMiddleware) {
@@ -3884,19 +4038,36 @@ async function startServer() {
       path2.resolve(process.cwd(), "dist")
     ];
     const distDir = distCandidates.find((dir) => fs2.existsSync(dir)) || distCandidates[1];
-    app.use(express.static(distDir));
-    app.get("*", (_req, res) => {
+    app.use(
+      express.static(distDir, {
+        setHeaders: (res, filePath) => {
+          if (path2.basename(filePath) === "index.html") {
+            res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+          }
+        }
+      })
+    );
+    app.get("*", (req, res) => {
+      if (req.path.startsWith("/api/")) {
+        res.status(404).json({ error: "Endpoint API tidak ditemukan." });
+        return;
+      }
+      if (path2.extname(req.path)) {
+        res.status(404).type("text/plain").send("Asset tidak ditemukan. Muat ulang aplikasi untuk mengambil versi terbaru.");
+        return;
+      }
+      res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
       res.sendFile(path2.join(distDir, "index.html"));
     });
-    if (typeof port === "string") {
-      app.listen(port, () => {
-        console.log(`BOKATRANS Operational CMS running on socket ${port}`);
-      });
-    } else {
-      app.listen(port, "0.0.0.0", () => {
-        console.log(`BOKATRANS Operational CMS running on http://0.0.0.0:${port}`);
-      });
-    }
+    const server = typeof port === "string" ? app.listen(port, () => {
+      console.log(`BOKATRANS Operational CMS running on socket ${port}`);
+    }) : app.listen(port, "0.0.0.0", () => {
+      console.log(`BOKATRANS Operational CMS running on http://0.0.0.0:${port}`);
+    });
+    void initializeStorage().catch((err) => {
+      console.error("Gagal menyiapkan storage BOKATRANS CMS:", err);
+      server.close(() => process.exit(1));
+    });
   }
 }
 startServer().catch((err) => {

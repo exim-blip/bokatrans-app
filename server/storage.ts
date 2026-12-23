@@ -243,12 +243,15 @@ export function buildInvoiceTaxOptions(existing?: Partial<InvoiceTaxOptions>): I
 function normalizeLoadedDatabase(parsed: Partial<StoredDatabase>): StoredDatabase {
   const baseSnapshot = createInitialSnapshot();
   const shipments = Array.isArray(parsed.shipments) ? parsed.shipments : baseSnapshot.shipments;
+  const legacySettings = { ...(parsed.settings || {}) } as Record<string, unknown>;
+  delete legacySettings.gasWebAppUrl;
+  delete legacySettings.autoSyncGoogleSheet;
   return {
     ...baseSnapshot,
     ...parsed,
     settings: {
       ...baseSnapshot.settings,
-      ...(parsed.settings || {}),
+      ...legacySettings,
       shipmentFieldOptions: buildSeededFieldOptions(
         shipments,
         parsed.settings?.shipmentFieldOptions

@@ -31,8 +31,6 @@ export function createInitialSnapshot(): CmsDatabaseSnapshot {
       bankAccountNumber: '120-00-8841299-1',
       companyStampUrl: '',
       defaultSignatureUrl: '',
-      gasWebAppUrl: '',
-      autoSyncGoogleSheet: true,
       invoiceTaxOptions: {
         ppnOptions: [
           { id: 'ppn-0', rate: 0, label: '0% (Non PPN)' },

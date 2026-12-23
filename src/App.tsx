@@ -643,7 +643,6 @@ export default function App() {
   const [loadingData, setLoadingData] = useState(false);
   const [refreshingData, setRefreshingData] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
-  const [syncingSheet, setSyncingSheet] = useState(false);
   const [syncSuccess, setSyncSuccess] = useState<string | null>(null);
 
   const [activePage, setActivePage] = useState<ModulePermission>('dashboard');
@@ -911,48 +910,6 @@ export default function App() {
     setActionError(null);
     setSyncSuccess(null);
     setShipmentStatusShortcut('ALL');
-  }
-
-  async function handleManualSheetSync() {
-    if (!authToken || syncingSheet) return;
-    setSyncingSheet(true);
-    setActionError(null);
-    setSyncSuccess(null);
-    try {
-      const res = await fetch('/api/sheets/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
-        body: JSON.stringify({ mode: 'push' }),
-      });
-      const text = await res.text();
-      let data: Record<string, unknown> = {};
-      try {
-        data = text ? (JSON.parse(text) as Record<string, unknown>) : {};
-      } catch {
-        throw new Error(`Server mengembalikan respons tidak valid (HTTP ${res.status}).`);
-      }
-      if (res.status === 401) {
-        handleSessionExpired(String(data.error || 'Sesi telah berakhir. Silakan login kembali.'));
-        return;
-      }
-      if (!res.ok) {
-        throw new Error(String(data.error || 'Gagal menyinkronkan data ke Google Sheet.'));
-      }
-      if (Array.isArray(data.activityLogs)) {
-        setSnapshot((prev) => ({
-          ...prev,
-          activityLogs: data.activityLogs as CmsDatabaseSnapshot['activityLogs'],
-        }));
-      }
-      setSyncSuccess('Semua data berhasil disinkronkan ke Google Sheet.');
-    } catch (err) {
-      setActionError((err as Error).message || 'Gagal menyinkronkan data ke Google Sheet.');
-    } finally {
-      setSyncingSheet(false);
-    }
   }
 
   // Generic Server Mutator
@@ -1454,20 +1411,6 @@ export default function App() {
             <span className="hidden lg:inline">{refreshingData ? 'Memuat...' : 'Refresh Data'}</span>
           </button>
 
-          <button
-            type="button"
-            disabled={syncingSheet}
-            onClick={handleManualSheetSync}
-            title="Sinkronkan seluruh data database CMS ke Google Sheet"
-            className="px-3 py-1.5 rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 text-blue-800 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${syncingSheet ? 'animate-spin' : ''}`} />
-            <span className="hidden md:inline">
-              {syncingSheet ? 'Menyinkronkan...' : 'Sinkronkan ke Sheet'}
-            </span>
-            <span className="md:hidden">{syncingSheet ? 'Sync...' : 'Sync Sheet'}</span>
-          </button>
-
           <div className="hidden sm:flex items-center gap-2 text-xs text-slate-600">
             <span className="font-semibold text-slate-900">{currentUser.name}</span>
             <span aria-hidden="true">·</span>
@@ -1768,7 +1711,7 @@ export default function App() {
                   className={navBtnClass(activePage === 'pengaturan_cms')}
                 >
                   <Settings className="w-4 h-4 shrink-0" />
-                  <span>Pengaturan CMS &amp; Sheet</span>
+                  <span>Pengaturan CMS</span>
                 </button>
               </div>
             )}
@@ -2809,9 +2752,6 @@ export default function App() {
                         activityLogs: d.activityLogs,
                       }));
                     });
-                  }}
-                  onSyncLogsUpdated={async () => {
-                    await loadSnapshot(authToken, currentUser);
                   }}
                 />
               )}

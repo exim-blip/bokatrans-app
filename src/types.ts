@@ -104,8 +104,6 @@ export interface CmsSettings {
   bankAccountNumber?: string;
   companyStampUrl?: string;
   defaultSignatureUrl?: string;
-  gasWebAppUrl: string;
-  autoSyncGoogleSheet?: boolean;
   customShipmentColumns: CustomColumnDef[];
   shipmentFieldOptions?: ShipmentFieldOptions;
   invoiceTaxOptions?: InvoiceTaxOptions;

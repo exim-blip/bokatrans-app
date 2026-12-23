@@ -7,7 +7,7 @@ export function buildStandaloneHtmlBundle(snapshot: CmsDatabaseSnapshot): string
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>${escapeHtml(snapshot.settings.appTitle)} — Single-File SPA (Google Sheet CMS)</title>
+  <title>${escapeHtml(snapshot.settings.appTitle)} — Single-File SPA</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@500;600;700&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
@@ -27,7 +27,7 @@ export function buildStandaloneHtmlBundle(snapshot: CmsDatabaseSnapshot): string
 <body class="bg-slate-50 text-slate-900 min-h-screen">
   <div id="app"></div>
   <script>
-    // Single-File Vanilla JS SPA synced with Google Apps Script Web App URL + localStorage
+    // Single-File Vanilla JS SPA backed by localStorage
     const INITIAL_DATA = ${safeSnapshotJson};
     const STORAGE_KEY = 'bokatrans_standalone_db_v1';
     const AUTH_KEY = 'bokatrans_standalone_users_v1';
@@ -50,14 +50,6 @@ export function buildStandaloneHtmlBundle(snapshot: CmsDatabaseSnapshot): string
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(db));
       localStorage.setItem(AUTH_KEY, JSON.stringify(users));
-      if (db.settings.gasWebAppUrl) {
-        fetch(db.settings.gasWebAppUrl, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'sync_snapshot', snapshot: db })
-        }).catch(() => {});
-      }
     }
 
     function escapeHtml(str) {
@@ -206,7 +198,7 @@ export function buildStandaloneHtmlBundle(snapshot: CmsDatabaseSnapshot): string
           '<div class="bg-white border border-slate-200 rounded-lg p-4"><div class="text-xs text-slate-500">Status Invoice</div><div class="text-2xl font-bold font-mono text-amber-700">' + db.shipments.filter(s => s.status === 'INVOICE').length + '</div></div>' +
           '<div class="bg-white border border-slate-200 rounded-lg p-4"><div class="text-xs text-slate-500">Plan Shipment</div><div class="text-2xl font-bold font-mono">' + db.planShipments.length + '</div></div>' +
         '</div>' +
-        '<p class="text-xs text-slate-500">Mode Single-File HTML Export terhubung ke LocalStorage & Google Apps Script Web App URL yang dikonfigurasi.</p>';
+        '<p class="text-xs text-slate-500">Mode Single-File HTML Export terhubung ke LocalStorage browser.</p>';
     }
 
     render();

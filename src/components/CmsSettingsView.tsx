@@ -1,7 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
+﻿import React, { useCallback, useEffect, useState } from 'react';
 import {
   Check,
-  Code2,
   Copy,
   Database,
   Download,
@@ -13,7 +12,6 @@ import {
   Settings,
 } from 'lucide-react';
 import type { CmsDatabaseSnapshot, CmsSettings } from '../types.ts';
-import { GOOGLE_APPS_SCRIPT_CODE, RELATIONAL_SCHEMA } from '../utils/gasTemplate.ts';
 import { buildStandaloneHtmlBundle } from '../utils/htmlExporter.ts';
 import { MYSQL_SCHEMA_SQL_TEXT, MYSQL_TABLES_DOC } from '../utils/mysqlSchema.ts';
 
@@ -35,7 +33,6 @@ interface CmsSettingsViewProps {
   snapshot: CmsDatabaseSnapshot;
   authToken: string;
   onSaveSettings: (next: CmsSettings) => Promise<void>;
-  onSyncLogsUpdated?: () => Promise<void>;
 }
 
 export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
@@ -43,11 +40,9 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
   snapshot,
   authToken,
   onSaveSettings,
-  onSyncLogsUpdated,
 }) => {
-  const [activeTab, setActiveTab] = useState<'branding' | 'googlesheet' | 'cpanel_mysql' | 'export'>('branding');
+  const [activeTab, setActiveTab] = useState<'branding' | 'cpanel_mysql' | 'export'>('branding');
   const [form, setForm] = useState<CmsSettings>({ ...settings });
-  const [copiedCode, setCopiedCode] = useState(false);
   const [copiedSql, setCopiedSql] = useState(false);
   const [syncStatus, setSyncStatus] = useState<string>('');
   const [syncError, setSyncError] = useState<string>('');
@@ -81,11 +76,8 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
   }, [activeTab, loadDbStatus]);
 
   useEffect(() => {
-    setForm((prev) => ({
-      ...settings,
-      gasWebAppUrl: prev.gasWebAppUrl !== settings.gasWebAppUrl && busy ? prev.gasWebAppUrl : settings.gasWebAppUrl,
-    }));
-  }, [settings, busy]);
+    setForm({ ...settings });
+  }, [settings]);
 
   async function saveGeneralSettings(nextForm: CmsSettings) {
     const {
@@ -128,54 +120,6 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
       }
     };
     reader.readAsDataURL(file);
-  }
-
-  async function handleGoogleSheetAction(mode: 'ping' | 'push') {
-    setBusy(true);
-    setSyncStatus('');
-    setSyncError('');
-    try {
-      await saveGeneralSettings(form);
-      const res = await fetch('/api/sheets/sync', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
-        body: JSON.stringify({ url: form.gasWebAppUrl, mode }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setSyncError(data.error || 'Gagal terhubung ke Google Apps Script.');
-        return;
-      }
-      setSyncStatus(
-        mode === 'ping'
-          ? `Koneksi Apps Script OK (Status ${data.status}): ${data.response}`
-          : `Berhasil menyinkronkan seluruh 15 tabel relasional ke Google Sheet!`
-      );
-      if (onSyncLogsUpdated) await onSyncLogsUpdated();
-    } catch {
-      setSyncError('Terjadi kesalahan jaringan saat menghubungi proxy server.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  function handleCopyAppsScript() {
-    navigator.clipboard.writeText(GOOGLE_APPS_SCRIPT_CODE);
-    setCopiedCode(true);
-    setTimeout(() => setCopiedCode(false), 2000);
-  }
-
-  function handleDownloadAppsScript() {
-    const blob = new Blob([GOOGLE_APPS_SCRIPT_CODE], { type: 'text/javascript;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Code.gs';
-    a.click();
-    URL.revokeObjectURL(url);
   }
 
   function handleDownloadStandaloneHtml() {
@@ -268,7 +212,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
             Pengaturan CMS &amp; Integrasi Database
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Kustomisasi identitas perusahaan, Google Sheet Sync, MySQL cPanel, dan ekspor 1-file HTML
+            Kustomisasi identitas perusahaan, MySQL cPanel, dan ekspor 1-file HTML
           </p>
         </div>
 
@@ -281,15 +225,6 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
             }`}
           >
             Branding &amp; Kop Surat
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('googlesheet')}
-            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'googlesheet' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
-            }`}
-          >
-            Google Sheet &amp; Apps Script
           </button>
           <button
             type="button"
@@ -539,200 +474,6 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
         </form>
       )}
 
-      {/* TAB 2: GOOGLE SHEET & APPS SCRIPT */}
-      {activeTab === 'googlesheet' && (
-        <div className="space-y-6">
-          {/* Connector Box */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 text-xs">
-            <div className="flex items-center gap-2 font-display text-base font-bold text-slate-900">
-              <Database className="w-4 h-4 text-blue-700" />
-              <span>Koneksi Langsung Google Apps Script Web App</span>
-            </div>
-            <div className="flex flex-col md:flex-row gap-3">
-              <input
-                type="url"
-                value={form.gasWebAppUrl}
-                onChange={(e) => setForm({ ...form, gasWebAppUrl: e.target.value })}
-                placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-                className="flex-1 border border-slate-300 rounded-lg px-3.5 py-2.5 font-mono"
-              />
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleGoogleSheetAction('ping')}
-                className="px-4 py-2.5 border border-slate-300 hover:bg-slate-50 rounded-lg font-semibold cursor-pointer whitespace-nowrap"
-              >
-                Tes Koneksi
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => handleGoogleSheetAction('push')}
-                className="px-4 py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-              >
-                <RefreshCw className="w-3.5 h-3.5" />
-                <span>Sinkronkan Semua Data ke Sheet</span>
-              </button>
-            </div>
-            <div className="pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <label className="flex items-center gap-2 cursor-pointer text-slate-700">
-                <input
-                  type="checkbox"
-                  checked={form.autoSyncGoogleSheet !== false}
-                  onChange={(e) =>
-                    setForm({ ...form, autoSyncGoogleSheet: e.target.checked })
-                  }
-                  className="w-4 h-4 rounded border-slate-300 text-blue-700 cursor-pointer"
-                />
-                <span className="font-semibold">
-                  Sinkronisasi Otomatis ke Google Sheet setiap ada perubahan data (Shipment, PIB,
-                  Invoice, Surat Jalan, Pembukuan, User)
-                </span>
-              </label>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={async () => {
-                  setBusy(true);
-                  setSyncStatus('');
-                  setSyncError('');
-                  try {
-                    await saveGeneralSettings(form);
-                    setSyncStatus('Konfigurasi Google Sheet & sinkronisasi otomatis berhasil disimpan.');
-                  } catch (err) {
-                    setSyncError((err as Error).message);
-                  } finally {
-                    setBusy(false);
-                  }
-                }}
-                className="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>Simpan Pengaturan Sheet</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Step-by-step Indonesian Tutorial */}
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 text-xs">
-            <h2 className="font-display text-base font-bold text-slate-900">
-              Panduan Terperinci Mengaplikasikan ke Google Sheet
-            </h2>
-            <ol className="list-decimal list-inside space-y-2.5 text-slate-700 leading-relaxed">
-              <li>
-                Buka <strong>Google Drive / Google Sheets</strong> dan buat Spreadsheet kosong baru
-                (beri nama misalnya <span className="font-mono font-semibold">BOKATRANS_DB</span>).
-              </li>
-              <li>
-                Klik menu <strong>Ekstensi (Extensions) → Apps Script</strong> pada bilah atas Google
-                Sheet.
-              </li>
-              <li>
-                Hapus isi default file <span className="font-mono font-semibold">Code.gs</span>, lalu{' '}
-                <strong>Salin &amp; Paste</strong> seluruh script{' '}
-                <span className="font-mono font-semibold">Code.gs</span> di bawah ini dan tekan{' '}
-                <strong>Simpan (Ctrl+S)</strong>.
-              </li>
-              <li>
-                Pada toolbar atas editor Apps Script, pilih fungsi{' '}
-                <span className="font-mono font-semibold text-blue-700">setupDatabase</span> lalu klik{' '}
-                <strong>Jalankan (Run)</strong>. Berikan izin akses saat diminta Google. Script
-                otomatis membuat <strong>15 tabel relasional</strong> lengkap dengan header &amp;
-                Primary/Foreign Key!
-              </li>
-              <li>
-                Klik tombol <strong>Terapkan (Deploy) → Deployment Baru (New deployment)</strong> →
-                pilih jenis <strong>Aplikasi Web (Web App)</strong>. Atur{' '}
-                <em>Jalankan sebagai (Execute as):</em> <strong>Saya (Me)</strong> dan{' '}
-                <em>Yang memiliki akses:</em> <strong>Siapa saja (Anyone)</strong>, lalu klik{' '}
-                <strong>Deploy</strong>.
-              </li>
-              <li>
-                Salin <strong>URL Web App</strong> (<span className="font-mono">https://script.google.com/macros/s/.../exec</span>)
-                dan tempel ke kolom koneksi di atas, lalu klik{' '}
-                <strong>Sinkronkan Semua Data ke Sheet</strong>.
-              </li>
-            </ol>
-          </div>
-
-          {/* Relational Schema Table Viewer */}
-          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200">
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Skema Database Relasional SQL Berbasis Google Sheet (15 Tabel)
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Multi-container tanpa batas dipisah ke tabel{' '}
-                <span className="font-mono">Shipment_Containers</span> dan proses PIB dipisah ke{' '}
-                <span className="font-mono">Kepabeanan_PIB</span>
-              </p>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-6">
-              {RELATIONAL_SCHEMA.map((tbl) => (
-                <div
-                  key={tbl.sheetName}
-                  className="border border-slate-200 rounded-lg p-4 space-y-2 text-xs"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-slate-900 text-sm">
-                      {tbl.sheetName}
-                    </span>
-                    <span className="font-mono text-[11px] text-blue-700">
-                      PK: {tbl.primaryKey}
-                    </span>
-                  </div>
-                  <p className="text-slate-600">{tbl.description}</p>
-                  {tbl.foreignKeys.length > 0 && (
-                    <div className="font-mono text-[11px] text-amber-700">
-                      FK: {tbl.foreignKeys.join(' · ')}
-                    </div>
-                  )}
-                  <div className="pt-2 border-t border-slate-100 space-y-1">
-                    {tbl.columns.map((col) => (
-                      <div key={col.name} className="flex justify-between gap-2 font-mono text-[11px]">
-                        <span className="text-slate-800 font-semibold">{col.name}</span>
-                        <span className="text-slate-500 truncate">{col.type}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Code.gs Box */}
-          <div className="bg-slate-900 text-slate-100 rounded-xl overflow-hidden border border-slate-800">
-            <div className="px-5 py-3 border-b border-slate-800 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-mono font-semibold">
-                <Code2 className="w-4 h-4 text-blue-400" />
-                <span>Code.gs (Google Apps Script Auto-Setup &amp; REST API)</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleCopyAppsScript}
-                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 rounded text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedCode ? 'Tersalin' : 'Salin Code.gs'}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={handleDownloadAppsScript}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 rounded text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  <span>Download Code.gs</span>
-                </button>
-              </div>
-            </div>
-            <pre className="p-5 text-[11px] font-mono overflow-x-auto max-h-96 leading-relaxed text-slate-300">
-              {GOOGLE_APPS_SCRIPT_CODE}
-            </pre>
-          </div>
-        </div>
-      )}
-
       {/* TAB 3: CPANEL & MYSQL */}
       {activeTab === 'cpanel_mysql' && (
         <div className="space-y-6">
@@ -849,7 +590,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
               Gunakan fitur ini untuk memindahkan seluruh data operasional saat ini (Shipment, PIB,
               Surat Jalan, Invoice, Pembukuan, Alamat, Pengaturan, dan User) ke database MySQL di{' '}
               <span className="font-mono font-semibold">bokamuaratransco.web-id.id</span> lewat menu{' '}
-              <strong>phpMyAdmin → Import</strong>.
+              <strong>phpMyAdmin â†’ Import</strong>.
             </p>
             <label className="flex items-center gap-2 cursor-pointer text-slate-700">
               <input
@@ -899,13 +640,13 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
             <ol className="list-decimal list-inside space-y-2.5 text-slate-700 leading-relaxed">
               <li>
                 <strong>Buat Database MySQL di cPanel:</strong> Buka menu{' '}
-                <strong>MySQL® Databases</strong> → buat 1 database baru (mis.{' '}
+                <strong>MySQLÂ® Databases</strong> â†’ buat 1 database baru (mis.{' '}
                 <span className="font-mono">usercpanel_bokatrans</span>), buat 1 user MySQL + password,
                 lalu klik <strong>Add User To Database</strong> dan centang <strong>ALL PRIVILEGES</strong>.
               </li>
               <li>
-                <strong>Import Data Awal (Opsional):</strong> Buka <strong>phpMyAdmin</strong> → pilih
-                database tersebut → tab <strong>Import</strong> → unggah file{' '}
+                <strong>Import Data Awal (Opsional):</strong> Buka <strong>phpMyAdmin</strong> â†’ pilih
+                database tersebut â†’ tab <strong>Import</strong> â†’ unggah file{' '}
                 <span className="font-mono font-semibold">bokatrans-cpanel-mysql.sql</span> di atas.
                 (Jika dilewati, server tetap otomatis membuat 15 tabel saat pertama kali dijalankan.)
               </li>
@@ -927,7 +668,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
               </li>
               <li>
                 <strong>Konfigurasi Setup Node.js App di cPanel:</strong> Klik{' '}
-                <strong>Create Application</strong> → pilih Node.js versi <strong>20 / 22</strong>,
+                <strong>Create Application</strong> â†’ pilih Node.js versi <strong>20 / 22</strong>,
                 Application mode: <strong>Production</strong>, Application root:{' '}
                 <span className="font-mono">bokatrans-cms</span>, Application startup file:{' '}
                 <span className="font-mono font-semibold">server.js</span>.
@@ -945,7 +686,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
                 </div>
               </li>
               <li>
-                Klik <strong>Save</strong> → klik tombol <strong>Run NPM Install</strong> → klik{' '}
+                Klik <strong>Save</strong> â†’ klik tombol <strong>Run NPM Install</strong> â†’ klik{' '}
                 <strong>Restart</strong>. Aplikasi langsung terhubung ke MySQL cPanel Anda.
               </li>
             </ol>
@@ -955,7 +696,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200">
               <h2 className="font-display text-base font-bold text-slate-900">
-                Daftar 15 Tabel MySQL (InnoDB · utf8mb4)
+                Daftar 15 Tabel MySQL (InnoDB Â· utf8mb4)
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 Kompatibel dengan MySQL 5.7+, MySQL 8.0, dan MariaDB 10.x pada shared hosting cPanel
@@ -987,7 +728,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
             Ekspor seluruh struktur data saat ini menjadi satu file HTML mandiri (
             <span className="font-mono font-semibold">bokatrans-cms-standalone.html</span>) berbasis
             HTML, Tailwind CSS CDN, dan Vanilla JavaScript yang dapat dibuka langsung di browser
-            maupun di-hosting statis, lengkap dengan koneksi Google Apps Script Web App Anda.
+            maupun di-hosting statis, lengkap dengan penyimpanan LocalStorage browser.
           </p>
           <button
             type="button"

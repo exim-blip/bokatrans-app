@@ -202,10 +202,8 @@ async function syncEnvSuperAdmin(): Promise<void> {
       salt,
     });
   }
-  await saveDatabase(false);
+  await saveDatabase();
 }
-
-let autoSyncTimer: ReturnType<typeof setTimeout> | null = null;
 
 function buildSyncSnapshotPayload() {
   return {
@@ -223,47 +221,8 @@ function buildSyncSnapshotPayload() {
   };
 }
 
-async function pushSnapshotToGoogleSheet(validatedUrl: URL): Promise<{ ok: boolean; status: number; response: string }> {
-  const upstream = await fetch(validatedUrl.toString(), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    redirect: 'follow',
-    body: JSON.stringify({
-      action: 'sync_snapshot',
-      snapshot: buildSyncSnapshotPayload(),
-    }),
-  });
-  const text = await upstream.text();
-  return { ok: upstream.ok, status: upstream.status, response: text };
-}
-
-function scheduleAutoSheetSync(): void {
-  const rawUrl = (db.settings.gasWebAppUrl || '').trim();
-  if (!rawUrl || db.settings.autoSyncGoogleSheet === false) return;
-
-  let validatedUrl: URL;
-  try {
-    validatedUrl = validateGoogleAppsScriptUrl(rawUrl);
-  } catch {
-    return;
-  }
-
-  if (autoSyncTimer) {
-    clearTimeout(autoSyncTimer);
-  }
-  autoSyncTimer = setTimeout(() => {
-    autoSyncTimer = null;
-    pushSnapshotToGoogleSheet(validatedUrl).catch((err) => {
-      console.error('Auto-sync Google Sheet gagal:', (err as Error).message);
-    });
-  }, 1500);
-}
-
-async function saveDatabase(triggerAutoSync = true): Promise<void> {
+async function saveDatabase(): Promise<void> {
   await persistDatabase(db);
-  if (triggerAutoSync) {
-    scheduleAutoSheetSync();
-  }
 }
 
 function appendLog(
@@ -358,18 +317,6 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
   req.authUser = user;
   req.authToken = token;
   next();
-}
-
-function validateGoogleAppsScriptUrl(rawUrl: string): URL {
-  const parsed = new URL(rawUrl.trim());
-  if (parsed.protocol !== 'https:') {
-    throw new Error('URL Google Apps Script harus menggunakan protokol HTTPS.');
-  }
-  const allowedHosts = ['script.google.com', 'script.googleusercontent.com'];
-  if (!allowedHosts.includes(parsed.hostname)) {
-    throw new Error('Host URL harus berasal dari script.google.com atau script.googleusercontent.com.');
-  }
-  return parsed;
 }
 
 let storageReady = false;
@@ -510,7 +457,7 @@ app.post('/api/auth/login', async (req, res, next) => {
     const token = issueSessionToken(user.id);
 
     appendLog(user, 'Autentikasi', 'LOGIN', `Login berhasil sebagai ${user.role}`);
-    await saveDatabase(false);
+    await saveDatabase();
 
     res.json({
       token,
@@ -738,14 +685,6 @@ app.put('/api/settings', requireAuth, async (req: AuthedRequest, res, next) => {
       return;
     }
     const nextSettings = req.body as Partial<CmsSettings>;
-    if (nextSettings.gasWebAppUrl && nextSettings.gasWebAppUrl.trim() !== '') {
-      try {
-        validateGoogleAppsScriptUrl(nextSettings.gasWebAppUrl);
-      } catch (err) {
-        res.status(400).json({ error: (err as Error).message });
-        return;
-      }
-    }
     db.settings = {
       ...db.settings,
       ...nextSettings,
@@ -762,7 +701,7 @@ app.put('/api/settings', requireAuth, async (req: AuthedRequest, res, next) => {
         ? buildInvoiceNoteOptions(nextSettings.invoiceNoteOptions)
         : db.settings.invoiceNoteOptions,
     };
-    appendLog(actor, 'Pengaturan CMS', 'SETTINGS', 'Memperbarui konfigurasi judul/logo/kop surat/Google Sheet CMS');
+    appendLog(actor, 'Pengaturan CMS', 'SETTINGS', 'Memperbarui konfigurasi judul/logo/kop surat CMS');
     await saveDatabase();
     res.json({ settings: db.settings, activityLogs: db.activityLogs });
   } catch (err) {
@@ -1462,66 +1401,7 @@ app.put('/api/accounting/access', requireAuth, async (req: AuthedRequest, res, n
   }
 });
 
-// 10. SSRF-Safe Google Apps Script Sync Proxy (Tersedia untuk seluruh user aktif)
-app.post('/api/sheets/sync', requireAuth, async (req: AuthedRequest, res) => {
-  const actor = req.authUser!;
-  const body = req.body as { url?: string; mode?: 'ping' | 'push' };
-  const requestedUrl = actor.role === 'super_admin' ? body.url : undefined;
-  const targetUrlStr = (requestedUrl || db.settings.gasWebAppUrl || '').trim();
-  if (!targetUrlStr) {
-    res.status(400).json({
-      error:
-        actor.role === 'super_admin'
-          ? 'URL Google Apps Script Web App belum dikonfigurasi.'
-          : 'URL Google Apps Script Web App belum dikonfigurasi oleh Super Admin di Pengaturan CMS & Sheet.',
-    });
-    return;
-  }
-
-  let validatedUrl: URL;
-  try {
-    validatedUrl = validateGoogleAppsScriptUrl(targetUrlStr);
-  } catch (err) {
-    res.status(400).json({ error: (err as Error).message });
-    return;
-  }
-
-  try {
-    if (body.mode === 'ping') {
-      const pingUrl = new URL(validatedUrl.toString());
-      pingUrl.searchParams.set('action', 'ping');
-      const upstream = await fetch(pingUrl.toString(), { method: 'GET', redirect: 'follow' });
-      const text = await upstream.text();
-      res.json({ ok: upstream.ok, status: upstream.status, response: text });
-      return;
-    }
-
-    if (autoSyncTimer) {
-      clearTimeout(autoSyncTimer);
-      autoSyncTimer = null;
-    }
-
-    const result = await pushSnapshotToGoogleSheet(validatedUrl);
-    if (!result.ok) {
-      res.status(502).json({
-        error: `Google Apps Script mengembalikan status ${result.status}. Pastikan deployment Web App aktif dan akses diset ke "Anyone".`,
-      });
-      return;
-    }
-    appendLog(actor, 'Google Sheet Sync', 'SYNC', 'Sinkronisasi manual seluruh data ke Google Sheet Web App');
-    await saveDatabase(false);
-    res.json({
-      ok: result.ok,
-      status: result.status,
-      response: result.response,
-      activityLogs: db.activityLogs,
-    });
-  } catch (err) {
-    res.status(502).json({ error: `Gagal terhubung ke Google Apps Script: ${(err as Error).message}` });
-  }
-});
-
-// 11. Database cPanel & MySQL Status / Test / Export (STRICTLY SUPER ADMIN)
+// 10. Database cPanel & MySQL Status / Test / Export (STRICTLY SUPER ADMIN)
 app.get('/api/database/status', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
     if (req.authUser!.role !== 'super_admin') {
