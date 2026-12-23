@@ -75,6 +75,32 @@ Buka repo **exim-blip/bokatrans-app** → **Settings** → **Secrets and variabl
 > diubah lewat GitHub Actions, tambahkan sebagai secret/variable dan teruskan di blok `env:`
 > langkah deploy. Nilai default `5` sudah cukup untuk sebagian besar kasus.
 
+### Environment Variables aplikasi (bukan Secrets GitHub)
+
+Nilai runtime aplikasi (`MYSQL_*`, `SESSION_SECRET`, `NODE_ENV`) **tidak** diisi di GitHub.
+Isi semuanya di cPanel:
+
+**Setup Node.js App** → pilih aplikasi `bokatrans-app` → **Environment Variables**
+
+| Name | Contoh nilai |
+|---|---|
+| `MYSQL_HOST` | `localhost` |
+| `MYSQL_PORT` | `3306` |
+| `MYSQL_DATABASE` | `cp0fnix8790_bokatrans` |
+| `MYSQL_USER` | `cp0fnix8790_superadmin` |
+| `MYSQL_PASSWORD` | password user MySQL (sama dengan yang di **MySQL Databases → Change Password**) |
+| `MYSQL_SSL` | `false` |
+| `SESSION_SECRET` | string acak ≥32 karakter, mis. hasil `openssl rand -hex 32` |
+| `NODE_ENV` | `production` |
+
+Nilai-nilai ini disimpan di `~/.cl.selector/node-selector.json` dan **inilah** yang dibaca proses
+Node. Blok `SetEnv` di `~/public_html/.htaccess` hanya salinan untuk Apache/LiteSpeed — jangan
+mengandalkan `.htaccess` saja (lihat bagian "Satu variabel, dua tempat" di bawah).
+
+> `SUPER_ADMIN_PASSWORD` sebaiknya **tidak** dipakai: variabel itu menimpa password superadmin
+> setiap aplikasi start, sehingga password tersimpan sebagai teks biasa dan perubahan dari UI
+> akan selalu dikembalikan. Ganti password superadmin dari UI **Manajemen User**.
+
 ## 5. Buat Environment "production" dengan persetujuan
 
 **Settings** → **Environments** → **New environment** → nama: `production` → **Configure environment**
@@ -241,7 +267,35 @@ Cara memulihkan setelah kebocoran:
 2. Bersihkan riwayat: `git filter-branch --index-filter 'git rm -r --cached --ignore-unmatch data/' --prune-empty --tag-name-filter cat -- --all`, lalu hapus `refs/original/`, jalankan `git reflog expire --expire=now --all && git gc --prune=now`, dan `git push --force`.
 3. **Wajib ganti kredensial**, karena commit lama masih bisa diakses lewat SHA di GitHub sampai GitHub membersihkan objek tak terjangkau:
    - `SESSION_SECRET` di `.htaccess` hosting → semua token lama otomatis tidak valid.
-   - Password superadmin: isi `SUPER_ADMIN_PASSWORD` di `.htaccess`, restart aplikasi, lalu **hapus kembali** variabel itu dan restart lagi agar password tidak disimpan sebagai teks biasa.
+   - Password superadmin: login ke aplikasi → **Administrasi Super Admin → Manajemen User → Edit** pada baris superadmin → isi *Password Baru* → Simpan.
+   - **Jangan** memakai `SUPER_ADMIN_PASSWORD` untuk mengganti password: variabel itu menimpa password setiap kali aplikasi start, sehingga password tersimpan sebagai teks biasa dan perubahan dari UI akan selalu dikembalikan.
+
+### Satu variabel, dua tempat: `.htaccess` dan Setup Node.js App
+
+Nilai `MYSQL_PASSWORD` / `SESSION_SECRET` bisa tersimpan di **dua** lokasi di hosting:
+
+| Lokasi | Dipakai oleh | Cara mengubah |
+|---|---|---|
+| `~/public_html/.htaccess` (`SetEnv ...`) | Apache/LiteSpeed saat melayani request | Edit File di File Manager cPanel |
+| `~/.cl.selector/node-selector.json` (`env_vars`) | **Setup Node.js App → Environment Variables** — inilah yang benar-benar di-inject ke proses Node | cPanel → **Setup Node.js App** → ubah Environment Variables → **Save** |
+
+Aplikasi menerima nilai dari **`node-selector.json`**, bukan dari `.htaccess`. Jadi bila password
+MySQL diganti di **MySQL Databases → Change Password**, password harus diperbarui di
+**Setup Node.js App → Environment Variables**. Kalau tidak, aplikasi gagal konek dengan pesan
+`ER_ACCESS_DENIED_ERROR` walaupun nilai di `.htaccess` sudah benar.
+
+Setelah mengubah Environment Variables:
+
+1. cPanel → **Setup Node.js App** → **Restart**.
+2. Jika masih memakai nilai lama, hentikan proses Passenger lama (worker dengan PID kecil dan
+   `ETIME` berhari-hari) supaya tidak ada worker yang menyajikan konfigurasi usang:
+   `ps -u <user> -o pid,etime,cmd | grep lsnode` lalu `kill -TERM <pid>` untuk worker lama.
+3. Verifikasi: `curl https://<domain>/api/auth/status` harus membalas
+   `{"needsBootstrap":false,"envControlled":false}` (bukan error penyiapan database).
+
+> Bila MySQL sehat, seluruh data dibaca dari MySQL dan `data/cms-db.json` hanya menjadi cadangan
+> darurat. Jangan biarkan file itu punya isi berbeda jauh dari MySQL, karena file itu yang dipakai
+> saat koneksi MySQL gagal.
 
 ## Jika terjadi masalah
 
@@ -254,6 +308,9 @@ Cara memulihkan setelah kebocoran:
 | Error `dist/index.html tidak ada` | Build gagal — lihat log job *Build & verifikasi* di GitHub Actions |
 | Fitur yang tadinya ada jadi hilang | Versi di hosting lebih baru dari git. Kembalikan dari `~/bokatrans-backups/` (bagian 9), lalu masukkan perubahannya ke git dulu (bagian 10) |
 | Ingin kembali ke versi sebelumnya | Pakai cadangan di `~/bokatrans-backups/` — lihat bagian 9 |
+| Log memuat `ER_ACCESS_DENIED_ERROR` | `MYSQL_PASSWORD` di **Setup Node.js App → Environment Variables** tidak sama dengan password user MySQL di cPanel. Samakan, lalu Restart dan hentikan worker Passenger yang lama (lihat bagian di atas) |
+| `/api/auth/status` membalas error penyiapan database, atau halaman login menyuruh *Bootstrap* padahal superadmin sudah ada | Aplikasi sedang jalan di mode file JSON dengan `data/cms-db.json` yang isinya kosong. Perbaiki koneksi MySQL lebih dulu; file JSON hanya cadangan darurat |
+| Log memuat `ER_DUP_ENTRY` pada `cms_shipment_containers` | Ada baris container yatim (shipment-nya sudah tidak ada) yang id-nya bentrok. Hapus baris yatim: `DELETE x FROM cms_shipment_containers x LEFT JOIN cms_shipments s ON s.id = x.shipment_id WHERE s.id IS NULL;` |
 
 ## Cara kerja singkat
 
