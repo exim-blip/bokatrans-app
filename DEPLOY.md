@@ -225,6 +225,24 @@ fitur tersebut hilang dan aplikasi harus dipulihkan dari cadangan.
 | `node_modules` | Di-install ulang **hanya** bila `package.json` berubah |
 | Sebelum ditimpa | versi lama disalin ke `~/bokatrans-backups/` (lihat bagian 9) |
 
+### Folder `data/` tidak boleh masuk git
+
+Folder `data/` berisi `cms-db.json` (hash password, salt, dan seluruh data bisnis) serta
+`.session-secret` (kunci HMAC penanda tangan token login). Keduanya **rahasia** dan sudah
+didaftarkan di `.gitignore`.
+
+> Jika `.session-secret` bocor, siapa pun bisa membuat token login admin palsu **tanpa perlu
+> tahu password**, karena token hanya berupa `payload + HMAC-SHA256(payload, secret)`.
+> Karena itu, bila file ini pernah ter-commit, **kunci harus dianggap sudah kompromi**.
+
+Cara memulihkan setelah kebocoran:
+
+1. Hapus dari pelacakan: `git rm --cached data/cms-db.json data/.session-secret`
+2. Bersihkan riwayat: `git filter-branch --index-filter 'git rm -r --cached --ignore-unmatch data/' --prune-empty --tag-name-filter cat -- --all`, lalu hapus `refs/original/`, jalankan `git reflog expire --expire=now --all && git gc --prune=now`, dan `git push --force`.
+3. **Wajib ganti kredensial**, karena commit lama masih bisa diakses lewat SHA di GitHub sampai GitHub membersihkan objek tak terjangkau:
+   - `SESSION_SECRET` di `.htaccess` hosting → semua token lama otomatis tidak valid.
+   - Password superadmin: isi `SUPER_ADMIN_PASSWORD` di `.htaccess`, restart aplikasi, lalu **hapus kembali** variabel itu dan restart lagi agar password tidak disimpan sebagai teks biasa.
+
 ## Jika terjadi masalah
 
 | Gejala | Solusi |
