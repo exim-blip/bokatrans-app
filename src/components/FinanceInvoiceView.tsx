@@ -1380,27 +1380,6 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 </div>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                    No. Invoice (Shipment)
-                  </label>
-                  <input
-                    type="text"
-                    value={form.refNoInvoice || ''}
-                    onChange={(e) => setForm({ ...form, refNoInvoice: e.target.value })}
-                    placeholder="No. Commercial Invoice"
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Date</label>
-                  <input
-                    type="date"
-                    value={form.refDate || ''}
-                    onChange={(e) => setForm({ ...form, refDate: e.target.value })}
-                    className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
                     No. AJU
                   </label>
                   <input
@@ -1890,7 +1869,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
               {uploadError && <div className="text-[11px] text-red-600">{uploadError}</div>}
             </div>
 
-            {/* 2 Kotak Informasi Bawah: Informasi Mengenai Tagihan & Keterangan */}
+            {/* Teks Standar Invoice: Informasi Mengenai Tagihan */}
             <div className="pt-2 border-t border-slate-200 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-slate-800">Teks Standar Invoice</span>
@@ -1932,32 +1911,6 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                   value={form.billingNote || ''}
                   onChange={(e) => setForm({ ...form, billingNote: e.target.value })}
                   placeholder="Informasi rekening pembayaran, tenggat waktu, atau ketentuan tagihan..."
-                  className="w-full border border-slate-300 rounded-lg px-3 py-2"
-                />
-              </div>
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1">
-                  <label className="font-semibold text-slate-700">Keterangan</label>
-                  <select
-                    value=""
-                    onChange={(e) => {
-                      if (e.target.value) setForm({ ...form, catatan: e.target.value });
-                    }}
-                    className="max-w-[55%] border border-slate-300 rounded px-2 py-1 text-[11px] bg-slate-50"
-                  >
-                    <option value="">-- Pilih Teks Standar --</option>
-                    {noteOptions.catatanOptions.map((text, index) => (
-                      <option key={`${index}-${text}`} value={text}>
-                        {text}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <textarea
-                  rows={2}
-                  value={form.catatan}
-                  onChange={(e) => setForm({ ...form, catatan: e.target.value })}
-                  placeholder="Keterangan tambahan atau instruksi konfirmasi transfer..."
                   className="w-full border border-slate-300 rounded-lg px-3 py-2"
                 />
               </div>
