@@ -708,6 +708,8 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   const [markShipmentInvoice, setMarkShipmentInvoice] = useState(true);
   const [searchList, setSearchList] = useState('');
   const [listTypeFilter, setListTypeFilter] = useState<'ALL' | InvoiceDocType>('ALL');
+  const [listBillToFilter, setListBillToFilter] = useState('ALL');
+  const [listCneeFilter, setListCneeFilter] = useState('ALL');
   const [printTarget, setPrintTarget] = useState<InvoiceRecord | null>(null);
   const [isPreparingPrint, setIsPreparingPrint] = useState(false);
   const [isPrintReady, setIsPrintReady] = useState(false);
@@ -1146,14 +1148,39 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       if (listTypeFilter !== 'ALL' && resolveInvoiceDocType(i) !== listTypeFilter) {
         return false;
       }
+      if (listBillToFilter !== 'ALL' && (i.cnee || '') !== listBillToFilter) {
+        return false;
+      }
+      if (listCneeFilter !== 'ALL' && (i.shippingCnee || i.cnee || '') !== listCneeFilter) {
+        return false;
+      }
       if (!q) return true;
       return (
-        i.noInvoice.toLowerCase().includes(q) ||
-        i.cnee.toLowerCase().includes(q) ||
-        i.noOrder.toLowerCase().includes(q)
+        (i.noInvoice || '').toLowerCase().includes(q) ||
+        (i.cnee || '').toLowerCase().includes(q) ||
+        (i.shippingCnee || '').toLowerCase().includes(q) ||
+        (i.noOrder || '').toLowerCase().includes(q)
       );
     });
-  }, [invoices, searchList, listTypeFilter]);
+  }, [invoices, searchList, listTypeFilter, listBillToFilter, listCneeFilter]);
+
+  const billToOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const i of invoices) {
+      const name = (i.cnee || '').trim();
+      if (name) set.add(name);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [invoices]);
+
+  const cneeOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const i of invoices) {
+      const name = (i.shippingCnee || i.cnee || '').trim();
+      if (name) set.add(name);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [invoices]);
 
   const activeDoc = printTarget || form;
   const activeDocType = resolveInvoiceDocType(form);
@@ -1983,7 +2010,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                   type="text"
                   value={searchList}
                   onChange={(e) => setSearchList(e.target.value)}
-                  placeholder="Cari No. Invoice / DN, CNEE, No. Order..."
+                  placeholder="Cari No. Invoice / DN, Bill To, CNEE, No. Order..."
                   className="pl-9 pr-3 py-2 border border-slate-300 rounded-lg text-xs w-72"
                 />
               </div>
@@ -1995,6 +2022,32 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 <option value="ALL">Semua Format</option>
                 <option value="INVOICE">INVOICE</option>
                 <option value="DEBIT_NOTE">DEBIT NOTE</option>
+              </select>
+              <select
+                value={listBillToFilter}
+                onChange={(e) => setListBillToFilter(e.target.value)}
+                className="border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 bg-white max-w-52"
+                title="Filter Bill To (Ditagihkan Kepada)"
+              >
+                <option value="ALL">Bill To: Semua</option>
+                {billToOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={listCneeFilter}
+                onChange={(e) => setListCneeFilter(e.target.value)}
+                className="border border-slate-300 rounded-lg px-3 py-2 text-xs font-semibold text-slate-700 bg-white max-w-52"
+                title="Filter CNEE (Dikirimkan Kepada)"
+              >
+                <option value="ALL">CNEE: Semua</option>
+                {cneeOptions.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
               </select>
             </div>
             {generatorCrud.read && canCreate && (
@@ -2021,7 +2074,8 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                     <th className="px-4 py-3 whitespace-nowrap">No. Dokumen</th>
                     <th className="px-4 py-3 whitespace-nowrap">Tanggal</th>
                     <th className="px-4 py-3 whitespace-nowrap">No. Order</th>
-                    <th className="px-4 py-3">CNEE / NPWP</th>
+                    <th className="px-4 py-3">Bill To</th>
+                    <th className="px-4 py-3">CNEE</th>
                     <th className="px-4 py-3 text-right">Grand Total</th>
                     <th className="px-4 py-3">Status</th>
                     <th className="px-4 py-3 text-right">Aksi</th>
@@ -2030,7 +2084,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 <tbody className="divide-y divide-slate-100">
                   {filteredList.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-4 py-10 text-center text-slate-500">
+                      <td colSpan={9} className="px-4 py-10 text-center text-slate-500">
                         Belum ada Invoice / Debit Note tersimpan.
                       </td>
                     </tr>
@@ -2056,8 +2110,14 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                         </td>
                         <td className="px-4 py-3 font-mono font-semibold">{inv.noOrder || '-'}</td>
                         <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900">{inv.cnee}</div>
+                          <div className="font-semibold text-slate-900">{inv.cnee || '-'}</div>
                           <div className="font-mono text-slate-500">{inv.npwp || '-'}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900">
+                            {inv.shippingCnee || inv.cnee || '-'}
+                          </div>
+                          <div className="text-slate-500">{inv.shippingAddress || '-'}</div>
                         </td>
                         <td className="px-4 py-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
                           {formatCurrency(inv.grandTotal, inv.currency)}
