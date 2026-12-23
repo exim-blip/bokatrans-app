@@ -153,7 +153,7 @@ export function buildStandaloneHtmlBundle(snapshot: CmsDatabaseSnapshot): string
             '<button onclick="navTo(\\'shipments\\')" class="block w-full text-left px-3 py-2 rounded hover:bg-slate-800">Data Shipment (' + db.shipments.length + ')</button>' +
             '<button onclick="navTo(\\'plan\\')" class="block w-full text-left px-3 py-2 rounded hover:bg-slate-800">Plan Shipment (' + db.planShipments.length + ')</button>' +
             '<button onclick="navTo(\\'suratjalan\\')" class="block w-full text-left px-3 py-2 rounded hover:bg-slate-800">List Surat Jalan (' + db.suratJalanList.length + ')</button>' +
-            '<button onclick="navTo(\\'invoices\\')" class="block w-full text-left px-3 py-2 rounded hover:bg-slate-800">List Invoice (' + db.invoices.length + ')</button>' +
+            '<button onclick="navTo(\\'invoices\\')" class="block w-full text-left px-3 py-2 rounded hover:bg-slate-800">Rekap Penjualan (' + db.invoices.length + ')</button>' +
           '</aside>' : '') +
           '<main class="flex-1 min-w-0 p-6 overflow-x-hidden">' + renderPageContent() + '</main>' +
         '</div>' +

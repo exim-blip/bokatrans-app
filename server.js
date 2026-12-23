@@ -815,8 +815,30 @@ var OPERATIONAL_MODULE_DEFS = [
     restrictedByDefault: true
   }
 ];
+var LEGACY_MODULE_ALIASES = {
+  generator_invoice: "penjualan",
+  list_invoice: "rekap_penjualan"
+};
+function normalizeModuleKey(key) {
+  return LEGACY_MODULE_ALIASES[key] ?? key;
+}
+function migrateLegacyMap(inputMap) {
+  if (!inputMap) return inputMap;
+  const migrated = {};
+  for (const [key, value] of Object.entries(inputMap)) {
+    if (!value) continue;
+    migrated[normalizeModuleKey(key)] = value;
+  }
+  return migrated;
+}
+function migrateLegacyPermissions(list) {
+  if (!Array.isArray(list)) return list;
+  return list.map((p) => normalizeModuleKey(p));
+}
 function sanitizeCrudMap(role, inputMap, fallbackPermissions) {
   const result = {};
+  const normalizedMap = migrateLegacyMap(inputMap);
+  const normalizedFallback = migrateLegacyPermissions(fallbackPermissions);
   if (role === "super_admin") {
     for (const m of OPERATIONAL_MODULE_DEFS) {
       result[m.key] = m.readOnlyModule ? { create: false, read: true, update: false, delete: false } : { ...FULL_CRUD };
@@ -826,7 +848,7 @@ function sanitizeCrudMap(role, inputMap, fallbackPermissions) {
     return result;
   }
   for (const m of OPERATIONAL_MODULE_DEFS) {
-    const raw = inputMap?.[m.key];
+    const raw = normalizedMap?.[m.key];
     if (raw) {
       const hasMutation = Boolean(raw.create || raw.update || raw.delete);
       result[m.key] = {
@@ -835,9 +857,9 @@ function sanitizeCrudMap(role, inputMap, fallbackPermissions) {
         update: m.readOnlyModule ? false : Boolean(raw.update),
         delete: m.readOnlyModule ? false : Boolean(raw.delete)
       };
-    } else if (role === "admin" && !inputMap && !m.restrictedByDefault) {
+    } else if (role === "admin" && !normalizedMap && !m.restrictedByDefault) {
       result[m.key] = m.readOnlyModule ? { create: false, read: true, update: false, delete: false } : { ...FULL_CRUD };
-    } else if (fallbackPermissions && fallbackPermissions.includes(m.key)) {
+    } else if (normalizedFallback && normalizedFallback.includes(m.key)) {
       result[m.key] = m.readOnlyModule ? { create: false, read: true, update: false, delete: false } : { ...FULL_CRUD };
     } else {
       result[m.key] = { ...NO_CRUD };
@@ -880,7 +902,7 @@ function getModuleCrud(user, module) {
   }
   const def = OPERATIONAL_MODULE_DEFS.find((m) => m.key === module);
   if (user.role === "admin" && !def?.restrictedByDefault) return FULL_CRUD;
-  if (Array.isArray(user.permissions) && user.permissions.includes(module)) {
+  if (Array.isArray(user.permissions) && user.permissions.some((p) => normalizeModuleKey(p) === module)) {
     return def?.readOnlyModule ? { create: false, read: true, update: false, delete: false } : FULL_CRUD;
   }
   return NO_CRUD;
@@ -2865,8 +2887,8 @@ var ALL_PERMISSIONS = [
   "plan_shipment",
   "data_shipment",
   "kepabeanan",
-  "generator_invoice",
-  "list_invoice",
+  "penjualan",
+  "rekap_penjualan",
   "generator_surat_jalan",
   "list_surat_jalan",
   "alamat_gudang",
@@ -2881,8 +2903,8 @@ var ADMIN_PERMISSIONS = [
   "plan_shipment",
   "data_shipment",
   "kepabeanan",
-  "generator_invoice",
-  "list_invoice",
+  "penjualan",
+  "rekap_penjualan",
   "generator_surat_jalan",
   "list_surat_jalan",
   "alamat_gudang",
@@ -3549,7 +3571,7 @@ app.put("/api/shipments/field-options", requireAuth, async (req, res, next) => {
 app.put("/api/invoices/tax-options", requireAuth, async (req, res, next) => {
   try {
     const actor = req.authUser;
-    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "generator_invoice", "create") && !hasModuleAccess(actor, "generator_invoice", "update") && !hasModuleAccess(actor, "list_invoice", "update")) {
+    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "penjualan", "create") && !hasModuleAccess(actor, "penjualan", "update") && !hasModuleAccess(actor, "rekap_penjualan", "update")) {
       res.status(403).json({
         error: "Anda tidak memiliki izin untuk mengatur daftar pilihan PPN & PPh 23."
       });
@@ -3576,7 +3598,7 @@ app.put("/api/invoices/tax-options", requireAuth, async (req, res, next) => {
 app.put("/api/invoices/note-options", requireAuth, async (req, res, next) => {
   try {
     const actor = req.authUser;
-    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "generator_invoice", "create") && !hasModuleAccess(actor, "generator_invoice", "update") && !hasModuleAccess(actor, "list_invoice", "update")) {
+    if (actor.role !== "super_admin" && !hasModuleAccess(actor, "penjualan", "create") && !hasModuleAccess(actor, "penjualan", "update") && !hasModuleAccess(actor, "rekap_penjualan", "update")) {
       res.status(403).json({ error: "Anda tidak memiliki izin untuk mengatur daftar pilihan invoice." });
       return;
     }
@@ -3749,7 +3771,7 @@ app.put("/api/invoices", requireAuth, async (req, res, next) => {
     }
     const errMsg = checkCollectionCrudDiff(
       actor,
-      ["generator_invoice", "list_invoice"],
+      ["penjualan", "rekap_penjualan"],
       db.invoices,
       items
     );
@@ -3866,7 +3888,7 @@ app.put("/api/accounting", requireAuth, async (req, res, next) => {
     if (Array.isArray(invoices) && JSON.stringify(invoices) !== JSON.stringify(db.invoices)) {
       const invErr = checkCollectionCrudDiff(
         actor,
-        ["list_invoice", "generator_invoice"],
+        ["rekap_penjualan", "penjualan"],
         db.invoices,
         invoices
       );

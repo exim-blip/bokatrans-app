@@ -1936,7 +1936,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                     className="flex-1 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Save className="w-3.5 h-3.5" />
-                    <span>{isExistingRecord ? 'Update Invoice' : 'Simpan ke List Invoice'}</span>
+                    <span>{isExistingRecord ? 'Update Invoice' : 'Simpan ke Rekap Penjualan'}</span>
                   </button>
                   <button
                     type="button"
@@ -1972,7 +1972,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
         </div>
       )}
 
-      {/* LIST INVOICE */}
+      {/* REKAP PENJUALAN */}
       {mode === 'list' && (
         <div className="no-print space-y-4">
           <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-3">

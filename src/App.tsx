@@ -161,10 +161,10 @@ function canReadPage(user: UserAccount, page: ModulePermission): boolean {
       getModuleCrud(user, 'generator_surat_jalan').read
     );
   }
-  if (page === 'list_invoice') {
+  if (page === 'rekap_penjualan') {
     return (
-      getModuleCrud(user, 'list_invoice').read ||
-      getModuleCrud(user, 'generator_invoice').read
+      getModuleCrud(user, 'rekap_penjualan').read ||
+      getModuleCrud(user, 'penjualan').read
     );
   }
   return getModuleCrud(user, page).read;
@@ -1559,7 +1559,7 @@ export default function App() {
             )}
 
             {/* Finance Group */}
-            {(canAccess('generator_invoice') || canAccess('list_invoice')) && (
+            {(canAccess('penjualan') || canAccess('rekap_penjualan')) && (
               <div className="pt-1">
                 <button
                   type="button"
@@ -1578,7 +1578,7 @@ export default function App() {
                 </button>
                 {openGroups.finance && (
                   <div className="mt-1 space-y-0.5">
-                    {canAccess('generator_invoice') && (
+                    {canAccess('penjualan') && (
                       <button
                         type="button"
                         onClick={() => handleNavigate('penjualan')}
@@ -1587,7 +1587,7 @@ export default function App() {
                         Penjualan
                       </button>
                     )}
-                    {canAccess('list_invoice') && (
+                    {canAccess('rekap_penjualan') && (
                       <button
                         type="button"
                         onClick={() => handleNavigate('rekap_penjualan')}
@@ -1847,7 +1847,7 @@ export default function App() {
                 }
               />
             )}
-            {activePage === 'list_invoice' && (
+            {activePage === 'rekap_penjualan' && (
               <ExcelDataActions
                 title="Invoice"
                 fileName="invoice"
@@ -1856,8 +1856,8 @@ export default function App() {
                 requiredFields={['noInvoice', 'shipmentId']}
                 canImport={canImportModule(
                   currentUser,
-                  'generator_invoice',
-                  'list_invoice'
+                  'penjualan',
+                  'rekap_penjualan'
                 )}
                 onImport={async (items, summary) =>
                   mutateEndpoint<{
@@ -2204,7 +2204,7 @@ export default function App() {
                     />
                   )}
 
-                  {(canAccess('generator_invoice') || canAccess('list_invoice')) && (
+                  {(canAccess('penjualan') || canAccess('rekap_penjualan')) && (
                     <ExcelDataActions
                       title="Invoice"
                       description="Ekspor atau impor data Invoice dan Debit Note beserta nominal serta statusnya."
@@ -2214,8 +2214,8 @@ export default function App() {
                       requiredFields={['noInvoice', 'shipmentId']}
                       canImport={canImportModule(
                         currentUser,
-                        'generator_invoice',
-                        'list_invoice'
+                        'penjualan',
+                        'rekap_penjualan'
                       )}
                       onImport={async (items, summary) =>
                         mutateEndpoint<{
@@ -2554,10 +2554,10 @@ export default function App() {
                   />
                 )}
 
-              {(activePage === 'generator_invoice' || activePage === 'list_invoice') &&
-                (canAccess('generator_invoice') || canAccess('list_invoice')) && (
+              {(activePage === 'penjualan' || activePage === 'rekap_penjualan') &&
+                (canAccess('penjualan') || canAccess('rekap_penjualan')) && (
                   <FinanceInvoiceView
-                    mode={activePage === 'generator_invoice' ? 'generator' : 'list'}
+                    mode={activePage === 'penjualan' ? 'generator' : 'list'}
                     settings={snapshot.settings}
                     shipments={snapshot.shipments}
                     planShipments={snapshot.planShipments}
@@ -2565,10 +2565,10 @@ export default function App() {
                     alamatGudang={snapshot.alamatGudang}
                     invoices={snapshot.invoices}
                     currentUserName={currentUser.name}
-                    generatorCrud={getModuleCrud(currentUser, 'generator_invoice')}
-                    listCrud={getModuleCrud(currentUser, 'list_invoice')}
+                    generatorCrud={getModuleCrud(currentUser, 'penjualan')}
+                    listCrud={getModuleCrud(currentUser, 'rekap_penjualan')}
                     onSwitchMode={(m) =>
-                      setActivePage(m === 'generator' ? 'generator_invoice' : 'list_invoice')
+                      setActivePage(m === 'generator' ? 'penjualan' : 'rekap_penjualan')
                     }
                     onSaveInvoices={async (
                       nextItems: InvoiceRecord[],
@@ -2687,8 +2687,8 @@ export default function App() {
                   currentUserName={currentUser.name}
                   crud={getModuleCrud(currentUser, 'pembukuan')}
                   canUpdateInvoice={
-                    getModuleCrud(currentUser, 'list_invoice').update ||
-                    getModuleCrud(currentUser, 'generator_invoice').update
+                    getModuleCrud(currentUser, 'rekap_penjualan').update ||
+                    getModuleCrud(currentUser, 'penjualan').update
                   }
                   onSaveAccounting={async (
                     nextEntries: AccountingEntry[],

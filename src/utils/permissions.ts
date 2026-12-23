@@ -53,12 +53,38 @@ export const OPERATIONAL_MODULE_DEFS: ModuleDefinition[] = [
   },
 ];
 
+const LEGACY_MODULE_ALIASES: Record<string, ModulePermission> = {
+  generator_invoice: 'penjualan',
+  list_invoice: 'rekap_penjualan',
+};
+
+export function normalizeModuleKey(key: string): ModulePermission {
+  return LEGACY_MODULE_ALIASES[key] ?? (key as ModulePermission);
+}
+
+function migrateLegacyMap(inputMap?: ModuleCrudMap): ModuleCrudMap | undefined {
+  if (!inputMap) return inputMap;
+  const migrated: ModuleCrudMap = {};
+  for (const [key, value] of Object.entries(inputMap)) {
+    if (!value) continue;
+    migrated[normalizeModuleKey(key)] = value;
+  }
+  return migrated;
+}
+
+function migrateLegacyPermissions(list?: ModulePermission[]): ModulePermission[] | undefined {
+  if (!Array.isArray(list)) return list;
+  return list.map((p) => normalizeModuleKey(p));
+}
+
 export function sanitizeCrudMap(
   role: UserRole,
   inputMap?: ModuleCrudMap,
   fallbackPermissions?: ModulePermission[]
 ): ModuleCrudMap {
   const result: ModuleCrudMap = {};
+  const normalizedMap = migrateLegacyMap(inputMap);
+  const normalizedFallback = migrateLegacyPermissions(fallbackPermissions);
 
   if (role === 'super_admin') {
     for (const m of OPERATIONAL_MODULE_DEFS) {
@@ -72,7 +98,7 @@ export function sanitizeCrudMap(
   }
 
   for (const m of OPERATIONAL_MODULE_DEFS) {
-    const raw = inputMap?.[m.key];
+    const raw = normalizedMap?.[m.key];
     if (raw) {
       const hasMutation = Boolean(raw.create || raw.update || raw.delete);
       result[m.key] = {
@@ -81,11 +107,11 @@ export function sanitizeCrudMap(
         update: m.readOnlyModule ? false : Boolean(raw.update),
         delete: m.readOnlyModule ? false : Boolean(raw.delete),
       };
-    } else if (role === 'admin' && !inputMap && !m.restrictedByDefault) {
+    } else if (role === 'admin' && !normalizedMap && !m.restrictedByDefault) {
       result[m.key] = m.readOnlyModule
         ? { create: false, read: true, update: false, delete: false }
         : { ...FULL_CRUD };
-    } else if (fallbackPermissions && fallbackPermissions.includes(m.key)) {
+    } else if (normalizedFallback && normalizedFallback.includes(m.key)) {
       result[m.key] = m.readOnlyModule
         ? { create: false, read: true, update: false, delete: false }
         : { ...FULL_CRUD };
@@ -124,7 +150,7 @@ export function getModuleCrud(
   if (module === 'manajemen_user' || module === 'pengaturan_cms') return NO_CRUD;
 
   if (user.crudPermissions && typeof user.crudPermissions === 'object') {
-    const explicit = user.crudPermissions[module];
+    const explicit = (user.crudPermissions as Record<string, CrudPermission | undefined>)[module];
     if (explicit) {
       return {
         create: Boolean(explicit.create),
@@ -138,7 +164,7 @@ export function getModuleCrud(
 
   const def = OPERATIONAL_MODULE_DEFS.find((m) => m.key === module);
   if (user.role === 'admin' && !def?.restrictedByDefault) return FULL_CRUD;
-  if (Array.isArray(user.permissions) && user.permissions.includes(module)) {
+  if (Array.isArray(user.permissions) && user.permissions.some((p) => normalizeModuleKey(p) === module)) {
     return def?.readOnlyModule
       ? { create: false, read: true, update: false, delete: false }
       : FULL_CRUD;
