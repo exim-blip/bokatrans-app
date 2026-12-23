@@ -1174,7 +1174,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       <div className="no-print flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl font-bold text-slate-900 tracking-tight">
-            {mode === 'generator' ? 'Generator Invoice Jasa Import' : 'List Invoice'}
+            {mode === 'generator' ? 'Penjualan Jasa Import' : 'Rekap Penjualan'}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
             Penagihan jasa customs clearance &amp; logistik terintegrasi dengan Data Shipment &amp;
@@ -1191,7 +1191,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 mode === 'generator' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
               }`}
             >
-              Generator Invoice
+              Penjualan
             </button>
           )}
           {listCrud.read && (
@@ -1202,7 +1202,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 mode === 'list' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
               }`}
             >
-              List Invoice ({invoices.length})
+              Rekap Penjualan ({invoices.length})
             </button>
           )}
         </div>
