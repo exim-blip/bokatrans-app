@@ -2264,6 +2264,99 @@ export default function App() {
                       }
                     />
                   )}
+
+                  {canAccess('acc_coa') && (
+                    <ExcelDataActions
+                      title="Accounting: Master COA"
+                      description="Ekspor atau impor bagan akun (Chart of Accounts) beserta saldo awal dan pemetaan kas/bank."
+                      fileName="accounting-master-coa"
+                      records={accountingConfig.coa}
+                      template={EXCEL_TEMPLATES.accountingCoa}
+                      requiredFields={['kode', 'nama', 'tipe']}
+                      canImport={canImportModule(currentUser, 'acc_coa')}
+                      onImport={async (items, summary) =>
+                        mutateEndpoint<{
+                          accounting: AccountingConfig;
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/accounting/config',
+                          {
+                            config: { coa: items },
+                            action: 'UPDATE',
+                            details: `Impor Excel Master COA: ${summary.added} baru, ${summary.updated} diperbarui`,
+                          },
+                          (data) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              accounting: data.accounting,
+                              activityLogs: data.activityLogs,
+                            }))
+                        )
+                      }
+                    />
+                  )}
+
+                  {canAccess('acc_customer') && (
+                    <ExcelDataActions
+                      title="Accounting: Master Customer"
+                      description="Ekspor atau impor master customer beserta NPWP, termin, dan akun piutang."
+                      fileName="accounting-master-customer"
+                      records={accountingConfig.customers}
+                      template={EXCEL_TEMPLATES.accountingCustomers}
+                      requiredFields={['kode', 'nama']}
+                      canImport={canImportModule(currentUser, 'acc_customer')}
+                      onImport={async (items, summary) =>
+                        mutateEndpoint<{
+                          accounting: AccountingConfig;
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/accounting/config',
+                          {
+                            config: { customers: items },
+                            action: 'UPDATE',
+                            details: `Impor Excel Master Customer: ${summary.added} baru, ${summary.updated} diperbarui`,
+                          },
+                          (data) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              accounting: data.accounting,
+                              activityLogs: data.activityLogs,
+                            }))
+                        )
+                      }
+                    />
+                  )}
+
+                  {canAccess('acc_vendor') && (
+                    <ExcelDataActions
+                      title="Accounting: Master Vendor"
+                      description="Ekspor atau impor master vendor beserta NPWP, termin, dan akun hutang."
+                      fileName="accounting-master-vendor"
+                      records={accountingConfig.vendors}
+                      template={EXCEL_TEMPLATES.accountingVendors}
+                      requiredFields={['kode', 'nama']}
+                      canImport={canImportModule(currentUser, 'acc_vendor')}
+                      onImport={async (items, summary) =>
+                        mutateEndpoint<{
+                          accounting: AccountingConfig;
+                          activityLogs: CmsDatabaseSnapshot['activityLogs'];
+                        }>(
+                          '/api/accounting/config',
+                          {
+                            config: { vendors: items },
+                            action: 'UPDATE',
+                            details: `Impor Excel Master Vendor: ${summary.added} baru, ${summary.updated} diperbarui`,
+                          },
+                          (data) =>
+                            setSnapshot((prev) => ({
+                              ...prev,
+                              accounting: data.accounting,
+                              activityLogs: data.activityLogs,
+                            }))
+                        )
+                      }
+                    />
+                  )}
                 </div>
               )}
 

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as XLSX from '@e965/xlsx';
 import { prepareImport } from './ExcelDataActions.tsx';
+import { EXCEL_TEMPLATES } from '../utils/excelTemplates.ts';
 
 interface TestRecord {
   id: string;
@@ -120,4 +121,57 @@ test('prepareImport rewrites nested shipment references for a newly created ship
 
   assert.equal(addedShipment.containers[0].shipmentId, addedShipment.id);
   assert.equal(addedShipment.items[0].shipmentId, addedShipment.id);
+});
+
+test('prepareImport parses the Master COA accounting template', () => {
+  const template = EXCEL_TEMPLATES.accountingCoa;
+  const existing = [
+    { ...template, id: 'coa-1101', kode: '1101', nama: 'Kas Kecil Operasional' },
+  ];
+
+  const result = prepareImport(
+    [
+      { id: 'coa-1101', nama: 'Kas Operasional', saldoAwal: '5000000', kasBank: 'ya' },
+      { id: '', kode: '9101', nama: 'Akun Uji', tipe: 'ASET', aktif: 'tidak' },
+    ],
+    existing,
+    template,
+    ['kode', 'nama', 'tipe']
+  );
+
+  assert.deepEqual(result.summary, { added: 1, updated: 1 });
+  const updated = result.records.find((r) => r.id === 'coa-1101')!;
+  assert.equal(updated.nama, 'Kas Operasional');
+  assert.equal(updated.saldoAwal, 5_000_000);
+  assert.equal(updated.kasBank, true);
+  assert.equal(updated.kode, '1101');
+
+  const added = result.records.find((r) => r.kode === '9101')!;
+  assert.match(added.id, /^[0-9a-f-]{36}$/i);
+  assert.equal(added.aktif, false);
+  assert.equal(added.saldoAwal, 0);
+  assert.equal(added.tipe, 'ASET');
+});
+
+test('prepareImport requires kode/nama on Master Customer and Master Vendor rows', () => {
+  for (const [template, label] of [
+    [EXCEL_TEMPLATES.accountingCustomers, 'customer'],
+    [EXCEL_TEMPLATES.accountingVendors, 'vendor'],
+  ] as const) {
+    const result = prepareImport(
+      [{ id: '', kode: 'X-1', nama: `Uji ${label}`, terminHari: '45', aktif: 'true' }],
+      [],
+      template,
+      ['kode', 'nama']
+    );
+    assert.equal(result.summary.added, 1);
+    assert.equal(result.records[0].terminHari, 45);
+    assert.equal(result.records[0].aktif, true);
+    assert.equal(result.records[0].nama, `Uji ${label}`);
+
+    assert.throws(
+      () => prepareImport([{ id: '', kode: '', nama: '' }], [], template, ['kode', 'nama']),
+      /kolom "kode" wajib diisi/
+    );
+  }
 });

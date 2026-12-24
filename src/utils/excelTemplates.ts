@@ -9,6 +9,9 @@ function firstRecord<T>(records: T[] | undefined, name: string): T {
 }
 
 export const EXCEL_TEMPLATES = {
+  accountingCoa: firstRecord(initialSnapshot.accounting?.coa, 'Master COA'),
+  accountingCustomers: firstRecord(initialSnapshot.accounting?.customers, 'Master Customer'),
+  accountingVendors: firstRecord(initialSnapshot.accounting?.vendors, 'Master Vendor'),
   planShipments: firstRecord(initialSnapshot.planShipments, 'Plan Shipment'),
   shipments: firstRecord(initialSnapshot.shipments, 'Shipment'),
   kepabeanan: firstRecord(initialSnapshot.kepabeanan, 'Kepabeanan'),
