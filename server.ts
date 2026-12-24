@@ -4,6 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express from 'express';
+import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
 import type { Request, Response, NextFunction } from 'express';
 import {
   buildInvoiceNoteOptions,
@@ -455,7 +457,7 @@ app.post('/api/auth/bootstrap', async (req, res, next) => {
 });
 
 // 3. Login
-app.post('/api/auth/login', async (req, res, next) => {
+app.post('/api/auth/login', loginLimiter, async (req, res, next) => {
   try {
     const body = req.body as { username?: string; password?: string };
     const username = String(body.username || '').trim().toLowerCase();

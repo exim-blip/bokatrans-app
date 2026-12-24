@@ -3364,7 +3364,7 @@ app.post("/api/auth/bootstrap", async (req, res, next) => {
     next(err);
   }
 });
-app.post("/api/auth/login", async (req, res, next) => {
+app.post("/api/auth/login", loginLimiter, async (req, res, next) => {
   try {
     const body = req.body;
     const username = String(body.username || "").trim().toLowerCase();
