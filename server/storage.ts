@@ -5,9 +5,7 @@ import path from 'node:path';
 import mysql from 'mysql2/promise';
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise';
 import type {
-  AccountingAccount,
   AccountingConfig,
-  AccountingEntry,
   AccountingParty,
   ActivityLog,
   AlamatGudang,
@@ -346,12 +344,6 @@ function normalizeLoadedDatabase(parsed: Partial<StoredDatabase>): StoredDatabas
       invoiceNoteOptions: buildInvoiceNoteOptions(parsed.settings?.invoiceNoteOptions),
       invoiceServiceOptions: buildInvoiceServiceOptions(parsed.settings?.invoiceServiceOptions),
     },
-    accountingAccounts: Array.isArray(parsed.accountingAccounts)
-      ? parsed.accountingAccounts
-      : baseSnapshot.accountingAccounts,
-    accountingEntries: Array.isArray(parsed.accountingEntries)
-      ? parsed.accountingEntries
-      : baseSnapshot.accountingEntries,
     accounting: migrateBillingPartiesToCustomers(
       buildAccountingConfig(parsed.accounting),
       legacyAlamatPenagihan
@@ -777,72 +769,6 @@ async function writeDatabaseToMysql(pool: Pool, db: StoredDatabase): Promise<voi
       ])
     );
 
-    const accounts = db.accountingAccounts || [];
-    await batchReplaceTable(
-      conn,
-      'cms_accounting_accounts',
-      [
-        'id',
-        'kode_akun',
-        'nama_akun',
-        'tipe',
-        'nomor_rekening',
-        'saldo_awal',
-        'aktif',
-        'payload_json',
-        'updated_at',
-        'sort_order',
-      ],
-      accounts.map((acc, idx) => [
-        acc.id,
-        acc.kodeAkun || '',
-        acc.namaAkun || '',
-        acc.tipe || 'BANK',
-        acc.nomorRekening || '',
-        Number(acc.saldoAwal) || 0,
-        acc.aktif ? 1 : 0,
-        JSON.stringify(acc),
-        acc.updatedAt || nowIso,
-        idx,
-      ])
-    );
-
-    const entries = db.accountingEntries || [];
-    await batchReplaceTable(
-      conn,
-      'cms_accounting_entries',
-      [
-        'id',
-        'no_bukti',
-        'tanggal',
-        'tipe',
-        'kategori',
-        'akun_id',
-        'nominal',
-        'status_pembayaran',
-        'no_order',
-        'no_invoice',
-        'payload_json',
-        'updated_at',
-        'sort_order',
-      ],
-      entries.map((en, idx) => [
-        en.id,
-        en.noBukti || '',
-        en.tanggal || '',
-        en.tipe || 'PENGELUARAN',
-        en.kategori || '',
-        en.akunId || '',
-        Number(en.nominal) || 0,
-        en.statusPembayaran || 'LUNAS',
-        en.noOrder || '',
-        en.noInvoice || '',
-        JSON.stringify(en),
-        en.updatedAt || nowIso,
-        idx,
-      ])
-    );
-
     await batchReplaceTable(
       conn,
       'cms_accounting_config',
@@ -985,20 +911,6 @@ async function loadDatabaseFromMysql(pool: Pool): Promise<StoredDatabase> {
     alamatCnee: String(r.alamat_cnee || ''),
   }));
 
-  const [accAccRows] = await pool.query<RowDataPacket[]>(
-    'SELECT payload_json FROM cms_accounting_accounts ORDER BY sort_order ASC'
-  );
-  const accountingAccounts = accAccRows.map(
-    (r) => JSON.parse(String(r.payload_json)) as AccountingAccount
-  );
-
-  const [accEntRows] = await pool.query<RowDataPacket[]>(
-    'SELECT payload_json FROM cms_accounting_entries ORDER BY sort_order ASC'
-  );
-  const accountingEntries = accEntRows.map(
-    (r) => JSON.parse(String(r.payload_json)) as AccountingEntry
-  );
-
   const [accCfgRows] = await pool.query<RowDataPacket[]>(
     'SELECT payload_json FROM cms_accounting_config ORDER BY sort_order ASC LIMIT 1'
   );
@@ -1031,8 +943,6 @@ async function loadDatabaseFromMysql(pool: Pool): Promise<StoredDatabase> {
     invoices,
     alamatGudang,
     alamatPenagihan: legacyAlamatPenagihan,
-    accountingAccounts,
-    accountingEntries,
     accounting,
     activityLogs,
     users,
@@ -1171,8 +1081,6 @@ export async function getDatabaseStatus(db: StoredDatabase): Promise<DatabaseSta
     cms_surat_jalan: db.suratJalanList.length,
     cms_invoices: db.invoices.length,
     cms_alamat_gudang: db.alamatGudang.length,
-    cms_accounting_accounts: (db.accountingAccounts || []).length,
-    cms_accounting_entries: (db.accountingEntries || []).length,
     cms_accounting_config: db.accounting ? 1 : 0,
     cms_activity_logs: db.activityLogs.length,
   };

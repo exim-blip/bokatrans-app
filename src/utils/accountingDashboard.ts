@@ -68,6 +68,7 @@ export interface ModuleCounts {
   journalsTotal: number;
   journalsManual: number;
   journalsAuto: number;
+  journalsUnbalanced: number;
   cashBank: number;
   hppRules: number;
   taxProfiles: number;
@@ -235,6 +236,11 @@ export function buildAccountingDashboard(
     journalsTotal: allJournals.length,
     journalsManual: config.journals.length,
     journalsAuto: allJournals.length - config.journals.length,
+    journalsUnbalanced: allJournals.filter((j) => {
+      const debit = j.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0);
+      const kredit = j.lines.reduce((s, l) => s + (Number(l.kredit) || 0), 0);
+      return Math.abs(debit - kredit) > 0.01;
+    }).length,
     cashBank: config.cashBank.length,
     hppRules: config.hppRules.length,
     taxProfiles: config.taxProfiles.length,

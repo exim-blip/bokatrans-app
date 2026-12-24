@@ -1034,17 +1034,10 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                 },
                 {
                   key: 'acc_neraca_lajur' as ModulePermission,
-                  label: 'Jurnal Manual',
-                  value: counts.journalsManual,
-                  icon: <FileText className="w-4 h-4" />,
-                  tone: 'indigo' as Tone,
-                },
-                {
-                  key: 'acc_buku_besar' as ModulePermission,
-                  label: 'Jurnal Otomatis',
-                  value: counts.journalsAuto,
-                  icon: <Sparkles className="w-4 h-4" />,
-                  tone: 'emerald' as Tone,
+                  label: 'Neraca Lajur',
+                  value: counts.journalsUnbalanced,
+                  icon: <Scale className="w-4 h-4" />,
+                  tone: counts.journalsUnbalanced > 0 ? ('rose' as Tone) : ('emerald' as Tone),
                 },
               ].map((item) => {
                 const s = TONE[item.tone];

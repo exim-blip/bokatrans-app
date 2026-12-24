@@ -32,8 +32,6 @@ export const MYSQL_TABLES_DOC: MysqlTableDoc[] = [
   { tableName: 'cms_surat_jalan', primaryKey: 'id', description: 'Arsip & nomor Surat Jalan pengiriman' },
   { tableName: 'cms_invoices', primaryKey: 'id', description: 'Arsip Invoice & Debit Note penagihan' },
   { tableName: 'cms_alamat_gudang', primaryKey: 'id', description: 'Master data alamat gudang bongkar' },
-  { tableName: 'cms_accounting_accounts', primaryKey: 'id', description: 'Daftar akun Kas & Bank accounting' },
-  { tableName: 'cms_accounting_entries', primaryKey: 'id', description: 'Transaksi pemasukan, pengeluaran, mutasi & pelunasan' },
   { tableName: 'cms_accounting_config', primaryKey: 'id', description: 'Struktur pembukuan 14 sheet: COA, customer/vendor, jurnal, HPP, pajak (payload JSON)' },
   { tableName: 'cms_activity_logs', primaryKey: 'id', description: 'Jejak audit aktivitas pengguna sistem' },
 ];
@@ -199,39 +197,6 @@ export const MYSQL_DDL_STATEMENTS: string[] = [
   no_tlp VARCHAR(100) NOT NULL DEFAULT '',
   sort_order INT NOT NULL DEFAULT 0,
   PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
-
-  `CREATE TABLE IF NOT EXISTS cms_accounting_accounts (
-  id VARCHAR(191) NOT NULL,
-  kode_akun VARCHAR(64) NOT NULL DEFAULT '',
-  nama_akun VARCHAR(191) NOT NULL DEFAULT '',
-  tipe VARCHAR(32) NOT NULL DEFAULT 'BANK',
-  nomor_rekening VARCHAR(100) NOT NULL DEFAULT '',
-  saldo_awal DECIMAL(18,2) NOT NULL DEFAULT 0,
-  aktif TINYINT(1) NOT NULL DEFAULT 1,
-  payload_json LONGTEXT NOT NULL,
-  updated_at VARCHAR(40) NOT NULL DEFAULT '',
-  sort_order INT NOT NULL DEFAULT 0,
-  PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
-
-  `CREATE TABLE IF NOT EXISTS cms_accounting_entries (
-  id VARCHAR(191) NOT NULL,
-  no_bukti VARCHAR(191) NOT NULL DEFAULT '',
-  tanggal VARCHAR(40) NOT NULL DEFAULT '',
-  tipe VARCHAR(32) NOT NULL DEFAULT 'PENGELUARAN',
-  kategori VARCHAR(191) NOT NULL DEFAULT '',
-  akun_id VARCHAR(191) NOT NULL DEFAULT '',
-  nominal DECIMAL(18,2) NOT NULL DEFAULT 0,
-  status_pembayaran VARCHAR(32) NOT NULL DEFAULT 'LUNAS',
-  no_order VARCHAR(64) NOT NULL DEFAULT '',
-  no_invoice VARCHAR(191) NOT NULL DEFAULT '',
-  payload_json LONGTEXT NOT NULL,
-  updated_at VARCHAR(40) NOT NULL DEFAULT '',
-  sort_order INT NOT NULL DEFAULT 0,
-  PRIMARY KEY (id),
-  KEY idx_acc_tanggal (tanggal),
-  KEY idx_acc_akun (akun_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
 
   `CREATE TABLE IF NOT EXISTS cms_accounting_config (
@@ -698,88 +663,8 @@ export function buildMysqlDumpSql(params: {
     lines.push('');
   }
 
-  const accounts = snapshot.accountingAccounts || [];
-  if (accounts.length > 0) {
-    lines.push('-- 9. Akun Kas & Bank Accounting');
-    accounts.forEach((acc, idx) => {
-      lines.push(
-        buildReplaceRow(
-          'cms_accounting_accounts',
-          [
-            'id',
-            'kode_akun',
-            'nama_akun',
-            'tipe',
-            'nomor_rekening',
-            'saldo_awal',
-            'aktif',
-            'payload_json',
-            'updated_at',
-            'sort_order',
-          ],
-          [
-            acc.id,
-            acc.kodeAkun || '',
-            acc.namaAkun || '',
-            acc.tipe || 'BANK',
-            acc.nomorRekening || '',
-            Number(acc.saldoAwal) || 0,
-            acc.aktif ? 1 : 0,
-            JSON.stringify(acc),
-            acc.updatedAt || nowIso,
-            idx,
-          ]
-        )
-      );
-    });
-    lines.push('');
-  }
-
-  const entries = snapshot.accountingEntries || [];
-  if (entries.length > 0) {
-    lines.push('-- 10. Transaksi Accounting');
-    entries.forEach((en, idx) => {
-      lines.push(
-        buildReplaceRow(
-          'cms_accounting_entries',
-          [
-            'id',
-            'no_bukti',
-            'tanggal',
-            'tipe',
-            'kategori',
-            'akun_id',
-            'nominal',
-            'status_pembayaran',
-            'no_order',
-            'no_invoice',
-            'payload_json',
-            'updated_at',
-            'sort_order',
-          ],
-          [
-            en.id,
-            en.noBukti || '',
-            en.tanggal || '',
-            en.tipe || 'PENGELUARAN',
-            en.kategori || '',
-            en.akunId || '',
-            Number(en.nominal) || 0,
-            en.statusPembayaran || 'LUNAS',
-            en.noOrder || '',
-            en.noInvoice || '',
-            JSON.stringify(en),
-            en.updatedAt || nowIso,
-            idx,
-          ]
-        )
-      );
-    });
-    lines.push('');
-  }
-
   if (snapshot.accounting) {
-    lines.push('-- 11. Konfigurasi Struktur Accounting (14 sheet)');
+    lines.push('-- 9. Konfigurasi Struktur Accounting (14 sheet)');
     lines.push(
       buildReplaceRow(
         'cms_accounting_config',
@@ -796,7 +681,7 @@ export function buildMysqlDumpSql(params: {
   }
 
   if (snapshot.activityLogs.length > 0) {
-    lines.push('-- 12. Log Aktivitas');
+    lines.push('-- 10. Log Aktivitas');
     snapshot.activityLogs.forEach((log, idx) => {
       lines.push(
         buildReplaceRow(

@@ -15,6 +15,4 @@ export const EXCEL_TEMPLATES = {
   suratJalan: firstRecord(initialSnapshot.suratJalanList, 'Surat Jalan'),
   invoices: firstRecord(initialSnapshot.invoices, 'Invoice'),
   alamatGudang: firstRecord(initialSnapshot.alamatGudang, 'Alamat Gudang'),
-  accountingEntries: firstRecord(initialSnapshot.accountingEntries, 'Transaksi Accounting'),
-  accountingAccounts: firstRecord(initialSnapshot.accountingAccounts, 'Akun Kas/Bank'),
 };

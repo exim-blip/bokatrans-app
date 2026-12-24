@@ -1,7 +1,4 @@
 import type {
-  AccountingAccount,
-  AccountingEntry,
-  AccountingEntryType,
   InvoiceDocType,
   InvoiceRecordKind,
   InvoiceRecord,
@@ -305,45 +302,3 @@ export function terbilangIdr(nilai: number): string {
   return `${convert(n).replace(/\s+/g, ' ').trim()} Rupiah`;
 }
 
-export function generateAccountingVoucherNumber(
-  entries: AccountingEntry[],
-  tipe: AccountingEntryType,
-  tanggal: string
-): string {
-  const prefix = tipe === 'PEMASUKAN' ? 'BKM' : tipe === 'PENGELUARAN' ? 'BKK' : 'BMT';
-  const yyyymm = (tanggal || new Date().toISOString().slice(0, 10)).slice(0, 7).replace('-', '');
-  const fullPrefix = `${prefix}-${yyyymm}-`;
-  let maxSeq = 0;
-  for (const e of entries) {
-    if (e.noBukti && e.noBukti.startsWith(fullPrefix)) {
-      const seq = parseInt(e.noBukti.slice(fullPrefix.length), 10);
-      if (!Number.isNaN(seq) && seq > maxSeq) maxSeq = seq;
-    }
-  }
-  return `${fullPrefix}${String(maxSeq + 1).padStart(4, '0')}`;
-}
-
-export function computeAccountingAccountBalances(
-  accounts: AccountingAccount[],
-  entries: AccountingEntry[]
-): Record<string, number> {
-  const balances: Record<string, number> = {};
-  for (const acc of accounts) {
-    balances[acc.id] = Number(acc.saldoAwal) || 0;
-  }
-  for (const entry of entries) {
-    if (entry.statusPembayaran !== 'LUNAS') continue;
-    const nominal = Number(entry.nominal) || 0;
-    if (entry.tipe === 'PEMASUKAN') {
-      if (balances[entry.akunId] !== undefined) balances[entry.akunId] += nominal;
-    } else if (entry.tipe === 'PENGELUARAN') {
-      if (balances[entry.akunId] !== undefined) balances[entry.akunId] -= nominal;
-    } else if (entry.tipe === 'MUTASI') {
-      if (balances[entry.akunId] !== undefined) balances[entry.akunId] -= nominal;
-      if (entry.akunTujuanId && balances[entry.akunTujuanId] !== undefined) {
-        balances[entry.akunTujuanId] += nominal;
-      }
-    }
-  }
-  return balances;
-}

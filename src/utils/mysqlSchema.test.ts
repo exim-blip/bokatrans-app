@@ -33,9 +33,9 @@ test('getMysqlConfigFromEnv parses valid env variables with defaults', () => {
   });
 });
 
-test('MYSQL_DDL_STATEMENTS defines all 15 tables with utf8mb4 and InnoDB', () => {
-  assert.equal(MYSQL_DDL_STATEMENTS.length, 15);
-  assert.equal(MYSQL_TABLES_DOC.length, 15);
+test('MYSQL_DDL_STATEMENTS defines all 13 tables with utf8mb4 and InnoDB', () => {
+  assert.equal(MYSQL_DDL_STATEMENTS.length, 13);
+  assert.equal(MYSQL_TABLES_DOC.length, 13);
   for (const tbl of MYSQL_TABLES_DOC) {
     const matched = MYSQL_DDL_STATEMENTS.some((ddl) =>
       ddl.includes(`CREATE TABLE IF NOT EXISTS ${tbl.tableName} `)

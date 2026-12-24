@@ -373,22 +373,6 @@ export interface ActivityLog {
   details: string;
 }
 
-export type AccountingAccountType = 'KAS' | 'BANK';
-
-export interface AccountingAccount {
-  id: string;
-  kodeAkun: string;
-  namaAkun: string;
-  tipe: AccountingAccountType;
-  nomorRekening?: string;
-  saldoAwal: number;
-  mataUang: 'IDR';
-  aktif: boolean;
-  catatan?: string;
-  updatedAt: string;
-}
-
-export type AccountingEntryType = 'PEMASUKAN' | 'PENGELUARAN' | 'MUTASI';
 export type AccountingPaymentStatus = 'LUNAS' | 'PIUTANG' | 'HUTANG';
 export type AccountingPaymentMethod =
   | 'Transfer Bank'
@@ -396,34 +380,6 @@ export type AccountingPaymentMethod =
   | 'Giro / Cek'
   | 'Virtual Account'
   | 'Lainnya';
-
-export interface AccountingEntry {
-  id: string;
-  noBukti: string;
-  tanggal: string;
-  tipe: AccountingEntryType;
-  kategori: string;
-  akunId: string;
-  akunNama: string;
-  akunTujuanId?: string;
-  akunTujuanNama?: string;
-  nominal: number;
-  statusPembayaran: AccountingPaymentStatus;
-  tanggalJatuhTempo?: string;
-  tanggalLunas?: string;
-  shipmentId?: string;
-  noOrder?: string;
-  invoiceId?: string;
-  noInvoice?: string;
-  pihakTerkait: string;
-  metodePembayaran: AccountingPaymentMethod;
-  referensi?: string;
-  uraian: string;
-  catatan?: string;
-  createdBy: string;
-  createdAt: string;
-  updatedAt: string;
-}
 
 // ===========================================================================
 // ACCOUNTING — Sistem Pembukuan EMKL (Excel-style, 14 sheet)
@@ -626,8 +582,6 @@ export interface CmsDatabaseSnapshot {
   suratJalanList: SuratJalan[];
   invoices: InvoiceRecord[];
   alamatGudang: AlamatGudang[];
-  accountingAccounts?: AccountingAccount[];
-  accountingEntries?: AccountingEntry[];
   accounting?: AccountingConfig;
   activityLogs: ActivityLog[];
 }

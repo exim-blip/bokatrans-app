@@ -19,9 +19,7 @@ import {
   type StoredUser,
 } from './server/storage.ts';
 import type {
-  AccountingAccount,
   AccountingConfig,
-  AccountingEntry,
   ActivityLog,
   AlamatGudang,
   CmsDatabaseSnapshot,
@@ -224,8 +222,6 @@ function buildSyncSnapshotPayload() {
     suratJalanList: db.suratJalanList,
     invoices: db.invoices,
     alamatGudang: db.alamatGudang,
-    accountingAccounts: db.accountingAccounts || [],
-    accountingEntries: db.accountingEntries || [],
     activityLogs: db.activityLogs,
   };
 }
@@ -505,7 +501,8 @@ app.get('/api/snapshot', requireAuth, (req: AuthedRequest, res) => {
   const user = req.authUser!;
   const canReadAccounting =
     hasModuleAccess(user, 'dashboard_pembukuan', 'read') ||
-    hasModuleAccess(user, 'pembukuan', 'read');
+    hasModuleAccess(user, 'pembukuan', 'read') ||
+    ACCOUNTING_MODULE_KEYS.some((key) => hasModuleAccess(user, key, 'read'));
   const snapshot: CmsDatabaseSnapshot = {
     settings: db.settings,
     planShipments: db.planShipments,
@@ -514,8 +511,7 @@ app.get('/api/snapshot', requireAuth, (req: AuthedRequest, res) => {
     suratJalanList: db.suratJalanList,
     invoices: db.invoices,
     alamatGudang: db.alamatGudang,
-    accountingAccounts: canReadAccounting ? db.accountingAccounts || [] : [],
-    accountingEntries: canReadAccounting ? db.accountingEntries || [] : [],
+    accounting: canReadAccounting ? db.accounting : undefined,
     activityLogs: db.activityLogs,
   };
   res.json({
@@ -1286,106 +1282,7 @@ app.put('/api/alamat-gudang', requireAuth, async (req: AuthedRequest, res, next)
   }
 });
 
-// 9b. Modul Accounting & Akun Kas/Bank
-app.put('/api/accounting', requireAuth, async (req: AuthedRequest, res, next) => {
-  try {
-    const actor = req.authUser!;
-    const { items, accounts, invoices, action, details } = req.body as {
-      items: AccountingEntry[];
-      accounts?: AccountingAccount[];
-      invoices?: InvoiceRecord[];
-      action?: ActivityLog['action'];
-      details?: string;
-    };
-    if (!Array.isArray(items)) {
-      res.status(400).json({ error: 'Data transaksi accounting tidak valid.' });
-      return;
-    }
-
-    for (const entry of items) {
-      if (!entry || typeof entry !== 'object' || !entry.id) {
-        res.status(400).json({ error: 'Setiap entri accounting wajib memiliki ID yang valid.' });
-        return;
-      }
-      const nominal = Number(entry.nominal);
-      if (!Number.isFinite(nominal) || nominal < 0) {
-        res.status(400).json({ error: 'Nominal transaksi tidak boleh negatif atau tidak valid.' });
-        return;
-      }
-      if (!['PEMASUKAN', 'PENGELUARAN', 'MUTASI'].includes(entry.tipe)) {
-        res.status(400).json({ error: 'Tipe transaksi accounting tidak valid.' });
-        return;
-      }
-      if (!['LUNAS', 'PIUTANG', 'HUTANG'].includes(entry.statusPembayaran)) {
-        res.status(400).json({ error: 'Status pembayaran accounting tidak valid.' });
-        return;
-      }
-    }
-
-    const currentEntries = db.accountingEntries || [];
-    const entriesErr = checkCollectionCrudDiff(actor, ['pembukuan'], currentEntries, items);
-    if (entriesErr) {
-      res.status(403).json({ error: entriesErr });
-      return;
-    }
-
-    const currentAccounts = db.accountingAccounts || [];
-    if (Array.isArray(accounts)) {
-      for (const acc of accounts) {
-        if (!acc || typeof acc !== 'object' || !acc.id || !String(acc.namaAkun || '').trim()) {
-          res.status(400).json({ error: 'Setiap akun Kas/Bank wajib memiliki ID dan nama akun.' });
-          return;
-        }
-        if (!Number.isFinite(Number(acc.saldoAwal))) {
-          res.status(400).json({ error: 'Saldo awal akun tidak valid.' });
-          return;
-        }
-      }
-      const accErr = checkCollectionCrudDiff(actor, ['pembukuan'], currentAccounts, accounts);
-      if (accErr) {
-        res.status(403).json({ error: accErr });
-        return;
-      }
-    }
-
-    if (Array.isArray(invoices) && JSON.stringify(invoices) !== JSON.stringify(db.invoices)) {
-      const invErr = checkCollectionCrudDiff(
-        actor,
-        ['rekap_penjualan', 'penjualan', 'rekap_pembelian', 'pembelian'],
-        db.invoices,
-        invoices
-      );
-      if (invErr) {
-        res.status(403).json({
-          error: 'Anda tidak memiliki izin Update status Invoice saat pelunasan.',
-        });
-        return;
-      }
-    }
-
-    db.accountingEntries = items;
-    if (Array.isArray(accounts)) db.accountingAccounts = accounts;
-    if (Array.isArray(invoices)) db.invoices = invoices;
-
-    appendLog(
-      actor,
-      'Accounting',
-      action || 'UPDATE',
-      details || 'Memperbarui transaksi accounting & kas/bank'
-    );
-    await saveDatabase();
-    res.json({
-      accountingEntries: db.accountingEntries,
-      accountingAccounts: db.accountingAccounts,
-      invoices: db.invoices,
-      activityLogs: db.activityLogs,
-    });
-  } catch (err) {
-    next(err);
-  }
-});
-
-// 9b2. Struktur Pembukuan Accounting (14 sheet) — kustomisasi penuh
+// 9b. Struktur Pembukuan Accounting (14 sheet) — kustomisasi penuh
 app.put('/api/accounting/config', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
     const actor = req.authUser!;

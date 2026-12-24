@@ -50,9 +50,6 @@ const FinanceInvoiceView = lazy(() =>
 const KepabeananView = lazy(() =>
   import('./components/KepabeananView.tsx').then((m) => ({ default: m.KepabeananView }))
 );
-const PembukuanView = lazy(() =>
-  import('./components/PembukuanView.tsx').then((m) => ({ default: m.PembukuanView }))
-);
 const AccountingMasterView = lazy(() =>
   import('./components/accounting/AccountingMasterView.tsx').then((m) => ({
     default: m.AccountingMasterView,
@@ -88,9 +85,7 @@ const UserManagementView = lazy(() =>
   import('./components/UserManagementView.tsx').then((m) => ({ default: m.UserManagementView }))
 );
 import type {
-  AccountingAccount,
   AccountingConfig,
-  AccountingEntry,
   AlamatGudang,
   CmsDatabaseSnapshot,
   CmsSettings,
@@ -124,7 +119,6 @@ type MenuGroupKey =
   | 'job_control'
   | 'finance'
   | 'accounting'
-  | 'pembukuan'
   | 'surat_jalan'
   | 'alamat'
   | 'admin';
@@ -706,7 +700,6 @@ export default function App() {
     job_control: false,
     finance: false,
     accounting: false,
-    pembukuan: false,
     surat_jalan: false,
     alamat: false,
     admin: false,
@@ -1749,38 +1742,6 @@ export default function App() {
               </div>
             )}
 
-            {/* Legacy Buku Kas Group */}
-            {canAccess('pembukuan') && (
-              <div className="pt-1">
-                <button
-                  type="button"
-                  onClick={() => toggleGroup('pembukuan')}
-                  className="w-full px-3 py-2 rounded-lg text-xs font-semibold text-slate-200 hover:bg-slate-800 flex items-center justify-between cursor-pointer"
-                >
-                  <span className="flex items-center gap-2.5">
-                    <Wallet className="w-4 h-4 text-slate-400 shrink-0" />
-                    <span>Accounting (Legacy)</span>
-                  </span>
-                  {openGroups.pembukuan ? (
-                    <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
-                  ) : (
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                  )}
-                </button>
-                {openGroups.pembukuan && (
-                  <div className="mt-1 space-y-0.5">
-                    <button
-                      type="button"
-                      onClick={() => handleNavigate('pembukuan')}
-                      className={subNavBtnClass(activePage === 'pembukuan')}
-                    >
-                      Buku Kas, Jurnal &amp; Laporan
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
             {/* ALAMAT Group */}
             {(canAccess('alamat_gudang')) && (
               <div className="pt-1">
@@ -2050,84 +2011,6 @@ export default function App() {
                 }
               />
             )}
-            {activePage === 'pembukuan' && (
-              <>
-                <ExcelDataActions
-                  title="Transaksi Accounting"
-                  fileName="transaksi-accounting"
-                  records={snapshot.accountingEntries || []}
-                  template={EXCEL_TEMPLATES.accountingEntries}
-                  requiredFields={[
-                    'noBukti',
-                    'tanggal',
-                    'tipe',
-                    'kategori',
-                    'akunId',
-                    'nominal',
-                    'statusPembayaran',
-                    'pihakTerkait',
-                    'metodePembayaran',
-                    'uraian',
-                  ]}
-                  canImport={canImportModule(currentUser, 'pembukuan')}
-                  onImport={async (items, summary) =>
-                    mutateEndpoint<{
-                      accountingEntries: AccountingEntry[];
-                      accountingAccounts: AccountingAccount[];
-                      invoices: InvoiceRecord[];
-                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
-                    }>(
-                      '/api/accounting',
-                      {
-                        items,
-                        action: 'UPDATE',
-                        details: `Impor Excel transaksi: ${summary.added} baru, ${summary.updated} diperbarui`,
-                      },
-                      (data) =>
-                        setSnapshot((prev) => ({
-                          ...prev,
-                          accountingEntries: data.accountingEntries,
-                          accountingAccounts: data.accountingAccounts,
-                          invoices: data.invoices,
-                          activityLogs: data.activityLogs,
-                        }))
-                    )
-                  }
-                />
-                <ExcelDataActions
-                  title="Akun Kas/Bank"
-                  fileName="akun-kas-bank"
-                  records={snapshot.accountingAccounts || []}
-                  template={EXCEL_TEMPLATES.accountingAccounts}
-                  requiredFields={['kodeAkun', 'namaAkun', 'tipe', 'saldoAwal', 'mataUang']}
-                  canImport={canImportModule(currentUser, 'pembukuan')}
-                  onImport={async (accounts, summary) =>
-                    mutateEndpoint<{
-                      accountingEntries: AccountingEntry[];
-                      accountingAccounts: AccountingAccount[];
-                      invoices: InvoiceRecord[];
-                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
-                    }>(
-                      '/api/accounting',
-                      {
-                        items: snapshot.accountingEntries || [],
-                        accounts,
-                        action: 'UPDATE',
-                        details: `Impor Excel akun: ${summary.added} baru, ${summary.updated} diperbarui`,
-                      },
-                      (data) =>
-                        setSnapshot((prev) => ({
-                          ...prev,
-                          accountingEntries: data.accountingEntries,
-                          accountingAccounts: data.accountingAccounts,
-                          invoices: data.invoices,
-                          activityLogs: data.activityLogs,
-                        }))
-                    )
-                  }
-                />
-              </>
-            )}
           </div>
 
           {syncSuccess && (
@@ -2380,87 +2263,6 @@ export default function App() {
                         )
                       }
                     />
-                  )}
-
-                  {canAccess('pembukuan') && (
-                    <>
-                      <ExcelDataActions
-                        title="Transaksi Accounting"
-                        description="Ekspor buku transaksi atau impor jurnal, kas, dan laporan accounting."
-                        fileName="transaksi-accounting"
-                        records={snapshot.accountingEntries || []}
-                        template={EXCEL_TEMPLATES.accountingEntries}
-                        requiredFields={[
-                          'noBukti',
-                          'tanggal',
-                          'tipe',
-                          'kategori',
-                          'akunId',
-                          'nominal',
-                          'statusPembayaran',
-                          'pihakTerkait',
-                          'metodePembayaran',
-                          'uraian',
-                        ]}
-                        canImport={canImportModule(currentUser, 'pembukuan')}
-                        onImport={async (items, summary) =>
-                          mutateEndpoint<{
-                            accountingEntries: AccountingEntry[];
-                            accountingAccounts: AccountingAccount[];
-                            invoices: InvoiceRecord[];
-                            activityLogs: CmsDatabaseSnapshot['activityLogs'];
-                          }>(
-                            '/api/accounting',
-                            {
-                              items,
-                              action: 'UPDATE',
-                              details: `Impor Excel transaksi: ${summary.added} baru, ${summary.updated} diperbarui`,
-                            },
-                            (data) =>
-                              setSnapshot((prev) => ({
-                                ...prev,
-                                accountingEntries: data.accountingEntries,
-                                accountingAccounts: data.accountingAccounts,
-                                invoices: data.invoices,
-                                activityLogs: data.activityLogs,
-                              }))
-                          )
-                        }
-                      />
-                      <ExcelDataActions
-                        title="Akun Kas/Bank"
-                        description="Ekspor akun kas dan bank atau impor konfigurasi akun accounting."
-                        fileName="akun-kas-bank"
-                        records={snapshot.accountingAccounts || []}
-                        template={EXCEL_TEMPLATES.accountingAccounts}
-                        requiredFields={['kodeAkun', 'namaAkun', 'tipe', 'saldoAwal', 'mataUang']}
-                        canImport={canImportModule(currentUser, 'pembukuan')}
-                        onImport={async (accounts, summary) =>
-                          mutateEndpoint<{
-                            accountingEntries: AccountingEntry[];
-                            accountingAccounts: AccountingAccount[];
-                            invoices: InvoiceRecord[];
-                            activityLogs: CmsDatabaseSnapshot['activityLogs'];
-                          }>(
-                            '/api/accounting',
-                            {
-                              items: snapshot.accountingEntries || [],
-                              accounts,
-                              action: 'UPDATE',
-                              details: `Impor Excel akun: ${summary.added} baru, ${summary.updated} diperbarui`,
-                            },
-                            (data) =>
-                              setSnapshot((prev) => ({
-                                ...prev,
-                                accountingEntries: data.accountingEntries,
-                                accountingAccounts: data.accountingAccounts,
-                                invoices: data.invoices,
-                                activityLogs: data.activityLogs,
-                              }))
-                          )
-                        }
-                      />
-                    </>
                   )}
                 </div>
               )}
@@ -2837,52 +2639,6 @@ export default function App() {
                   canOpenAccounting={accountingSheets.length > 0}
                   onNavigate={(p) => handleNavigate(p)}
                   onUsersUpdated={setUsers}
-                />
-              )}
-
-              {activePage === 'pembukuan' && canAccess('pembukuan') && (
-                <PembukuanView
-                  accounts={snapshot.accountingAccounts || []}
-                  entries={snapshot.accountingEntries || []}
-                  shipments={snapshot.shipments}
-                  invoices={snapshot.invoices}
-                  currentUserName={currentUser.name}
-                  crud={getModuleCrud(currentUser, 'pembukuan')}
-                  canUpdateInvoice={
-                    getModuleCrud(currentUser, 'rekap_penjualan').update ||
-                    getModuleCrud(currentUser, 'penjualan').update
-                  }
-                  onSaveAccounting={async (
-                    nextEntries: AccountingEntry[],
-                    nextAccounts: AccountingAccount[] | undefined,
-                    nextInvoices: InvoiceRecord[] | undefined,
-                    action,
-                    details
-                  ) => {
-                    await mutateEndpoint<{
-                      accountingEntries: AccountingEntry[];
-                      accountingAccounts: AccountingAccount[];
-                      invoices: InvoiceRecord[];
-                      activityLogs: CmsDatabaseSnapshot['activityLogs'];
-                    }>(
-                      '/api/accounting',
-                      {
-                        items: nextEntries,
-                        accounts: nextAccounts,
-                        invoices: nextInvoices,
-                        action,
-                        details,
-                      },
-                      (d) =>
-                        setSnapshot((prev) => ({
-                          ...prev,
-                          accountingEntries: d.accountingEntries,
-                          accountingAccounts: d.accountingAccounts,
-                          invoices: d.invoices,
-                          activityLogs: d.activityLogs,
-                        }))
-                    );
-                  }}
                 />
               )}
 

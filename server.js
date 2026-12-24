@@ -166,37 +166,6 @@ var MYSQL_DDL_STATEMENTS = [
   sort_order INT NOT NULL DEFAULT 0,
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
-  `CREATE TABLE IF NOT EXISTS cms_accounting_accounts (
-  id VARCHAR(191) NOT NULL,
-  kode_akun VARCHAR(64) NOT NULL DEFAULT '',
-  nama_akun VARCHAR(191) NOT NULL DEFAULT '',
-  tipe VARCHAR(32) NOT NULL DEFAULT 'BANK',
-  nomor_rekening VARCHAR(100) NOT NULL DEFAULT '',
-  saldo_awal DECIMAL(18,2) NOT NULL DEFAULT 0,
-  aktif TINYINT(1) NOT NULL DEFAULT 1,
-  payload_json LONGTEXT NOT NULL,
-  updated_at VARCHAR(40) NOT NULL DEFAULT '',
-  sort_order INT NOT NULL DEFAULT 0,
-  PRIMARY KEY (id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
-  `CREATE TABLE IF NOT EXISTS cms_accounting_entries (
-  id VARCHAR(191) NOT NULL,
-  no_bukti VARCHAR(191) NOT NULL DEFAULT '',
-  tanggal VARCHAR(40) NOT NULL DEFAULT '',
-  tipe VARCHAR(32) NOT NULL DEFAULT 'PENGELUARAN',
-  kategori VARCHAR(191) NOT NULL DEFAULT '',
-  akun_id VARCHAR(191) NOT NULL DEFAULT '',
-  nominal DECIMAL(18,2) NOT NULL DEFAULT 0,
-  status_pembayaran VARCHAR(32) NOT NULL DEFAULT 'LUNAS',
-  no_order VARCHAR(64) NOT NULL DEFAULT '',
-  no_invoice VARCHAR(191) NOT NULL DEFAULT '',
-  payload_json LONGTEXT NOT NULL,
-  updated_at VARCHAR(40) NOT NULL DEFAULT '',
-  sort_order INT NOT NULL DEFAULT 0,
-  PRIMARY KEY (id),
-  KEY idx_acc_tanggal (tanggal),
-  KEY idx_acc_akun (akun_id)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;`,
   `CREATE TABLE IF NOT EXISTS cms_accounting_config (
   id VARCHAR(191) NOT NULL,
   payload_json LONGTEXT NOT NULL,
@@ -638,86 +607,8 @@ function buildMysqlDumpSql(params) {
     });
     lines.push("");
   }
-  const accounts = snapshot.accountingAccounts || [];
-  if (accounts.length > 0) {
-    lines.push("-- 9. Akun Kas & Bank Accounting");
-    accounts.forEach((acc, idx) => {
-      lines.push(
-        buildReplaceRow(
-          "cms_accounting_accounts",
-          [
-            "id",
-            "kode_akun",
-            "nama_akun",
-            "tipe",
-            "nomor_rekening",
-            "saldo_awal",
-            "aktif",
-            "payload_json",
-            "updated_at",
-            "sort_order"
-          ],
-          [
-            acc.id,
-            acc.kodeAkun || "",
-            acc.namaAkun || "",
-            acc.tipe || "BANK",
-            acc.nomorRekening || "",
-            Number(acc.saldoAwal) || 0,
-            acc.aktif ? 1 : 0,
-            JSON.stringify(acc),
-            acc.updatedAt || nowIso,
-            idx
-          ]
-        )
-      );
-    });
-    lines.push("");
-  }
-  const entries = snapshot.accountingEntries || [];
-  if (entries.length > 0) {
-    lines.push("-- 10. Transaksi Accounting");
-    entries.forEach((en, idx) => {
-      lines.push(
-        buildReplaceRow(
-          "cms_accounting_entries",
-          [
-            "id",
-            "no_bukti",
-            "tanggal",
-            "tipe",
-            "kategori",
-            "akun_id",
-            "nominal",
-            "status_pembayaran",
-            "no_order",
-            "no_invoice",
-            "payload_json",
-            "updated_at",
-            "sort_order"
-          ],
-          [
-            en.id,
-            en.noBukti || "",
-            en.tanggal || "",
-            en.tipe || "PENGELUARAN",
-            en.kategori || "",
-            en.akunId || "",
-            Number(en.nominal) || 0,
-            en.statusPembayaran || "LUNAS",
-            en.noOrder || "",
-            en.noInvoice || "",
-            JSON.stringify(en),
-            en.updatedAt || nowIso,
-            idx
-          ]
-        )
-      );
-    });
-    lines.push("");
-  }
   if (snapshot.accounting) {
-    lines.push("-- 11. Konfigurasi Struktur Accounting (14 sheet)");
+    lines.push("-- 9. Konfigurasi Struktur Accounting (14 sheet)");
     lines.push(
       buildReplaceRow(
         "cms_accounting_config",
@@ -733,7 +624,7 @@ function buildMysqlDumpSql(params) {
     lines.push("");
   }
   if (snapshot.activityLogs.length > 0) {
-    lines.push("-- 12. Log Aktivitas");
+    lines.push("-- 10. Log Aktivitas");
     snapshot.activityLogs.forEach((log, idx) => {
       lines.push(
         buildReplaceRow(
@@ -2132,235 +2023,6 @@ function createInitialSnapshot() {
         details: "Terbitkan Surat Jalan SJ/26003-A/BOKAMT/XII/2026 untuk CBHU8819204"
       }
     ],
-    accountingAccounts: [
-      {
-        id: "acc-kas-1",
-        kodeAkun: "1101",
-        namaAkun: "Kas Kecil Operasional",
-        tipe: "KAS",
-        nomorRekening: "-",
-        saldoAwal: 25e6,
-        mataUang: "IDR",
-        aktif: true,
-        catatan: "Kas tunai operasional pelabuhan & lapangan",
-        updatedAt: "2026-10-01T08:00:00Z"
-      },
-      {
-        id: "acc-bank-1",
-        kodeAkun: "1102",
-        namaAkun: "Bank Mandiri KCP Sunter",
-        tipe: "BANK",
-        nomorRekening: "120-00-8841299-1",
-        saldoAwal: 185e6,
-        mataUang: "IDR",
-        aktif: true,
-        catatan: "Rekening giro utama penerimaan invoice & pembayaran vendor",
-        updatedAt: "2026-10-01T08:00:00Z"
-      },
-      {
-        id: "acc-bank-2",
-        kodeAkun: "1103",
-        namaAkun: "Bank BCA Operasional",
-        tipe: "BANK",
-        nomorRekening: "419-301-8890",
-        saldoAwal: 645e5,
-        mataUang: "IDR",
-        aktif: true,
-        catatan: "Rekening cadangan & pembayaran pajak/DO pelayaran",
-        updatedAt: "2026-10-01T08:00:00Z"
-      }
-    ],
-    accountingEntries: [
-      {
-        id: "acc-ent-1",
-        noBukti: "BKM-202610-0001",
-        tanggal: "2026-10-18",
-        tipe: "PEMASUKAN",
-        kategori: "Pendapatan Jasa Import / PPJK",
-        akunId: "acc-bank-1",
-        akunNama: "Bank Mandiri KCP Sunter",
-        nominal: 1685e4,
-        statusPembayaran: "LUNAS",
-        tanggalLunas: "2026-10-18",
-        shipmentId: "shp-1",
-        noOrder: "26001",
-        pihakTerkait: "PT. NUSANTARA ELEKTRONIK MAJU",
-        metodePembayaran: "Transfer Bank",
-        referensi: "TRF-20261018-991",
-        uraian: "Pelunasan jasa customs clearance & trucking 1x40ft Order 26001",
-        catatan: "Pembayaran diterima penuh setelah SPPB & delivery",
-        createdBy: "System",
-        createdAt: "2026-10-18T10:00:00Z",
-        updatedAt: "2026-10-18T10:00:00Z"
-      },
-      {
-        id: "acc-ent-2",
-        noBukti: "BKK-202610-0001",
-        tanggal: "2026-10-15",
-        tipe: "PENGELUARAN",
-        kategori: "Biaya Trucking & Armada",
-        akunId: "acc-bank-1",
-        akunNama: "Bank Mandiri KCP Sunter",
-        nominal: 42e5,
-        statusPembayaran: "LUNAS",
-        tanggalLunas: "2026-10-15",
-        shipmentId: "shp-1",
-        noOrder: "26001",
-        pihakTerkait: "PT. ARTHA LOGISTIK PRIMA",
-        metodePembayaran: "Transfer Bank",
-        referensi: "VP-202610-102",
-        uraian: "Biaya sewa trailer 40ft Tanjung Priok - Cikarang Order 26001",
-        createdBy: "System",
-        createdAt: "2026-10-15T14:20:00Z",
-        updatedAt: "2026-10-15T14:20:00Z"
-      },
-      {
-        id: "acc-ent-3",
-        noBukti: "BKK-202610-0002",
-        tanggal: "2026-10-11",
-        tipe: "PENGELUARAN",
-        kategori: "Biaya Pelayaran, DO & Port Charges",
-        akunId: "acc-bank-2",
-        akunNama: "Bank BCA Operasional",
-        nominal: 315e4,
-        statusPembayaran: "LUNAS",
-        tanggalLunas: "2026-10-11",
-        shipmentId: "shp-1",
-        noOrder: "26001",
-        pihakTerkait: "COSCO SHIPPING LINES INDONESIA",
-        metodePembayaran: "Virtual Account",
-        referensi: "DO-COSU-8812",
-        uraian: "Penebusan DO, administrasi THC & container deposit Order 26001",
-        createdBy: "System",
-        createdAt: "2026-10-11T11:30:00Z",
-        updatedAt: "2026-10-11T11:30:00Z"
-      },
-      {
-        id: "acc-ent-4",
-        noBukti: "BKK-202611-0001",
-        tanggal: "2026-11-18",
-        tipe: "PENGELUARAN",
-        kategori: "Biaya Trucking & Armada",
-        akunId: "acc-bank-1",
-        akunNama: "Bank Mandiri KCP Sunter",
-        nominal: 235e4,
-        statusPembayaran: "HUTANG",
-        tanggalJatuhTempo: "2026-12-20",
-        shipmentId: "shp-2",
-        noOrder: "26002",
-        pihakTerkait: "CV. SURYA TRANS NUSANTARA",
-        metodePembayaran: "Transfer Bank",
-        referensi: "TAG-STN-2611",
-        uraian: "Tagihan vendor trucking 1x20ft Tanjung Perak - SIER Rungkut Order 26002",
-        catatan: "Menunggu pelunasan termin 30 hari vendor",
-        createdBy: "System",
-        createdAt: "2026-11-18T09:45:00Z",
-        updatedAt: "2026-11-18T09:45:00Z"
-      },
-      {
-        id: "acc-ent-5",
-        noBukti: "BKK-202611-0002",
-        tanggal: "2026-11-15",
-        tipe: "PENGELUARAN",
-        kategori: "Biaya Pelayaran, DO & Port Charges",
-        akunId: "acc-bank-2",
-        akunNama: "Bank BCA Operasional",
-        nominal: 185e4,
-        statusPembayaran: "LUNAS",
-        tanggalLunas: "2026-11-15",
-        shipmentId: "shp-2",
-        noOrder: "26002",
-        pihakTerkait: "MAERSK INDONESIA",
-        metodePembayaran: "Virtual Account",
-        referensi: "DO-MAEU-9081",
-        uraian: "Penebusan DO & admin pelayaran 1x20ft Order 26002",
-        createdBy: "System",
-        createdAt: "2026-11-15T13:10:00Z",
-        updatedAt: "2026-11-15T13:10:00Z"
-      },
-      {
-        id: "acc-ent-6",
-        noBukti: "BKK-202612-0001",
-        tanggal: "2026-12-05",
-        tipe: "PENGELUARAN",
-        kategori: "Gaji & Tunjangan Karyawan",
-        akunId: "acc-bank-1",
-        akunNama: "Bank Mandiri KCP Sunter",
-        nominal: 285e5,
-        statusPembayaran: "LUNAS",
-        tanggalLunas: "2026-12-05",
-        pihakTerkait: "Payroll Tim Operasional & PPJK",
-        metodePembayaran: "Transfer Bank",
-        referensi: "PAY-202612",
-        uraian: "Pembayaran gaji & uang makan tim operasional Desember 2026",
-        createdBy: "System",
-        createdAt: "2026-12-05T09:00:00Z",
-        updatedAt: "2026-12-05T09:00:00Z"
-      },
-      {
-        id: "acc-ent-7",
-        noBukti: "BKK-202612-0002",
-        tanggal: "2026-12-09",
-        tipe: "PENGELUARAN",
-        kategori: "Biaya Operasional Lapangan / Handling",
-        akunId: "acc-kas-1",
-        akunNama: "Kas Kecil Operasional",
-        nominal: 145e4,
-        statusPembayaran: "LUNAS",
-        tanggalLunas: "2026-12-09",
-        shipmentId: "shp-3",
-        noOrder: "26003",
-        pihakTerkait: "Petugas Lapangan Priok",
-        metodePembayaran: "Tunai / Kas",
-        referensi: "KAS-202612-09",
-        uraian: "Biaya koordinasi gate pass, buruh & dokumen SPPB Order 26003",
-        createdBy: "System",
-        createdAt: "2026-12-09T15:30:00Z",
-        updatedAt: "2026-12-09T15:30:00Z"
-      },
-      {
-        id: "acc-ent-8",
-        noBukti: "BKM-202612-0001",
-        tanggal: "2026-12-10",
-        tipe: "PEMASUKAN",
-        kategori: "Uang Muka / DP Customer",
-        akunId: "acc-bank-1",
-        akunNama: "Bank Mandiri KCP Sunter",
-        nominal: 12e6,
-        statusPembayaran: "LUNAS",
-        tanggalLunas: "2026-12-10",
-        shipmentId: "shp-3",
-        noOrder: "26003",
-        pihakTerkait: "PT. NUSANTARA ELEKTRONIK MAJU",
-        metodePembayaran: "Transfer Bank",
-        referensi: "DP-26003-NEM",
-        uraian: "Down payment biaya clearance & trucking 2x40ft Order 26003",
-        createdBy: "System",
-        createdAt: "2026-12-10T11:00:00Z",
-        updatedAt: "2026-12-10T11:00:00Z"
-      },
-      {
-        id: "acc-ent-9",
-        noBukti: "BMT-202612-0001",
-        tanggal: "2026-12-11",
-        tipe: "MUTASI",
-        kategori: "Tarik Tunai / Pengisian Kas Kecil",
-        akunId: "acc-bank-2",
-        akunNama: "Bank BCA Operasional",
-        akunTujuanId: "acc-kas-1",
-        akunTujuanNama: "Kas Kecil Operasional",
-        nominal: 5e6,
-        statusPembayaran: "LUNAS",
-        tanggalLunas: "2026-12-11",
-        pihakTerkait: "Internal PT. BOKA TRANS MARITIM",
-        metodePembayaran: "Transfer Bank",
-        referensi: "TOPUP-KAS-1211",
-        uraian: "Pengisian saldo kas kecil operasional pelabuhan periode Desember",
-        createdBy: "System",
-        createdAt: "2026-12-11T10:15:00Z",
-        updatedAt: "2026-12-11T10:15:00Z"
-      }
-    ],
     accounting: createDefaultAccountingConfig()
   };
 }
@@ -2590,8 +2252,6 @@ function normalizeLoadedDatabase(parsed) {
       invoiceNoteOptions: buildInvoiceNoteOptions(parsed.settings?.invoiceNoteOptions),
       invoiceServiceOptions: buildInvoiceServiceOptions(parsed.settings?.invoiceServiceOptions)
     },
-    accountingAccounts: Array.isArray(parsed.accountingAccounts) ? parsed.accountingAccounts : baseSnapshot.accountingAccounts,
-    accountingEntries: Array.isArray(parsed.accountingEntries) ? parsed.accountingEntries : baseSnapshot.accountingEntries,
     accounting: migrateBillingPartiesToCustomers(
       buildAccountingConfig(parsed.accounting),
       legacyAlamatPenagihan
@@ -2979,70 +2639,6 @@ async function writeDatabaseToMysql(pool, db2) {
         idx
       ])
     );
-    const accounts = db2.accountingAccounts || [];
-    await batchReplaceTable(
-      conn,
-      "cms_accounting_accounts",
-      [
-        "id",
-        "kode_akun",
-        "nama_akun",
-        "tipe",
-        "nomor_rekening",
-        "saldo_awal",
-        "aktif",
-        "payload_json",
-        "updated_at",
-        "sort_order"
-      ],
-      accounts.map((acc, idx) => [
-        acc.id,
-        acc.kodeAkun || "",
-        acc.namaAkun || "",
-        acc.tipe || "BANK",
-        acc.nomorRekening || "",
-        Number(acc.saldoAwal) || 0,
-        acc.aktif ? 1 : 0,
-        JSON.stringify(acc),
-        acc.updatedAt || nowIso,
-        idx
-      ])
-    );
-    const entries = db2.accountingEntries || [];
-    await batchReplaceTable(
-      conn,
-      "cms_accounting_entries",
-      [
-        "id",
-        "no_bukti",
-        "tanggal",
-        "tipe",
-        "kategori",
-        "akun_id",
-        "nominal",
-        "status_pembayaran",
-        "no_order",
-        "no_invoice",
-        "payload_json",
-        "updated_at",
-        "sort_order"
-      ],
-      entries.map((en, idx) => [
-        en.id,
-        en.noBukti || "",
-        en.tanggal || "",
-        en.tipe || "PENGELUARAN",
-        en.kategori || "",
-        en.akunId || "",
-        Number(en.nominal) || 0,
-        en.statusPembayaran || "LUNAS",
-        en.noOrder || "",
-        en.noInvoice || "",
-        JSON.stringify(en),
-        en.updatedAt || nowIso,
-        idx
-      ])
-    );
     await batchReplaceTable(
       conn,
       "cms_accounting_config",
@@ -3169,18 +2765,6 @@ async function loadDatabaseFromMysql(pool) {
     npwp: String(r.npwp || ""),
     alamatCnee: String(r.alamat_cnee || "")
   }));
-  const [accAccRows] = await pool.query(
-    "SELECT payload_json FROM cms_accounting_accounts ORDER BY sort_order ASC"
-  );
-  const accountingAccounts = accAccRows.map(
-    (r) => JSON.parse(String(r.payload_json))
-  );
-  const [accEntRows] = await pool.query(
-    "SELECT payload_json FROM cms_accounting_entries ORDER BY sort_order ASC"
-  );
-  const accountingEntries = accEntRows.map(
-    (r) => JSON.parse(String(r.payload_json))
-  );
   const [accCfgRows] = await pool.query(
     "SELECT payload_json FROM cms_accounting_config ORDER BY sort_order ASC LIMIT 1"
   );
@@ -3209,8 +2793,6 @@ async function loadDatabaseFromMysql(pool) {
     invoices,
     alamatGudang,
     alamatPenagihan: legacyAlamatPenagihan,
-    accountingAccounts,
-    accountingEntries,
     accounting,
     activityLogs,
     users
@@ -3332,8 +2914,6 @@ async function getDatabaseStatus(db2) {
     cms_surat_jalan: db2.suratJalanList.length,
     cms_invoices: db2.invoices.length,
     cms_alamat_gudang: db2.alamatGudang.length,
-    cms_accounting_accounts: (db2.accountingAccounts || []).length,
-    cms_accounting_entries: (db2.accountingEntries || []).length,
     cms_accounting_config: db2.accounting ? 1 : 0,
     cms_activity_logs: db2.activityLogs.length
   };
@@ -3607,8 +3187,6 @@ function buildSyncSnapshotPayload() {
     suratJalanList: db.suratJalanList,
     invoices: db.invoices,
     alamatGudang: db.alamatGudang,
-    accountingAccounts: db.accountingAccounts || [],
-    accountingEntries: db.accountingEntries || [],
     activityLogs: db.activityLogs
   };
 }
@@ -3822,7 +3400,7 @@ app.post("/api/auth/logout", requireAuth, (req, res) => {
 });
 app.get("/api/snapshot", requireAuth, (req, res) => {
   const user = req.authUser;
-  const canReadAccounting = hasModuleAccess(user, "dashboard_pembukuan", "read") || hasModuleAccess(user, "pembukuan", "read");
+  const canReadAccounting = hasModuleAccess(user, "dashboard_pembukuan", "read") || hasModuleAccess(user, "pembukuan", "read") || ACCOUNTING_MODULE_KEYS.some((key) => hasModuleAccess(user, key, "read"));
   const snapshot = {
     settings: db.settings,
     planShipments: db.planShipments,
@@ -3831,8 +3409,7 @@ app.get("/api/snapshot", requireAuth, (req, res) => {
     suratJalanList: db.suratJalanList,
     invoices: db.invoices,
     alamatGudang: db.alamatGudang,
-    accountingAccounts: canReadAccounting ? db.accountingAccounts || [] : [],
-    accountingEntries: canReadAccounting ? db.accountingEntries || [] : [],
+    accounting: canReadAccounting ? db.accounting : void 0,
     activityLogs: db.activityLogs
   };
   res.json({
@@ -4450,91 +4027,6 @@ app.put("/api/alamat-gudang", requireAuth, async (req, res, next) => {
     appendLog(actor, "Alamat Gudang", action || "UPDATE", details || "Memperbarui daftar Alamat Gudang");
     await saveDatabase();
     res.json({ alamatGudang: db.alamatGudang, activityLogs: db.activityLogs });
-  } catch (err) {
-    next(err);
-  }
-});
-app.put("/api/accounting", requireAuth, async (req, res, next) => {
-  try {
-    const actor = req.authUser;
-    const { items, accounts, invoices, action, details } = req.body;
-    if (!Array.isArray(items)) {
-      res.status(400).json({ error: "Data transaksi accounting tidak valid." });
-      return;
-    }
-    for (const entry of items) {
-      if (!entry || typeof entry !== "object" || !entry.id) {
-        res.status(400).json({ error: "Setiap entri accounting wajib memiliki ID yang valid." });
-        return;
-      }
-      const nominal = Number(entry.nominal);
-      if (!Number.isFinite(nominal) || nominal < 0) {
-        res.status(400).json({ error: "Nominal transaksi tidak boleh negatif atau tidak valid." });
-        return;
-      }
-      if (!["PEMASUKAN", "PENGELUARAN", "MUTASI"].includes(entry.tipe)) {
-        res.status(400).json({ error: "Tipe transaksi accounting tidak valid." });
-        return;
-      }
-      if (!["LUNAS", "PIUTANG", "HUTANG"].includes(entry.statusPembayaran)) {
-        res.status(400).json({ error: "Status pembayaran accounting tidak valid." });
-        return;
-      }
-    }
-    const currentEntries = db.accountingEntries || [];
-    const entriesErr = checkCollectionCrudDiff(actor, ["pembukuan"], currentEntries, items);
-    if (entriesErr) {
-      res.status(403).json({ error: entriesErr });
-      return;
-    }
-    const currentAccounts = db.accountingAccounts || [];
-    if (Array.isArray(accounts)) {
-      for (const acc of accounts) {
-        if (!acc || typeof acc !== "object" || !acc.id || !String(acc.namaAkun || "").trim()) {
-          res.status(400).json({ error: "Setiap akun Kas/Bank wajib memiliki ID dan nama akun." });
-          return;
-        }
-        if (!Number.isFinite(Number(acc.saldoAwal))) {
-          res.status(400).json({ error: "Saldo awal akun tidak valid." });
-          return;
-        }
-      }
-      const accErr = checkCollectionCrudDiff(actor, ["pembukuan"], currentAccounts, accounts);
-      if (accErr) {
-        res.status(403).json({ error: accErr });
-        return;
-      }
-    }
-    if (Array.isArray(invoices) && JSON.stringify(invoices) !== JSON.stringify(db.invoices)) {
-      const invErr = checkCollectionCrudDiff(
-        actor,
-        ["rekap_penjualan", "penjualan", "rekap_pembelian", "pembelian"],
-        db.invoices,
-        invoices
-      );
-      if (invErr) {
-        res.status(403).json({
-          error: "Anda tidak memiliki izin Update status Invoice saat pelunasan."
-        });
-        return;
-      }
-    }
-    db.accountingEntries = items;
-    if (Array.isArray(accounts)) db.accountingAccounts = accounts;
-    if (Array.isArray(invoices)) db.invoices = invoices;
-    appendLog(
-      actor,
-      "Accounting",
-      action || "UPDATE",
-      details || "Memperbarui transaksi accounting & kas/bank"
-    );
-    await saveDatabase();
-    res.json({
-      accountingEntries: db.accountingEntries,
-      accountingAccounts: db.accountingAccounts,
-      invoices: db.invoices,
-      activityLogs: db.activityLogs
-    });
   } catch (err) {
     next(err);
   }
