@@ -5,6 +5,8 @@ import path2 from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import express from "express";
+import { rateLimit } from "express-rate-limit";
+import helmet from "helmet";
 
 // server/storage.ts
 import crypto from "node:crypto";
@@ -3273,6 +3275,21 @@ function requireAuth(req, res, next) {
 }
 var storageReady = false;
 var app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false
+  })
+);
+var loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1e3,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { error: "Terlalu banyak percobaan login. Silakan coba lagi dalam 15 menit." }
+});
 app.use(express.json({ limit: "5mb" }));
 app.use("/api", (_req, res, next) => {
   if (!storageReady) {

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import express from 'express';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import type { Request, Response, NextFunction } from 'express';
 import {
@@ -341,6 +341,31 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
 let storageReady = false;
 
 const app = express();
+
+app.disable('x-powered-by');
+
+// cPanel/Passenger menaruh aplikasi di belakang reverse proxy, sehingga IP asli
+// dikirim lewat header X-Forwarded-For (dipakai rate limiter).
+app.set('trust proxy', 1);
+
+// CSP dimatikan karena aplikasi memuat font dari Google Fonts; header keamanan
+// lainnya tetap aktif.
+app.use(
+  helmet({
+    contentSecurityPolicy: false,
+    crossOriginEmbedderPolicy: false,
+  })
+);
+
+// Batasi percobaan login untuk mencegah brute-force.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { error: 'Terlalu banyak percobaan login. Silakan coba lagi dalam 15 menit.' },
+});
+
 app.use(express.json({ limit: '5mb' }));
 
 // Selama storage belum siap, balas 503 (bukan crash) supaya Passenger bisa retry.
