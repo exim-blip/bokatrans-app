@@ -654,6 +654,9 @@ export interface NeracaLajurReport {
   rows: NeracaLajurRow[];
   totals: NeracaLajurRow;
   labaBersih: number;
+  /** Total kolom neraca setelah laba bersih dipindahkan ke sisi kredit (jurnal penutup). */
+  neracaDebitTotal: number;
+  neracaKreditTotal: number;
 }
 
 export function buildNeracaLajur(journals: JournalEntry[], config: AccountingConfig): NeracaLajurReport {
@@ -663,9 +666,11 @@ export function buildNeracaLajur(journals: JournalEntry[], config: AccountingCon
   const rows: NeracaLajurRow[] = saldos.map((s) => {
     const isLr = COA_TYPE_IS_LABA_RUGI[s.account.tipe];
     const isNeraca = COA_TYPE_IS_NERACA[s.account.tipe];
-    const saldoDebit = s.saldoAkhir > 0 ? s.saldoAkhir : 0;
-    const saldoKredit = s.saldoAkhir < 0 ? -s.saldoAkhir : 0;
+    const isDebitSide = s.account.saldoNormal === 'DEBIT';
+    const saldoDebit = isDebitSide ? Math.max(0, s.saldoAkhir) : Math.max(0, -s.saldoAkhir);
+    const saldoKredit = isDebitSide ? Math.max(0, -s.saldoAkhir) : Math.max(0, s.saldoAkhir);
     if (isLr) {
+      // Pendapatan menambah laba, beban/HPP mengurangi laba
       labaBersih = round2(
         labaBersih + (s.account.saldoNormal === 'KREDIT' ? s.saldoAkhir : -s.saldoAkhir)
       );
@@ -674,16 +679,16 @@ export function buildNeracaLajur(journals: JournalEntry[], config: AccountingCon
       coaKode: s.account.kode,
       coaNama: s.account.nama,
       tipe: s.account.tipe,
-      saldoAwalDebit: s.saldoAwal > 0 ? s.saldoAwal : 0,
-      saldoAwalKredit: s.saldoAwal < 0 ? -s.saldoAwal : 0,
+      saldoAwalDebit: isDebitSide ? Math.max(0, s.saldoAwal) : Math.max(0, -s.saldoAwal),
+      saldoAwalKredit: isDebitSide ? Math.max(0, -s.saldoAwal) : Math.max(0, s.saldoAwal),
       mutasiDebit: s.debit,
       mutasiKredit: s.kredit,
       saldoAkhirDebit: saldoDebit,
       saldoAkhirKredit: saldoKredit,
-      labaRugiDebit: isLr && s.saldoAkhir < 0 ? -s.saldoAkhir : 0,
-      labaRugiKredit: isLr && s.saldoAkhir >= 0 ? s.saldoAkhir : 0,
-      neracaDebit: isNeraca && s.saldoAkhir > 0 ? s.saldoAkhir : 0,
-      neracaKredit: isNeraca && s.saldoAkhir < 0 ? -s.saldoAkhir : 0,
+      labaRugiDebit: isLr && isDebitSide ? saldoDebit : 0,
+      labaRugiKredit: isLr && !isDebitSide ? saldoKredit : 0,
+      neracaDebit: isNeraca && isDebitSide ? saldoDebit : 0,
+      neracaKredit: isNeraca && !isDebitSide ? saldoKredit : 0,
     };
   });
 
@@ -703,7 +708,18 @@ export function buildNeracaLajur(journals: JournalEntry[], config: AccountingCon
     neracaKredit: round2(rows.reduce((s, r) => s + r.neracaKredit, 0)),
   };
 
-  return { rows, totals, labaBersih };
+  // Laba bersih belum masuk ke kolom neraca mana pun. Setelah jurnal penutup,
+  // laba bersih menambah ekuitas di sisi kredit sehingga kolom neraca seimbang.
+  const labaBersihKredit = Math.max(0, labaBersih);
+  const labaBersihDebit = Math.max(0, -labaBersih);
+
+  return {
+    rows,
+    totals,
+    labaBersih,
+    neracaDebitTotal: round2(totals.neracaDebit + labaBersihDebit),
+    neracaKreditTotal: round2(totals.neracaKredit + labaBersihKredit),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -743,7 +759,9 @@ export function buildLabaRugi(journals: JournalEntry[], config: AccountingConfig
         coaKode: s.account.kode,
         coaNama: s.account.nama,
         tipe,
-        nominal: round2(s.account.saldoNormal === 'KREDIT' ? s.saldoAkhir : -s.saldoAkhir),
+        // saldoAkhir sudah tersimpan sesuai saldo normal akun (debit positif,
+        // kredit negatif), jadi pendapatan positif dan beban positif.
+        nominal: round2(s.saldoAkhir),
       }))
       .filter((l) => l.nominal !== 0);
   const total = (lines: LabaRugiLine[]) => round2(lines.reduce((s, l) => s + l.nominal, 0));
@@ -817,7 +835,9 @@ export function buildNeraca(journals: JournalEntry[], config: AccountingConfig):
         coaKode: s.account.kode,
         coaNama: s.account.nama,
         tipe,
-        nominal: round2(s.account.saldoNormal === 'DEBIT' ? s.saldoAkhir : -s.saldoAkhir),
+        // Sama seperti Laba Rugi: nominal selalu positif pada sisi normalnya,
+        // sehingga aset/kewajiban/ekuitas tersaji sebagai nilai positif.
+        nominal: round2(s.saldoAkhir),
       }))
       .filter((l) => l.nominal !== 0);
   const total = (lines: LabaRugiLine[]) => round2(lines.reduce((s, l) => s + l.nominal, 0));
@@ -885,8 +905,7 @@ export function buildRekonsiliasiFiskal(
 
   const rows: RekonsiliasiRow[] = config.fiscalAdjustments.map((f: FiscalAdjustment) => {
     const saldo = saldos.find((s) => s.account.kode === f.coaKode);
-    const sign = saldo && saldo.account.saldoNormal === 'KREDIT' ? 1 : -1;
-    const komersial = round2(saldo ? sign * saldo.saldoAkhir : 0);
+    const komersial = round2(saldo ? saldo.saldoAkhir : 0);
     const koreksi = f.jenis === 'KOREKSI_POSITIF' ? Math.abs(f.nominal) : -Math.abs(f.nominal);
     return {
       id: f.id,

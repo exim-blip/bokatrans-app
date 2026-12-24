@@ -1,48 +1,55 @@
+﻿// ===========================================================================
+// DASHBOARD ACCOUNTING — ringkasan visual dari modul Accounting (14 sheet)
+// Sumber data: AccountingConfig (COA, jurnal, kas & bank, master, pajak) +
+// invoice operasional. Tidak lagi memakai data accounting legacy.
+// ===========================================================================
 import React, { useMemo, useState } from 'react';
 import {
   ArrowDownLeft,
-  ArrowRightLeft,
   ArrowUpRight,
+  Banknote,
   BookOpen,
   Building2,
   Check,
-  Landmark,
+  ChevronRight,
+  CircleDollarSign,
+  Coins,
+  Factory,
+  FileText,
+  Layers,
+  Percent,
   Receipt,
+  Scale,
   ShieldCheck,
+  Sparkles,
   TrendingDown,
   TrendingUp,
   UserCog,
+  Users,
   Wallet,
   X,
 } from 'lucide-react';
 import type {
-  AccountingAccount,
-  AccountingEntry,
+  AccountingConfig,
   CrudPermission,
   InvoiceRecord,
   ModulePermission,
   Shipment,
   UserAccount,
 } from '../types.ts';
-import {
-  INDONESIAN_MONTHS,
-  computeAccountingAccountBalances,
-  formatCurrency,
-  formatDateId,
-  getMonthNameFromDate,
-  resolveInvoiceRecordKind,
-} from '../utils/formatters.ts';
+import { ACCOUNTING_SHEET_DEFS, COA_TYPE_LABEL, round2 } from '../utils/accounting.ts';
+import { buildAccountingDashboard, type PeriodYear } from '../utils/accountingDashboard.ts';
+import { INDONESIAN_MONTHS, formatCurrency, formatDateId } from '../utils/formatters.ts';
 import { FULL_CRUD, NO_CRUD, getModuleCrud } from '../utils/permissions.ts';
 
 interface AccountingDashboardViewProps {
-  accounts: AccountingAccount[];
-  entries: AccountingEntry[];
+  config: AccountingConfig;
   shipments: Shipment[];
   invoices: InvoiceRecord[];
   currentUser: UserAccount;
   users: UserAccount[];
   authToken: string;
-  canOpenPembukuan: boolean;
+  canOpenAccounting: boolean;
   onNavigate: (page: ModulePermission) => void;
   onUsersUpdated: (users: UserAccount[]) => void;
 }
@@ -53,59 +60,268 @@ interface UserAccessDraft {
   pembukuan: CrudPermission;
 }
 
+type Tone = 'emerald' | 'rose' | 'indigo' | 'teal' | 'amber' | 'sky' | 'violet';
+
+const TONE: Record<Tone, { card: string; icon: string; value: string; accent: string }> = {
+  emerald: {
+    card: 'from-emerald-500/10 via-white to-white border-emerald-200/80 border-t-emerald-500',
+    icon: 'bg-emerald-100 text-emerald-700',
+    value: 'text-emerald-950',
+    accent: 'text-emerald-700',
+  },
+  rose: {
+    card: 'from-rose-500/10 via-white to-white border-rose-200/80 border-t-rose-500',
+    icon: 'bg-rose-100 text-rose-700',
+    value: 'text-rose-950',
+    accent: 'text-rose-700',
+  },
+  indigo: {
+    card: 'from-indigo-500/10 via-white to-white border-indigo-200/80 border-t-indigo-500',
+    icon: 'bg-indigo-100 text-indigo-700',
+    value: 'text-indigo-950',
+    accent: 'text-indigo-700',
+  },
+  teal: {
+    card: 'from-teal-500/10 via-white to-white border-teal-200/80 border-t-teal-500',
+    icon: 'bg-teal-100 text-teal-700',
+    value: 'text-teal-950',
+    accent: 'text-teal-700',
+  },
+  amber: {
+    card: 'from-amber-500/10 via-white to-white border-amber-200/80 border-t-amber-500',
+    icon: 'bg-amber-100 text-amber-700',
+    value: 'text-amber-950',
+    accent: 'text-amber-700',
+  },
+  sky: {
+    card: 'from-sky-500/10 via-white to-white border-sky-200/80 border-t-sky-500',
+    icon: 'bg-sky-100 text-sky-700',
+    value: 'text-sky-950',
+    accent: 'text-sky-700',
+  },
+  violet: {
+    card: 'from-violet-500/10 via-white to-white border-violet-200/80 border-t-violet-500',
+    icon: 'bg-violet-100 text-violet-700',
+    value: 'text-violet-950',
+    accent: 'text-violet-700',
+  },
+};
+
+function StatCard({
+  label,
+  value,
+  caption,
+  captionValue,
+  icon,
+  tone,
+  valueClassName,
+}: {
+  label: string;
+  value: string;
+  caption: string;
+  captionValue?: string;
+  icon: React.ReactNode;
+  tone: Tone;
+  valueClassName?: string;
+}) {
+  const s = TONE[tone];
+  return (
+    <div
+      className={`bg-gradient-to-br ${s.card} border border-t-4 rounded-xl p-5 shadow-sm flex flex-col justify-between`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-slate-600">{label}</span>
+        <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${s.icon}`}>
+          {icon}
+        </div>
+      </div>
+      <div className="mt-4">
+        <div
+          className={`font-mono text-2xl xl:text-[26px] font-bold tracking-tight tabular-nums ${
+            valueClassName || s.value
+          }`}
+        >
+          {value}
+        </div>
+        <div className="mt-2 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+          <span>{caption}</span>
+          {captionValue ? (
+            <span className={`font-mono font-semibold tabular-nums ${s.accent}`}>{captionValue}</span>
+          ) : null}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SectionCard({
+  title,
+  subtitle,
+  icon,
+  action,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+      <header className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-gradient-to-r from-slate-50 to-white">
+        <div className="flex items-start gap-3">
+          <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+            {icon}
+          </div>
+          <div>
+            <h2 className="font-display text-sm font-bold text-slate-900">{title}</h2>
+            <p className="text-[11px] text-slate-500">{subtitle}</p>
+          </div>
+        </div>
+        {action}
+      </header>
+      <div className="p-5">{children}</div>
+    </section>
+  );
+}
+
+function EmptyRow({ text }: { text: string }) {
+  return (
+    <div className="py-8 text-center text-xs text-slate-500 border border-dashed border-slate-200 rounded-lg">
+      {text}
+    </div>
+  );
+}
+
+function formatSigned(value: number): string {
+  const formatted = formatCurrency(Math.abs(value), 'IDR');
+  if (value < 0) return `(${formatted})`;
+  return formatted;
+}
+
 export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = ({
-  accounts,
-  entries,
+  config,
   shipments,
   invoices,
   currentUser,
   users,
   authToken,
-  canOpenPembukuan,
+  canOpenAccounting,
   onNavigate,
   onUsersUpdated,
 }) => {
+  const isSuperAdmin = currentUser.role === 'super_admin';
+
+  // ---------------------------------------------------------------------
+  // Filter periode (tahun / bulan) berbasis tanggal jurnal
+  // ---------------------------------------------------------------------
   const availableYears = useMemo(() => {
     const yrs = new Set<number>([new Date().getFullYear()]);
-    entries.forEach((e) => {
-      const y = Number((e.tanggal || '').slice(0, 4));
+    for (const j of config.journals) {
+      const y = Number((j.tanggal || '').slice(0, 4));
       if (!Number.isNaN(y) && y > 2000) yrs.add(y);
-    });
+    }
+    for (const inv of invoices) {
+      const y = Number((inv.tanggalInvoice || '').slice(0, 4));
+      if (!Number.isNaN(y) && y > 2000) yrs.add(y);
+    }
     return Array.from(yrs).sort((a, b) => b - a);
-  }, [entries]);
+  }, [config.journals, invoices]);
 
-  const [selectedYear, setSelectedYear] = useState<number | 'ALL'>(availableYears[0] || 2026);
+  const [selectedYear, setSelectedYear] = useState<PeriodYear>(availableYears[0] || new Date().getFullYear());
   const [selectedMonth, setSelectedMonth] = useState<string>('ALL');
 
-  // Super Admin Access Settings Modal state
+  const data = useMemo(
+    () => buildAccountingDashboard(config, invoices, shipments, selectedYear, selectedMonth),
+    [config, invoices, shipments, selectedYear, selectedMonth]
+  );
+
+  const { labaRugi, neraca, counts } = data;
+  const labaBersih = round2(labaRugi.labaSetelahPajak);
+  const marginPct =
+    labaRugi.totalPendapatan + labaRugi.totalPendapatanLain > 0
+      ? Math.round(
+          (labaBersih / (labaRugi.totalPendapatan + labaRugi.totalPendapatanLain)) * 100
+        )
+      : 0;
+  const totalBebanOperasional = round2(labaRugi.totalHpp + labaRugi.totalBiaya + labaRugi.totalBiayaLain);
+  const totalPendapatanSemua = round2(labaRugi.totalPendapatan + labaRugi.totalPendapatanLain);
+  // Neraca bisa berselisih hanya karena saldo awal COA tidak balance; sisanya
+  // berarti ada jurnal yang tidak seimbang.
+  const saldoAwalTidakSeimbang = useMemo(() => {
+    const debit = config.coa
+      .filter((a) => a.saldoNormal === 'DEBIT')
+      .reduce((s, a) => s + (Number(a.saldoAwal) || 0), 0);
+    const kredit = config.coa
+      .filter((a) => a.saldoNormal === 'KREDIT')
+      .reduce((s, a) => s + (Number(a.saldoAwal) || 0), 0);
+    return round2(debit - kredit);
+  }, [config.coa]);
+  const neracaSeimbang = Math.abs(neraca.selisih) < 0.5;
+  const selisihDariSaldoAwal =
+    !neracaSeimbang && Math.abs(neraca.selisih - saldoAwalTidakSeimbang) < 0.5;
+
+  const periodLabel =
+    selectedYear === 'ALL'
+      ? 'Semua Periode'
+      : selectedMonth === 'ALL'
+        ? `Tahun ${selectedYear}`
+        : `${selectedMonth} ${selectedYear}`;
+
+  const maxMonthly = useMemo(
+    () => Math.max(...data.monthly.map((m) => Math.max(m.pendapatan, m.beban)), 1),
+    [data.monthly]
+  );
+
+  const accountingSheets = useMemo(
+    () => ACCOUNTING_SHEET_DEFS.filter((s) => getModuleCrud(currentUser, s.key).read),
+    [currentUser]
+  );
+
+  const hasSheet = (key: ModulePermission) => accountingSheets.some((s) => s.key === key);
+
+  const sheetTitle = (key: ModulePermission) =>
+    ACCOUNTING_SHEET_DEFS.find((s) => s.key === key)?.title ?? '';
+
+  const sheetAction = (key: ModulePermission) =>
+    hasSheet(key) ? (
+      <button
+        type="button"
+        onClick={() => onNavigate(key)}
+        className="text-[11px] font-semibold text-indigo-700 hover:text-indigo-900 inline-flex items-center gap-1 cursor-pointer"
+      >
+        <span>{sheetTitle(key)}</span>
+        <ChevronRight className="w-3 h-3" />
+      </button>
+    ) : undefined;
+
+  // ---------------------------------------------------------------------
+  // Pengaturan akses user (khusus Super Admin)
+  // ---------------------------------------------------------------------
   const [accessModalOpen, setAccessModalOpen] = useState(false);
   const [accessDrafts, setAccessDrafts] = useState<Record<string, UserAccessDraft>>({});
   const [savingAccess, setSavingAccess] = useState(false);
   const [accessError, setAccessError] = useState('');
   const [accessSuccess, setAccessSuccess] = useState('');
 
-  const isSuperAdmin = currentUser.role === 'super_admin';
+  const nonSuperUsers = useMemo(() => users.filter((u) => u.role !== 'super_admin'), [users]);
 
-  const nonSuperUsers = useMemo(
-    () => users.filter((u) => u.role !== 'super_admin'),
-    [users]
+  const authorizedUserCount = useMemo(
+    () =>
+      nonSuperUsers.filter(
+        (u) => getModuleCrud(u, 'dashboard_pembukuan').read || getModuleCrud(u, 'pembukuan').read
+      ).length,
+    [nonSuperUsers]
   );
-
-  const authorizedUserCount = useMemo(() => {
-    return nonSuperUsers.filter(
-      (u) => getModuleCrud(u, 'dashboard_pembukuan').read || getModuleCrud(u, 'pembukuan').read
-    ).length;
-  }, [nonSuperUsers]);
 
   function openAccessModal() {
     const nextDrafts: Record<string, UserAccessDraft> = {};
     for (const u of nonSuperUsers) {
-      const dashRead = getModuleCrud(u, 'dashboard_pembukuan').read;
-      const pem = getModuleCrud(u, 'pembukuan');
       nextDrafts[u.id] = {
         userId: u.id,
-        dashboardPembukuanRead: dashRead,
-        pembukuan: { ...pem },
+        dashboardPembukuanRead: getModuleCrud(u, 'dashboard_pembukuan').read,
+        pembukuan: { ...getModuleCrud(u, 'pembukuan') },
       };
     }
     setAccessDrafts(nextDrafts);
@@ -118,13 +334,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
     setAccessDrafts((prev) => {
       const cur = prev[userId];
       if (!cur) return prev;
-      return {
-        ...prev,
-        [userId]: {
-          ...cur,
-          dashboardPembukuanRead: checked,
-        },
-      };
+      return { ...prev, [userId]: { ...cur, dashboardPembukuanRead: checked } };
     });
   }
 
@@ -132,10 +342,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
     setAccessDrafts((prev) => {
       const cur = prev[userId];
       if (!cur) return prev;
-      let nextPem: CrudPermission = {
-        ...cur.pembukuan,
-        [action]: !cur.pembukuan[action],
-      };
+      let nextPem: CrudPermission = { ...cur.pembukuan, [action]: !cur.pembukuan[action] };
       if (action === 'read' && !nextPem.read) {
         nextPem = { ...NO_CRUD };
       } else if (action !== 'read' && nextPem[action]) {
@@ -159,11 +366,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
       if (preset === 'none') {
         return {
           ...prev,
-          [userId]: {
-            userId,
-            dashboardPembukuanRead: false,
-            pembukuan: { ...NO_CRUD },
-          },
+          [userId]: { userId, dashboardPembukuanRead: false, pembukuan: { ...NO_CRUD } },
         };
       }
       if (preset === 'read') {
@@ -178,11 +381,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
       }
       return {
         ...prev,
-        [userId]: {
-          userId,
-          dashboardPembukuanRead: true,
-          pembukuan: { ...FULL_CRUD },
-        },
+        [userId]: { userId, dashboardPembukuanRead: true, pembukuan: { ...FULL_CRUD } },
       };
     });
   }
@@ -192,25 +391,19 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
     setAccessError('');
     setAccessSuccess('');
     try {
-      const updates = Object.values(accessDrafts);
       const res = await fetch('/api/accounting/access', {
         method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${authToken}`,
-        },
-        body: JSON.stringify({ updates }),
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ updates: Object.values(accessDrafts) }),
       });
-      const data = await res.json();
+      const payload = await res.json();
       if (!res.ok) {
-        setAccessError(data.error || 'Gagal menyimpan pengaturan akses accounting.');
+        setAccessError(payload.error || 'Gagal menyimpan pengaturan akses accounting.');
         return;
       }
-      onUsersUpdated(data.users || []);
+      onUsersUpdated(payload.users || []);
       setAccessSuccess('Pengaturan akses user untuk Dashboard & Modul Accounting berhasil disimpan.');
-      setTimeout(() => {
-        setAccessModalOpen(false);
-      }, 650);
+      setTimeout(() => setAccessModalOpen(false), 650);
     } catch {
       setAccessError('Gagal terhubung ke server.');
     } finally {
@@ -218,190 +411,18 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
     }
   }
 
-  // Filter entries for selected Year & Month
-  const entriesInYear = useMemo(() => {
-    if (selectedYear === 'ALL') return entries;
-    return entries.filter((e) => Number((e.tanggal || '').slice(0, 4)) === selectedYear);
-  }, [entries, selectedYear]);
-
-  const filteredEntries = useMemo(() => {
-    if (selectedMonth === 'ALL') return entriesInYear;
-    return entriesInYear.filter((e) => getMonthNameFromDate(e.tanggal) === selectedMonth);
-  }, [entriesInYear, selectedMonth]);
-
-  // Financial KPIs for period
-  const kpis = useMemo(() => {
-    let pemasukanTotal = 0;
-    let pemasukanLunas = 0;
-    let pemasukanPiutang = 0;
-    let pengeluaranTotal = 0;
-    let pengeluaranLunas = 0;
-    let pengeluaranHutang = 0;
-    let mutasiCount = 0;
-
-    for (const e of filteredEntries) {
-      const nom = Number(e.nominal) || 0;
-      if (e.tipe === 'PEMASUKAN') {
-        pemasukanTotal += nom;
-        if (e.statusPembayaran === 'PIUTANG') pemasukanPiutang += nom;
-        else pemasukanLunas += nom;
-      } else if (e.tipe === 'PENGELUARAN') {
-        pengeluaranTotal += nom;
-        if (e.statusPembayaran === 'HUTANG') pengeluaranHutang += nom;
-        else pengeluaranLunas += nom;
-      } else if (e.tipe === 'MUTASI') {
-        mutasiCount += 1;
-      }
-    }
-
-    const labaBersih = pemasukanTotal - pengeluaranTotal;
-    const marginPct = pemasukanTotal > 0 ? Math.round((labaBersih / pemasukanTotal) * 100) : 0;
-
-    return {
-      pemasukanTotal,
-      pemasukanLunas,
-      pemasukanPiutang,
-      pengeluaranTotal,
-      pengeluaranLunas,
-      pengeluaranHutang,
-      labaBersih,
-      marginPct,
-      mutasiCount,
-    };
-  }, [filteredEntries]);
-
-  // Live Account Balances (always all-time running balance per Cash/Bank account)
-  const accountBalances = useMemo(
-    () => computeAccountingAccountBalances(accounts, entries),
-    [accounts, entries]
-  );
-
-  const totalSaldoKasBank = useMemo(() => {
-    return accounts
-      .filter((a) => a.aktif)
-      .reduce((sum, a) => sum + (accountBalances[a.id] ?? a.saldoAwal ?? 0), 0);
-  }, [accounts, accountBalances]);
-
-  const totalSaldoKas = useMemo(() => {
-    return accounts
-      .filter((a) => a.aktif && a.tipe === 'KAS')
-      .reduce((sum, a) => sum + (accountBalances[a.id] ?? a.saldoAwal ?? 0), 0);
-  }, [accounts, accountBalances]);
-
-  const totalSaldoBank = useMemo(() => {
-    return accounts
-      .filter((a) => a.aktif && a.tipe === 'BANK')
-      .reduce((sum, a) => sum + (accountBalances[a.id] ?? a.saldoAwal ?? 0), 0);
-  }, [accounts, accountBalances]);
-
-  // Open Receivables (Unpaid Invoices IDR + Ledger PIUTANG) & Open Payables (Ledger HUTANG)
-  const openReceivables = useMemo(() => {
-    const salesInvoices = invoices.filter((i) => resolveInvoiceRecordKind(i) === 'SALE');
-    const unpaidInvoicesIdr = salesInvoices.filter(
-      (i) => i.status !== 'PAID' && i.currency === 'IDR'
-    );
-    const unpaidInvoicesUsd = salesInvoices.filter(
-      (i) => i.status !== 'PAID' && i.currency === 'USD'
-    );
-    const ledgerPiutang = entries.filter(
-      (e) => e.tipe === 'PEMASUKAN' && e.statusPembayaran === 'PIUTANG'
-    );
-    const invTotalIdr = unpaidInvoicesIdr.reduce((s, i) => s + (Number(i.grandTotal) || 0), 0);
-    const invTotalUsd = unpaidInvoicesUsd.reduce((s, i) => s + (Number(i.grandTotal) || 0), 0);
-    const ledgerTotal = ledgerPiutang.reduce((s, e) => s + (Number(e.nominal) || 0), 0);
-    return {
-      invoiceCount: unpaidInvoicesIdr.length + unpaidInvoicesUsd.length,
-      ledgerCount: ledgerPiutang.length,
-      totalIdr: invTotalIdr + ledgerTotal,
-      totalUsd: invTotalUsd,
-    };
-  }, [invoices, entries]);
-
-  const openPayables = useMemo(() => {
-    const hutangList = entries.filter(
-      (e) => e.tipe === 'PENGELUARAN' && e.statusPembayaran === 'HUTANG'
-    );
-    return {
-      count: hutangList.length,
-      total: hutangList.reduce((s, e) => s + (Number(e.nominal) || 0), 0),
-    };
-  }, [entries]);
-
-  // Monthly P&L breakdown (Jan–Dec)
-  const monthlyBreakdown = useMemo(() => {
-    return INDONESIAN_MONTHS.map((month) => {
-      const inMonth = entriesInYear.filter((e) => getMonthNameFromDate(e.tanggal) === month);
-      let pemasukan = 0;
-      let pengeluaran = 0;
-      for (const e of inMonth) {
-        if (e.tipe === 'PEMASUKAN') pemasukan += Number(e.nominal) || 0;
-        else if (e.tipe === 'PENGELUARAN') pengeluaran += Number(e.nominal) || 0;
-      }
-      return {
-        month,
-        pemasukan,
-        pengeluaran,
-        laba: pemasukan - pengeluaran,
-        count: inMonth.length,
-      };
-    });
-  }, [entriesInYear]);
-
-  const maxMonthlyVolume = useMemo(() => {
-    return Math.max(
-      ...monthlyBreakdown.map((m) => Math.max(m.pemasukan, m.pengeluaran)),
-      1
-    );
-  }, [monthlyBreakdown]);
-
-  // Job Costing / Profitability per Order (No. Order)
-  const orderProfitability = useMemo(() => {
-    const map = new Map<
-      string,
-      { noOrder: string; cnee: string; status: string; pemasukan: number; pengeluaran: number }
-    >();
-    const shipmentByOrder = new Map(shipments.map((s) => [s.noOrder, s]));
-
-    for (const e of filteredEntries) {
-      if (!e.noOrder || e.tipe === 'MUTASI') continue;
-      const ship = shipmentByOrder.get(e.noOrder);
-      const cur = map.get(e.noOrder) || {
-        noOrder: e.noOrder,
-        cnee: ship?.cnee || e.pihakTerkait || '-',
-        status: ship?.status || '-',
-        pemasukan: 0,
-        pengeluaran: 0,
-      };
-      if (e.tipe === 'PEMASUKAN') cur.pemasukan += Number(e.nominal) || 0;
-      if (e.tipe === 'PENGELUARAN') cur.pengeluaran += Number(e.nominal) || 0;
-      map.set(e.noOrder, cur);
-    }
-
-    return Array.from(map.values()).sort((a, b) => b.noOrder.localeCompare(a.noOrder));
-  }, [filteredEntries, shipments]);
-
-  const recentEntries = useMemo(() => {
-    return [...filteredEntries]
-      .sort((a, b) => (b.tanggal || '').localeCompare(a.tanggal || '') || b.createdAt.localeCompare(a.createdAt))
-      .slice(0, 8);
-  }, [filteredEntries]);
-
-  const periodLabel =
-    selectedYear === 'ALL'
-      ? 'Semua Periode'
-      : selectedMonth === 'ALL'
-        ? `Tahun ${selectedYear}`
-        : `${selectedMonth} ${selectedYear}`;
-
   return (
     <div className="space-y-7">
-      {/* Executive Accounting Header Band */}
-      <div className="relative isolate overflow-hidden bg-gradient-to-br from-emerald-950 via-teal-900 to-blue-950 text-white rounded-2xl p-6 lg:p-7 border border-emerald-900/70 shadow-lg shadow-emerald-950/10 flex flex-col xl:flex-row xl:items-center justify-between gap-5">
-        <div aria-hidden="true" className="absolute -right-12 -top-24 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
-        <div aria-hidden="true" className="absolute right-1/3 -bottom-28 h-56 w-56 rounded-full bg-blue-400/10 blur-3xl" />
+      {/* ---------------------------------------------------------------- */}
+      {/* Header band                                                       */}
+      {/* ---------------------------------------------------------------- */}
+      <div className="relative isolate overflow-hidden bg-gradient-to-br from-indigo-950 via-violet-900 to-emerald-900 text-white rounded-2xl p-6 lg:p-7 border border-indigo-900/70 shadow-lg flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+        <div aria-hidden="true" className="absolute -right-16 -top-24 h-72 w-72 rounded-full bg-violet-400/20 blur-3xl" />
+        <div aria-hidden="true" className="absolute right-1/3 -bottom-28 h-56 w-56 rounded-full bg-emerald-400/15 blur-3xl" />
         <div className="relative z-10 space-y-1.5">
-          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-emerald-200/80">
-            Ringkasan Keuangan, Kas &amp; Bank, Piutang, dan Laba Rugi Operasional
+          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-200/80 inline-flex items-center gap-2">
+            <Sparkles className="w-3.5 h-3.5" />
+            Ringkasan Modul Accounting — Laba Rugi, Neraca, Kas &amp; Bank, Piutang/Hutang
           </div>
           <h1 className="font-display text-2xl lg:text-3xl font-bold tracking-tight text-white">
             Dashboard Accounting
@@ -410,11 +431,11 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             <span className="rounded-full border border-white/10 bg-white/10 px-2.5 py-1 text-slate-100">
               Periode {periodLabel}
             </span>
-            <span className="rounded-full border border-teal-300/20 bg-teal-400/10 px-2.5 py-1 font-mono text-teal-100">
-              {filteredEntries.length} Transaksi
+            <span className="rounded-full border border-violet-300/20 bg-violet-400/10 px-2.5 py-1 font-mono text-violet-100">
+              {data.periodJournals.length} Jurnal
             </span>
             <span className="rounded-full border border-emerald-300/20 bg-emerald-400/10 px-2.5 py-1 font-mono text-emerald-100">
-              Saldo {formatCurrency(totalSaldoKasBank, 'IDR')}
+              Kas &amp; Bank {formatCurrency(data.totalKasBank, 'IDR')}
             </span>
             {isSuperAdmin && (
               <span className="rounded-full border border-blue-300/20 bg-blue-400/10 px-2.5 py-1 font-medium text-blue-100">
@@ -429,7 +450,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             aria-label="Filter Bulan Accounting"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
-            className="bg-slate-800/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-xs font-medium text-slate-100 focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+            className="bg-slate-900/70 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs font-medium text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-400 cursor-pointer"
           >
             <option value="ALL">Semua Bulan</option>
             {INDONESIAN_MONTHS.map((m) => (
@@ -442,10 +463,8 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
           <select
             aria-label="Filter Tahun Accounting"
             value={selectedYear}
-            onChange={(e) =>
-              setSelectedYear(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))
-            }
-            className="bg-slate-800/90 border border-slate-700 rounded-lg px-3.5 py-2.5 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-blue-500 cursor-pointer"
+            onChange={(e) => setSelectedYear(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
+            className="bg-slate-900/70 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-violet-400 cursor-pointer"
           >
             {availableYears.map((y) => (
               <option key={y} value={y}>
@@ -455,11 +474,11 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             <option value="ALL">Semua Tahun</option>
           </select>
 
-          {canOpenPembukuan && (
+          {canOpenAccounting && (
             <button
               type="button"
-              onClick={() => onNavigate('pembukuan')}
-              className="bg-blue-700 hover:bg-blue-600 text-white px-4 py-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              onClick={() => onNavigate('acc_coa')}
+              className="bg-violet-600 hover:bg-violet-500 text-white px-4 py-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Buka Modul Accounting</span>
@@ -479,492 +498,700 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
         </div>
       </div>
 
-      {/* Primary Financial KPI Row */}
+      {/* ---------------------------------------------------------------- */}
+      {/* KPI utama                                                         */}
+      {/* ---------------------------------------------------------------- */}
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        {/* Total Pemasukan */}
-        <div className="bg-gradient-to-br from-emerald-50 via-white to-white border border-emerald-200/70 border-t-4 border-t-emerald-500 rounded-xl p-5 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">Total Pemasukan</span>
-            <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-4">
-            <div className="font-mono text-3xl font-bold tracking-tight text-emerald-950 tabular-nums">
-              {formatCurrency(kpis.pemasukanTotal, 'IDR')}
-            </div>
-            <div className="mt-2 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between gap-2">
-              <span>Kas masuk lunas</span>
-              <span className="font-mono font-semibold text-emerald-700 tabular-nums">
-                {formatCurrency(kpis.pemasukanLunas, 'IDR')}
-              </span>
-            </div>
-          </div>
-        </div>
+        <StatCard
+          label="Total Pendapatan"
+          value={formatCurrency(totalPendapatanSemua, 'IDR')}
+          caption="Pendapatan jasa"
+          captionValue={formatCurrency(labaRugi.totalPendapatan, 'IDR')}
+          icon={<TrendingUp className="w-4 h-4" />}
+          tone="emerald"
+        />
+        <StatCard
+          label="Total Beban"
+          value={formatCurrency(totalBebanOperasional, 'IDR')}
+          caption="HPP + Biaya"
+          captionValue={formatCurrency(round2(labaRugi.totalHpp + labaRugi.totalBiaya), 'IDR')}
+          icon={<TrendingDown className="w-4 h-4" />}
+          tone="rose"
+        />
+        <StatCard
+          label="Laba Bersih Setelah Pajak"
+          value={formatSigned(labaBersih)}
+          caption="Margin bersih"
+          captionValue={`${marginPct}%`}
+          icon={<Scale className="w-4 h-4" />}
+          tone="indigo"
+          valueClassName={labaBersih >= 0 ? 'text-emerald-700' : 'text-rose-700'}
+        />
+        <StatCard
+          label="Saldo Kas & Bank"
+          value={formatCurrency(data.totalKasBank, 'IDR')}
+          caption={`Kas ${formatCurrency(data.totalKas, 'IDR')}`}
+          captionValue={`Bank ${formatCurrency(data.totalBank, 'IDR')}`}
+          icon={<Wallet className="w-4 h-4" />}
+          tone="teal"
+        />
+      </section>
 
-        {/* Total Pengeluaran */}
-        <div className="bg-gradient-to-br from-rose-50 via-white to-white border border-rose-200/70 border-t-4 border-t-rose-500 rounded-xl p-5 shadow-sm flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">Total Pengeluaran</span>
-            <div className="w-9 h-9 rounded-lg bg-rose-50 text-rose-700 flex items-center justify-center shrink-0">
-              <TrendingDown className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-4">
-            <div className="font-mono text-3xl font-bold tracking-tight text-rose-950 tabular-nums">
-              {formatCurrency(kpis.pengeluaranTotal, 'IDR')}
-            </div>
-            <div className="mt-2 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between gap-2">
-              <span>Kas keluar lunas</span>
-              <span className="font-mono font-semibold text-rose-700 tabular-nums">
-                {formatCurrency(kpis.pengeluaranLunas, 'IDR')}
-              </span>
-            </div>
-          </div>
-        </div>
+      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <StatCard
+          label="Piutang Usaha"
+          value={formatCurrency(data.piutang, 'IDR')}
+          caption={`${data.sales.unpaidCount} invoice belum lunas`}
+          captionValue={formatCurrency(data.sales.unpaidIdr, 'IDR')}
+          icon={<ArrowDownLeft className="w-4 h-4" />}
+          tone="sky"
+        />
+        <StatCard
+          label="Hutang Usaha"
+          value={formatCurrency(data.hutang, 'IDR')}
+          caption={`${data.purchase.unpaidCount} invoice belum lunas`}
+          captionValue={formatCurrency(data.purchase.unpaidIdr, 'IDR')}
+          icon={<ArrowUpRight className="w-4 h-4" />}
+          tone="amber"
+        />
+        <StatCard
+          label="Laba Kotor"
+          value={formatCurrency(labaRugi.labaKotor, 'IDR')}
+          caption="Setelah HPP"
+          captionValue={formatCurrency(labaRugi.totalHpp, 'IDR')}
+          icon={<Coins className="w-4 h-4" />}
+          tone="emerald"
+        />
+        <StatCard
+          label="Laba Operasional"
+          value={formatCurrency(labaRugi.labaOperasional, 'IDR')}
+          caption="Estimasi PPh"
+          captionValue={formatCurrency(labaRugi.estimasiPph, 'IDR')}
+          icon={<CircleDollarSign className="w-4 h-4" />}
+          tone="violet"
+        />
+      </section>
 
-        {/* Laba / Rugi Bersih */}
-        <div
-          style={{ borderTopColor: kpis.labaBersih >= 0 ? '#10b981' : '#f43f5e' }}
-          className="bg-gradient-to-br from-blue-50 via-white to-white border border-blue-200/70 border-t-4 rounded-xl p-5 shadow-sm flex flex-col justify-between"
+      {/* ---------------------------------------------------------------- */}
+      {/* Laba Rugi + Neraca                                                */}
+      {/* ---------------------------------------------------------------- */}
+      <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
+        <SectionCard
+          title="Laporan Laba Rugi (Komersial)"
+          subtitle={`Akumulasi periode ${periodLabel}`}
+          icon={<TrendingUp className="w-4 h-4" />}
+          action={sheetAction('acc_laba_rugi')}
         >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-600">Laba / Rugi Bersih</span>
-            <div
-              className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-                kpis.labaBersih >= 0
-                  ? 'bg-blue-50 text-blue-800'
-                  : 'bg-rose-50 text-rose-700'
-              }`}
-            >
-              <Landmark className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-4">
-            <div
-              className={`font-mono text-3xl font-bold tracking-tight tabular-nums ${
-                kpis.labaBersih >= 0 ? 'text-emerald-700' : 'text-rose-700'
-              }`}
-            >
-              {formatCurrency(kpis.labaBersih, 'IDR')}
-            </div>
-            <div className="mt-2 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between gap-2">
-              <span>Margin operasional</span>
-              <span className="font-mono font-semibold text-slate-800 tabular-nums">
-                {kpis.marginPct}%
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* Saldo Kas & Bank */}
-        <div className="bg-gradient-to-br from-slate-950 via-teal-950 to-emerald-950 text-white border border-teal-900/70 border-t-4 border-t-amber-400 rounded-xl p-5 shadow-md shadow-teal-950/10 flex flex-col justify-between">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-slate-300">Saldo Kas &amp; Bank</span>
-            <div className="w-9 h-9 rounded-lg bg-slate-800 text-amber-300 flex items-center justify-center shrink-0">
-              <Wallet className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="mt-4">
-            <div className="font-mono text-3xl font-bold tracking-tight text-white tabular-nums">
-              {formatCurrency(totalSaldoKasBank, 'IDR')}
-            </div>
-            <div className="mt-2 pt-2.5 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between gap-2">
-              <span>Kas {formatCurrency(totalSaldoKas, 'IDR')}</span>
-              <span aria-hidden="true">·</span>
-              <span className="text-slate-300 font-mono">
-                Bank {formatCurrency(totalSaldoBank, 'IDR')}
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Piutang Usaha & Hutang Operasional */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        <div className="bg-gradient-to-r from-blue-50 via-white to-indigo-50/60 border border-blue-200/70 border-l-4 border-l-blue-500 rounded-xl p-6 shadow-sm flex items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2 text-xs font-semibold text-blue-800">
-              <Receipt className="w-4 h-4 shrink-0" />
-              <span>Piutang Usaha &amp; Invoice Belum Lunas</span>
-            </div>
-            <div className="font-mono text-3xl font-bold text-slate-900 tabular-nums pt-1">
-              {formatCurrency(openReceivables.totalIdr, 'IDR')}
-            </div>
-            <p className="text-xs text-slate-500">
-              {openReceivables.invoiceCount} Invoice/DN unpaid · {openReceivables.ledgerCount} piutang
-              manual
-              {openReceivables.totalUsd > 0 && (
-                <span className="font-mono text-slate-700 font-semibold">
-                  {' '}
-                  · + {formatCurrency(openReceivables.totalUsd, 'USD')}
-                </span>
-              )}
-            </p>
-          </div>
-          {canOpenPembukuan && (
-            <button
-              type="button"
-              onClick={() => onNavigate('pembukuan')}
-              className="px-4 py-2.5 text-xs font-semibold text-blue-900 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Kelola Piutang
-            </button>
-          )}
-        </div>
-
-        <div className="bg-gradient-to-r from-amber-50 via-white to-orange-50/60 border border-amber-200/70 border-l-4 border-l-amber-500 rounded-xl p-6 shadow-sm flex items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0">
-            <div className="flex items-center gap-2 text-xs font-semibold text-amber-700">
-              <Building2 className="w-4 h-4 shrink-0" />
-              <span>Hutang Vendor &amp; Kewajiban Berjalan</span>
-            </div>
-            <div className="font-mono text-3xl font-bold text-slate-900 tabular-nums pt-1">
-              {formatCurrency(openPayables.total, 'IDR')}
-            </div>
-            <p className="text-xs text-slate-500">
-              {openPayables.count} tagihan vendor/operasional belum lunas
-            </p>
-          </div>
-          {canOpenPembukuan && (
-            <button
-              type="button"
-              onClick={() => onNavigate('pembukuan')}
-              className="px-4 py-2.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              Catat Pelunasan
-            </button>
-          )}
-        </div>
-      </section>
-
-      {/* Saldo Per Akun Kas/Bank & Ringkasan Laba Rugi Bulanan */}
-      <section className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        {/* Saldo Akun Kas & Bank */}
-        <div className="xl:col-span-5 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
-          <div className="px-6 py-4 border-b border-emerald-100 bg-gradient-to-r from-emerald-50/80 via-white to-white flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Posisi Saldo Akun Kas &amp; Bank
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Saldo berjalan aktual berdasarkan seluruh mutasi kas lunas
-              </p>
-            </div>
-            {canOpenPembukuan && (
-              <button
-                type="button"
-                onClick={() => onNavigate('pembukuan')}
-                className="text-xs font-semibold text-blue-800 hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
+          <div className="space-y-2.5 text-xs">
+            {[
+              { label: 'Pendapatan', value: labaRugi.totalPendapatan, strong: false },
+              { label: 'Harga Pokok Penjualan (HPP)', value: labaRugi.totalHpp, strong: false },
+              { label: 'Laba Kotor', value: labaRugi.labaKotor, strong: true },
+              { label: 'Biaya Operasional', value: labaRugi.totalBiaya, strong: false },
+              { label: 'Laba Operasional', value: labaRugi.labaOperasional, strong: true },
+              { label: 'Pendapatan Lain-lain', value: labaRugi.totalPendapatanLain, strong: false },
+              { label: 'Biaya Lain-lain', value: labaRugi.totalBiayaLain, strong: false },
+              { label: 'Laba Sebelum Pajak', value: labaRugi.labaSebelumPajak, strong: true },
+              { label: 'Estimasi PPh', value: -labaRugi.estimasiPph, strong: false },
+            ].map((row) => (
+              <div
+                key={row.label}
+                className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 ${
+                  row.strong
+                    ? 'bg-gradient-to-r from-indigo-50 to-white border border-indigo-100 font-semibold text-slate-900'
+                    : 'text-slate-600'
+                }`}
               >
-                <span>Detail</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
-            )}
+                <span>{row.label}</span>
+                <span
+                  className={`font-mono tabular-nums ${
+                    row.value < 0 ? 'text-rose-600' : row.strong ? 'text-indigo-800' : 'text-slate-800'
+                  }`}
+                >
+                  {formatSigned(row.value)}
+                </span>
+              </div>
+            ))}
+            <div className="flex items-center justify-between gap-3 rounded-xl px-4 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold">
+              <span className="text-xs">Laba Bersih Setelah Pajak</span>
+              <span className="font-mono tabular-nums text-sm">
+                {formatCurrency(labaBersih, 'IDR')}
+              </span>
+            </div>
+          </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Posisi Neraca"
+          subtitle={`Aset, kewajiban & ekuitas per ${periodLabel}`}
+          icon={<Scale className="w-4 h-4" />}
+          action={sheetAction('acc_neraca')}
+        >
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-4">
+              <div className="text-[11px] font-semibold text-sky-700 uppercase tracking-wide">Total Aset</div>
+              <div className="mt-2 font-mono text-lg font-bold text-sky-950 tabular-nums">
+                {formatCurrency(neraca.totalAset, 'IDR')}
+              </div>
+              <div className="mt-2 pt-2 border-t border-sky-100 text-[10px] text-slate-500 space-y-0.5">
+                <div className="flex justify-between gap-2">
+                  <span>Aset lancar</span>
+                  <span className="font-mono tabular-nums">{formatCurrency(neraca.asetLancar.total, 'IDR')}</span>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span>Aset tetap</span>
+                  <span className="font-mono tabular-nums">{formatCurrency(neraca.asetTetap.total, 'IDR')}</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4">
+              <div className="text-[11px] font-semibold text-amber-700 uppercase tracking-wide">Kewajiban</div>
+              <div className="mt-2 font-mono text-lg font-bold text-amber-950 tabular-nums">
+                {formatCurrency(neraca.totalKewajiban, 'IDR')}
+              </div>
+              <div className="mt-2 pt-2 border-t border-amber-100 text-[10px] text-slate-500 flex justify-between gap-2">
+                <span>Jumlah akun</span>
+                <span className="font-mono tabular-nums">{neraca.kewajiban.lines.length}</span>
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-4">
+              <div className="text-[11px] font-semibold text-violet-700 uppercase tracking-wide">Ekuitas</div>
+              <div className="mt-2 font-mono text-lg font-bold text-violet-950 tabular-nums">
+                {formatCurrency(neraca.totalEkuitas, 'IDR')}
+              </div>
+              <div className="mt-2 pt-2 border-t border-violet-100 text-[10px] text-slate-500 flex justify-between gap-2">
+                <span>Laba berjalan</span>
+                <span className="font-mono tabular-nums">{formatCurrency(neraca.labaBerjalan, 'IDR')}</span>
+              </div>
+            </div>
           </div>
 
-          <div className="divide-y divide-slate-100 flex-1">
-            {accounts.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
-                Belum ada akun Kas atau Bank terdaftar.
+          <div className="mt-4 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 bg-slate-50 border border-slate-100">
+              <span className="text-slate-600">Total Kewajiban + Ekuitas</span>
+              <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                {formatCurrency(neraca.totalKewajibanEkuitas, 'IDR')}
+              </span>
+            </div>
+            <div
+              className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 border ${
+                neracaSeimbang
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                  : selisihDariSaldoAwal
+                    ? 'bg-amber-50 border-amber-200 text-amber-800'
+                    : 'bg-rose-50 border-rose-200 text-rose-800'
+              }`}
+            >
+              <span className="font-semibold inline-flex items-center gap-1.5">
+                {neracaSeimbang ? (
+                  <>
+                    <Check className="w-3.5 h-3.5" /> Neraca seimbang
+                  </>
+                ) : selisihDariSaldoAwal ? (
+                  'Selisih dari saldo awal COA'
+                ) : (
+                  'Selisih neraca'
+                )}
+              </span>
+              <span className="font-mono font-semibold tabular-nums">
+                {formatCurrency(neraca.selisih, 'IDR')}
+              </span>
+            </div>
+          </div>
+        </SectionCard>
+      </div>
+
+      {/* ---------------------------------------------------------------- */}
+      {/* Kas & Bank + Grafik bulanan                                       */}
+      {/* ---------------------------------------------------------------- */}
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-5">
+        <div className="xl:col-span-2">
+          <SectionCard
+            title="Posisi Kas & Bank per Akun COA"
+            subtitle="Saldo berjalan seluruh jurnal (all-time)"
+            icon={<Banknote className="w-4 h-4" />}
+            action={sheetAction('acc_kas_bank')}
+          >
+            <div className="grid grid-cols-2 gap-3 mb-4">
+              <div className="rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-3.5">
+                <div className="text-[11px] font-semibold text-emerald-700">Kas</div>
+                <div className="mt-1.5 font-mono text-base font-bold text-emerald-950 tabular-nums">
+                  {formatCurrency(data.totalKas, 'IDR')}
+                </div>
               </div>
+              <div className="rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-3.5">
+                <div className="text-[11px] font-semibold text-sky-700">Bank</div>
+                <div className="mt-1.5 font-mono text-base font-bold text-sky-950 tabular-nums">
+                  {formatCurrency(data.totalBank, 'IDR')}
+                </div>
+              </div>
+            </div>
+
+            {data.kasBank.length === 0 ? (
+              <EmptyRow text="Belum ada akun kas & bank aktif pada Master COA." />
             ) : (
-              accounts.map((acc) => {
-                const liveBal = accountBalances[acc.id] ?? acc.saldoAwal ?? 0;
-                return (
-                  <div
-                    key={acc.id}
-                    className={`px-6 py-4 flex items-center justify-between gap-4 hover:bg-slate-50/70 border-l-2 ${
-                      acc.tipe === 'KAS' ? 'border-l-emerald-400' : 'border-l-blue-500'
-                    }`}
-                  >
+              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+                {data.kasBank.map((row) => (
+                  <div key={row.kode} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-slate-50">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2 text-xs">
-                        <span className="font-mono font-bold text-slate-500">{acc.kodeAkun}</span>
-                        <span aria-hidden="true" className="text-slate-300">·</span>
-                        <span className="font-semibold text-slate-900 truncate">{acc.namaAkun}</span>
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-1 font-mono">
-                        {acc.tipe}
-                        {acc.nomorRekening && acc.nomorRekening !== '-' ? ` · Rek ${acc.nomorRekening}` : ''}
-                        {!acc.aktif ? ' · Nonaktif' : ''}
+                      <div className="text-xs font-semibold text-slate-900 truncate">{row.nama}</div>
+                      <div className="font-mono text-[10px] text-slate-500">
+                        {row.kode} · {row.jenis}
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
+                    <span
+                      className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
+                        row.saldo < 0 ? 'text-rose-600' : 'text-slate-900'
+                      }`}
+                    >
+                      {formatCurrency(row.saldo, 'IDR')}
+                    </span>
+                  </div>
+                ))}
+                <div className="flex items-center justify-between gap-3 px-3.5 py-3 bg-slate-900 text-white">
+                  <span className="text-xs font-semibold">Total Kas &amp; Bank</span>
+                  <span className="font-mono text-xs font-bold tabular-nums">
+                    {formatCurrency(data.totalKasBank, 'IDR')}
+                  </span>
+                </div>
+              </div>
+            )}
+          </SectionCard>
+        </div>
+
+        <div className="xl:col-span-3">
+          <SectionCard
+            title="Grafik Pendapatan & Beban Bulanan"
+            subtitle={selectedYear === 'ALL' ? 'Seluruh periode' : `Tahun ${selectedYear}`}
+            icon={<Layers className="w-4 h-4" />}
+          >
+            <div className="flex items-center gap-4 mb-4 text-[11px] text-slate-600">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-3 rounded-sm bg-gradient-to-b from-emerald-400 to-emerald-600" />
+                Pendapatan
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="w-3 h-3 rounded-sm bg-gradient-to-b from-rose-400 to-rose-600" />
+                Beban
+              </span>
+              <span className="ml-auto font-mono text-slate-500">
+                Skala maks {formatCurrency(maxMonthly, 'IDR')}
+              </span>
+            </div>
+
+            <div className="flex items-end justify-between gap-2 h-56 px-1">
+              {data.monthly.map((m) => {
+                const hPend = Math.round((m.pendapatan / maxMonthly) * 100);
+                const hBeban = Math.round((m.beban / maxMonthly) * 100);
+                return (
+                  <div key={m.month} className="flex-1 flex flex-col items-center gap-1.5 group">
+                    <div className="w-full flex items-end justify-center gap-[3px] h-44">
                       <div
-                        className={`font-mono text-sm font-bold tabular-nums ${
-                          liveBal >= 0 ? 'text-slate-900' : 'text-rose-700'
-                        }`}
-                      >
-                        {formatCurrency(liveBal, 'IDR')}
-                      </div>
-                      <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
-                        Awal {formatCurrency(acc.saldoAwal, 'IDR')}
-                      </div>
+                        title={`Pendapatan ${m.month}: ${formatCurrency(m.pendapatan, 'IDR')}`}
+                        style={{ height: `${Math.max(hPend, m.pendapatan > 0 ? 3 : 0)}%` }}
+                        className="w-1/2 max-w-[14px] rounded-t bg-gradient-to-b from-emerald-400 to-emerald-600 transition-all group-hover:from-emerald-300"
+                      />
+                      <div
+                        title={`Beban ${m.month}: ${formatCurrency(m.beban, 'IDR')}`}
+                        style={{ height: `${Math.max(hBeban, m.beban > 0 ? 3 : 0)}%` }}
+                        className="w-1/2 max-w-[14px] rounded-t bg-gradient-to-b from-rose-400 to-rose-600 transition-all group-hover:from-rose-300"
+                      />
                     </div>
+                    <span className="text-[10px] font-medium text-slate-500 group-hover:text-slate-900">
+                      {m.month.slice(0, 3)}
+                    </span>
+                    <span
+                      className={`text-[9px] font-mono tabular-nums ${
+                        m.laba >= 0 ? 'text-emerald-600' : 'text-rose-600'
+                      }`}
+                    >
+                      {m.count > 0 ? formatCurrency(m.laba, 'IDR').replace('Rp', '').trim() : '-'}
+                    </span>
                   </div>
                 );
-              })
-            )}
-          </div>
+              })}
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+              <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2.5">
+                <div className="text-[10px] font-semibold text-emerald-700 uppercase">Pendapatan Setahun</div>
+                <div className="font-mono font-bold text-emerald-950 tabular-nums mt-1">
+                  {formatCurrency(
+                    round2(data.monthly.reduce((s, m) => s + m.pendapatan, 0)),
+                    'IDR'
+                  )}
+                </div>
+              </div>
+              <div className="rounded-lg border border-rose-100 bg-rose-50/60 px-3 py-2.5">
+                <div className="text-[10px] font-semibold text-rose-700 uppercase">Beban Setahun</div>
+                <div className="font-mono font-bold text-rose-950 tabular-nums mt-1">
+                  {formatCurrency(round2(data.monthly.reduce((s, m) => s + m.beban, 0)), 'IDR')}
+                </div>
+              </div>
+              <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2.5">
+                <div className="text-[10px] font-semibold text-indigo-700 uppercase">Laba Setahun</div>
+                <div className="font-mono font-bold text-indigo-950 tabular-nums mt-1">
+                  {formatCurrency(round2(data.monthly.reduce((s, m) => s + m.laba, 0)), 'IDR')}
+                </div>
+              </div>
+              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+                <div className="text-[10px] font-semibold text-slate-600 uppercase">Total Jurnal</div>
+                <div className="font-mono font-bold text-slate-900 tabular-nums mt-1">
+                  {data.monthly.reduce((s, m) => s + m.count, 0)}
+                </div>
+              </div>
+            </div>
+          </SectionCard>
         </div>
+      </div>
 
-        {/* Laba Rugi Bulanan */}
-        <div className="xl:col-span-7 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
-          <div className="px-6 py-4 border-b border-teal-100 bg-gradient-to-r from-teal-50/80 via-white to-white flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Rekap Arus Kas &amp; Laba Rugi Bulanan (
-                {selectedYear === 'ALL' ? 'Semua Tahun' : selectedYear})
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Perbandingan pemasukan, pengeluaran, dan laba/rugi bersih tiap bulan
-              </p>
-            </div>
-            <div className="hidden sm:flex items-center gap-3 text-[10px] font-medium text-slate-500 shrink-0">
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Masuk
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <span className="h-2 w-2 rounded-full bg-rose-500" />
-                Keluar
-              </span>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto flex-1">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-teal-50/60 border-b border-teal-100 text-slate-600 font-semibold">
-                <tr>
-                  <th className="px-5 py-2.5">Bulan</th>
-                  <th className="px-4 py-2.5 text-right">Pemasukan</th>
-                  <th className="px-4 py-2.5 text-right">Pengeluaran</th>
-                  <th className="px-4 py-2.5 text-right">Laba / Rugi</th>
-                  <th className="px-5 py-2.5 w-32">Rasio Arus</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {monthlyBreakdown.map((row) => {
-                  const inPct = Math.round((row.pemasukan / maxMonthlyVolume) * 100);
-                  const outPct = Math.round((row.pengeluaran / maxMonthlyVolume) * 100);
-                  return (
-                    <tr key={row.month} className="hover:bg-teal-50/40 transition-colors">
-                      <td className="px-5 py-2 font-medium text-slate-800">{row.month}</td>
-                      <td className="px-4 py-2 text-right font-mono text-emerald-700 tabular-nums">
-                        {formatCurrency(row.pemasukan, 'IDR')}
-                      </td>
-                      <td className="px-4 py-2 text-right font-mono text-rose-700 tabular-nums">
-                        {formatCurrency(row.pengeluaran, 'IDR')}
-                      </td>
-                      <td
-                        className={`px-4 py-2 text-right font-mono font-bold tabular-nums ${
-                          row.laba > 0
-                            ? 'text-emerald-700'
-                            : row.laba < 0
-                              ? 'text-rose-700'
-                              : 'text-slate-400'
-                        }`}
-                      >
-                        {formatCurrency(row.laba, 'IDR')}
-                      </td>
-                      <td className="px-5 py-2">
-                        <div className="space-y-1">
-                          <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                            <div
-                              className="h-full bg-gradient-to-r from-emerald-400 to-emerald-600 rounded-full"
-                              style={{ width: `${inPct}%` }}
-                            />
-                          </div>
-                          <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                            <div
-                              className="h-full bg-gradient-to-r from-rose-400 to-rose-600 rounded-full"
-                              style={{ width: `${outPct}%` }}
-                            />
-                          </div>
-                        </div>
-                      </td>
+      {/* ---------------------------------------------------------------- */}
+      {/* Profitabilitas per order + Jurnal terbaru                          */}
+      {/* ---------------------------------------------------------------- */}
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-5">
+        <div className="xl:col-span-3">
+          <SectionCard
+            title="Profitabilitas per No. Order (Job Costing)"
+            subtitle={`Pendapatan vs beban order pada ${periodLabel}`}
+            icon={<Receipt className="w-4 h-4" />}
+            action={sheetAction('acc_rekap_hpp')}
+          >
+            {data.orderProfitability.length === 0 ? (
+              <EmptyRow text="Belum ada jurnal dengan nomor order pada periode ini." />
+            ) : (
+              <div className="overflow-x-auto -mx-1">
+                <table className="w-full text-xs text-left">
+                  <thead className="text-[10px] uppercase tracking-wide text-slate-500 border-b border-slate-200">
+                    <tr>
+                      <th className="px-2 py-2.5">No. Order</th>
+                      <th className="px-2 py-2.5">Party / Status</th>
+                      <th className="px-2 py-2.5 text-right">Pendapatan</th>
+                      <th className="px-2 py-2.5 text-right">Beban</th>
+                      <th className="px-2 py-2.5 text-right">Laba</th>
+                      <th className="px-2 py-2.5 text-right">Margin</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {data.orderProfitability.map((row) => {
+                      const margin = row.pendapatan > 0 ? Math.round((row.laba / row.pendapatan) * 100) : 0;
+                      return (
+                        <tr key={row.noOrder} className="hover:bg-slate-50">
+                          <td className="px-2 py-2.5 font-mono font-semibold text-slate-900 whitespace-nowrap">
+                            {row.noOrder}
+                          </td>
+                          <td className="px-2 py-2.5">
+                            <div className="font-medium text-slate-800 truncate max-w-[190px]">{row.party}</div>
+                            <div className="text-[10px] text-slate-500">{row.status}</div>
+                          </td>
+                          <td className="px-2 py-2.5 text-right font-mono tabular-nums text-emerald-700">
+                            {formatCurrency(row.pendapatan, 'IDR')}
+                          </td>
+                          <td className="px-2 py-2.5 text-right font-mono tabular-nums text-rose-600">
+                            {formatCurrency(row.beban, 'IDR')}
+                          </td>
+                          <td
+                            className={`px-2 py-2.5 text-right font-mono font-semibold tabular-nums ${
+                              row.laba >= 0 ? 'text-emerald-700' : 'text-rose-700'
+                            }`}
+                          >
+                            {formatCurrency(row.laba, 'IDR')}
+                          </td>
+                          <td className="px-2 py-2.5 text-right">
+                            <span
+                              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
+                                margin >= 0
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+                              }`}
+                            >
+                              {margin}%
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </SectionCard>
         </div>
-      </section>
 
-      {/* Profitabilitas Per Shipment & Transaksi Terbaru */}
-      <section className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-        {/* Job Costing per No. Order */}
-        <div className="xl:col-span-6 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
-          <div className="px-6 py-4 border-b border-violet-100 bg-gradient-to-r from-violet-50/80 via-white to-white flex items-center justify-between">
-            <div>
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Profitabilitas per Order Shipment
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Rekap pemasukan vs biaya operasional per No. Order ({orderProfitability.length} order)
-              </p>
-            </div>
-          </div>
-
-          <div className="overflow-x-auto max-h-80 overflow-y-auto flex-1">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-violet-50/70 border-b border-violet-100 text-slate-600 font-semibold sticky top-0">
-                <tr>
-                  <th className="px-5 py-2.5">Order &amp; Importir</th>
-                  <th className="px-4 py-2.5 text-right">Pemasukan</th>
-                  <th className="px-4 py-2.5 text-right">Biaya</th>
-                  <th className="px-5 py-2.5 text-right">Margin</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {orderProfitability.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="px-5 py-8 text-center text-slate-500">
-                      Belum ada transaksi accounting yang tertaut ke No. Order pada periode ini.
-                    </td>
-                  </tr>
-                ) : (
-                  orderProfitability.map((row) => {
-                    const net = row.pemasukan - row.pengeluaran;
-                    return (
-                      <tr key={row.noOrder} className="hover:bg-slate-50/80">
-                        <td className="px-5 py-3">
-                          <div className="font-mono font-bold text-blue-800">{row.noOrder}</div>
-                          <div className="text-slate-600 truncate max-w-[180px]">{row.cnee}</div>
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-emerald-700 tabular-nums whitespace-nowrap">
-                          {formatCurrency(row.pemasukan, 'IDR')}
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono text-rose-700 tabular-nums whitespace-nowrap">
-                          {formatCurrency(row.pengeluaran, 'IDR')}
-                        </td>
-                        <td
-                          className={`px-5 py-3 text-right font-mono font-bold tabular-nums whitespace-nowrap ${
-                            net >= 0 ? 'text-emerald-700' : 'text-rose-700'
+        <div className="xl:col-span-2">
+          <SectionCard
+            title="Jurnal Terbaru"
+            subtitle={`${data.recentJournals.length} jurnal terakhir pada periode`}
+            icon={<BookOpen className="w-4 h-4" />}
+            action={sheetAction('acc_jurnal_umum')}
+          >
+            {data.recentJournals.length === 0 ? (
+              <EmptyRow text="Belum ada jurnal pada periode ini." />
+            ) : (
+              <ul className="space-y-2.5">
+                {data.recentJournals.map((j) => {
+                  const total = round2(j.lines.reduce((s, l) => s + (Number(l.debit) || 0), 0));
+                  const manual = config.journals.some((mj) => mj.id === j.id);
+                  return (
+                    <li
+                      key={j.id}
+                      className="rounded-xl border border-slate-200 bg-gradient-to-r from-slate-50 to-white p-3 hover:border-indigo-200 hover:shadow-sm transition"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-mono text-[11px] font-bold text-slate-900">{j.noBukti}</div>
+                          <div className="text-[11px] text-slate-600 truncate">{j.uraian || '-'}</div>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${
+                            manual
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                              : 'bg-sky-50 text-sky-700 border border-sky-200'
                           }`}
                         >
-                          {formatCurrency(net, 'IDR')}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Transaksi Accounting Terbaru */}
-        <div className="xl:col-span-6 bg-white border border-slate-200/90 rounded-xl overflow-hidden shadow-sm flex flex-col">
-          <div className="px-6 py-4 border-b border-blue-100 bg-gradient-to-r from-blue-50/80 via-white to-white flex items-center justify-between">
-            <div>
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Transaksi Buku Kas &amp; Jurnal Terbaru
-              </h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Entri terbaru pada periode {periodLabel}
-              </p>
-            </div>
-            {canOpenPembukuan && (
-              <button
-                type="button"
-                onClick={() => onNavigate('pembukuan')}
-                className="text-xs font-semibold text-blue-800 hover:underline inline-flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                <span>Semua Transaksi</span>
-                <ArrowUpRight className="w-3.5 h-3.5" />
-              </button>
+                          {manual ? 'Manual' : 'Otomatis'}
+                        </span>
+                      </div>
+                      <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between gap-2 text-[10px] text-slate-500">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="font-medium">{formatDateId(j.tanggal)}</span>
+                          {j.noOrder ? <span className="font-mono">· JO {j.noOrder}</span> : null}
+                        </span>
+                        <span className="font-mono font-semibold text-slate-800 tabular-nums">
+                          {formatCurrency(total, 'IDR')}
+                        </span>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
             )}
-          </div>
+          </SectionCard>
+        </div>
+      </div>
 
-          <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto flex-1">
-            {recentEntries.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
-                Belum ada transaksi tercatat pada periode ini.
-              </div>
-            ) : (
-              recentEntries.map((ent) => {
-                const isIn = ent.tipe === 'PEMASUKAN';
-                const isMutasi = ent.tipe === 'MUTASI';
+      {/* ---------------------------------------------------------------- */}
+      {/* Statistik modul + komposisi COA + invoice                         */}
+      {/* ---------------------------------------------------------------- */}
+      <div className="grid grid-cols-1 xl:grid-cols-5 gap-5">
+        <div className="xl:col-span-3">
+          <SectionCard
+            title="Statistik Modul Accounting"
+            subtitle="Jumlah data pada setiap komponen modul accounting"
+            icon={<Layers className="w-4 h-4" />}
+          >
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {[
+                {
+                  key: 'acc_coa' as ModulePermission,
+                  label: 'Master COA',
+                  value: counts.coa,
+                  icon: <Layers className="w-4 h-4" />,
+                  tone: 'indigo' as Tone,
+                },
+                {
+                  key: 'acc_customer' as ModulePermission,
+                  label: 'Master Customer',
+                  value: counts.customers,
+                  icon: <Users className="w-4 h-4" />,
+                  tone: 'emerald' as Tone,
+                },
+                {
+                  key: 'acc_vendor' as ModulePermission,
+                  label: 'Master Vendor',
+                  value: counts.vendors,
+                  icon: <Factory className="w-4 h-4" />,
+                  tone: 'amber' as Tone,
+                },
+                {
+                  key: 'acc_jurnal_umum' as ModulePermission,
+                  label: 'Jurnal Umum',
+                  value: counts.journalsTotal,
+                  icon: <BookOpen className="w-4 h-4" />,
+                  tone: 'violet' as Tone,
+                },
+                {
+                  key: 'acc_kas_bank' as ModulePermission,
+                  label: 'Kas & Bank',
+                  value: counts.cashBank,
+                  icon: <Banknote className="w-4 h-4" />,
+                  tone: 'teal' as Tone,
+                },
+                {
+                  key: 'acc_rekap_hpp' as ModulePermission,
+                  label: 'Aturan HPP',
+                  value: counts.hppRules,
+                  icon: <Receipt className="w-4 h-4" />,
+                  tone: 'sky' as Tone,
+                },
+                {
+                  key: 'acc_laporan_pajak' as ModulePermission,
+                  label: 'Profil Pajak',
+                  value: counts.taxProfiles,
+                  icon: <Percent className="w-4 h-4" />,
+                  tone: 'rose' as Tone,
+                },
+                {
+                  key: 'acc_neraca_lajur' as ModulePermission,
+                  label: 'Jurnal Manual',
+                  value: counts.journalsManual,
+                  icon: <FileText className="w-4 h-4" />,
+                  tone: 'indigo' as Tone,
+                },
+                {
+                  key: 'acc_buku_besar' as ModulePermission,
+                  label: 'Jurnal Otomatis',
+                  value: counts.journalsAuto,
+                  icon: <Sparkles className="w-4 h-4" />,
+                  tone: 'emerald' as Tone,
+                },
+              ].map((item) => {
+                const s = TONE[item.tone];
+                const accessible = accountingSheets.some((sh) => sh.key === item.key);
                 return (
-                  <div
-                    key={ent.id}
-                    className="px-6 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/70"
+                  <button
+                    key={item.label}
+                    type="button"
+                    disabled={!accessible}
+                    onClick={() => accessible && onNavigate(item.key)}
+                    title={accessible ? `Buka ${sheetTitle(item.key)}` : 'Tidak ada akses ke modul ini'}
+                    className={`text-left rounded-xl border border-t-4 p-3.5 bg-gradient-to-br ${s.card} transition ${
+                      accessible
+                        ? 'cursor-pointer hover:shadow-md hover:-translate-y-0.5'
+                        : 'opacity-55 cursor-not-allowed'
+                    }`}
                   >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <div
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                          isIn
-                            ? 'bg-emerald-50 text-emerald-700'
-                            : isMutasi
-                              ? 'bg-blue-50 text-blue-700'
-                              : 'bg-rose-50 text-rose-700'
-                        }`}
-                      >
-                        {isIn ? (
-                          <ArrowDownLeft className="w-4 h-4" />
-                        ) : isMutasi ? (
-                          <ArrowRightLeft className="w-4 h-4" />
-                        ) : (
-                          <ArrowUpRight className="w-4 h-4" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-xs font-semibold text-slate-900 truncate">
-                          {ent.uraian}
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-slate-600">{ent.noBukti}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{formatDateId(ent.tanggal)}</span>
-                          <span aria-hidden="true">·</span>
-                          <span>{ent.akunNama}</span>
-                          {ent.noOrder && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-mono text-blue-800">Order {ent.noOrder}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold text-slate-600">{item.label}</span>
+                      <span className={`w-7 h-7 rounded-lg flex items-center justify-center ${s.icon}`}>
+                        {item.icon}
+                      </span>
                     </div>
-
-                    <div className="text-right shrink-0">
-                      <div
-                        className={`font-mono text-xs font-bold tabular-nums ${
-                          isIn
-                            ? 'text-emerald-700'
-                            : isMutasi
-                              ? 'text-blue-800'
-                              : 'text-rose-700'
-                        }`}
-                      >
-                        {isIn ? '+' : isMutasi ? '⇄ ' : '-'}
-                        {formatCurrency(ent.nominal, 'IDR')}
-                      </div>
-                      <div
-                        className={`text-[10px] font-semibold mt-0.5 ${
-                          ent.statusPembayaran === 'LUNAS'
-                            ? 'text-slate-400'
-                            : ent.statusPembayaran === 'PIUTANG'
-                              ? 'text-blue-700'
-                              : 'text-amber-700'
-                        }`}
-                      >
-                        {ent.statusPembayaran}
-                      </div>
+                    <div className={`mt-2.5 font-mono text-xl font-bold tabular-nums ${s.value}`}>
+                      {item.value}
                     </div>
-                  </div>
+                  </button>
                 );
-              })
-            )}
-          </div>
-        </div>
-      </section>
+              })}
+            </div>
 
-      {/* Modal Pengaturan Akses User Khusus Accounting (Hanya Super Admin) */}
+            <div className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
+              <div className="text-[11px] font-semibold text-slate-700 mb-2.5">
+                Komposisi COA berdasarkan tipe akun
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(
+                  config.coa.reduce<Record<string, number>>((acc, c) => {
+                    acc[c.tipe] = (acc[c.tipe] || 0) + 1;
+                    return acc;
+                  }, {})
+                )
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([tipe, jumlah]) => (
+                    <span
+                      key={tipe}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-medium text-slate-700"
+                    >
+                      {COA_TYPE_LABEL[tipe as keyof typeof COA_TYPE_LABEL] || tipe}
+                      <span className="font-mono font-bold text-indigo-700">{jumlah}</span>
+                    </span>
+                  ))}
+                {config.coa.length === 0 && (
+                  <span className="text-[11px] text-slate-500">Master COA masih kosong.</span>
+                )}
+              </div>
+            </div>
+          </SectionCard>
+        </div>
+
+        <div className="xl:col-span-2">
+          <SectionCard
+            title="Invoice Operasional"
+            subtitle="Tagihan penjualan dan pembelian terkait jurnal otomatis"
+            icon={<Building2 className="w-4 h-4" />}
+          >
+            <div className="space-y-3">
+              <div className="rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wide">
+                    Sales Invoice
+                  </span>
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                    {data.sales.count} dokumen
+                  </span>
+                </div>
+                <div className="mt-2 font-mono text-base font-bold text-emerald-950 tabular-nums">
+                  {formatCurrency(data.sales.totalIdr, 'IDR')}
+                </div>
+                <div className="mt-2 pt-2 border-t border-emerald-100 space-y-1 text-[10px] text-slate-600">
+                  <div className="flex justify-between gap-2">
+                    <span>Belum lunas</span>
+                    <span className="font-mono font-semibold tabular-nums">
+                      {formatCurrency(data.sales.unpaidIdr, 'IDR')}
+                    </span>
+                  </div>
+                  {data.sales.totalUsd > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span>Nilai USD</span>
+                      <span className="font-mono font-semibold tabular-nums">
+                        {formatCurrency(data.sales.totalUsd, 'USD')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold text-amber-700 uppercase tracking-wide">
+                    Purchase Invoice
+                  </span>
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                    {data.purchase.count} dokumen
+                  </span>
+                </div>
+                <div className="mt-2 font-mono text-base font-bold text-amber-950 tabular-nums">
+                  {formatCurrency(data.purchase.totalIdr, 'IDR')}
+                </div>
+                <div className="mt-2 pt-2 border-t border-amber-100 space-y-1 text-[10px] text-slate-600">
+                  <div className="flex justify-between gap-2">
+                    <span>Belum lunas</span>
+                    <span className="font-mono font-semibold tabular-nums">
+                      {formatCurrency(data.purchase.unpaidIdr, 'IDR')}
+                    </span>
+                  </div>
+                  {data.purchase.totalUsd > 0 && (
+                    <div className="flex justify-between gap-2">
+                      <span>Nilai USD</span>
+                      <span className="font-mono font-semibold tabular-nums">
+                        {formatCurrency(data.purchase.totalUsd, 'USD')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-900 text-white p-4">
+                <div className="text-[11px] font-semibold text-slate-300 uppercase tracking-wide">
+                  Total Jurnal Terbentuk
+                </div>
+                <div className="mt-2 font-mono text-base font-bold tabular-nums">
+                  {counts.journalsTotal} jurnal
+                </div>
+                <div className="mt-2 pt-2 border-t border-white/10 text-[10px] text-slate-400 flex items-center justify-between gap-2">
+                  <span>Manual {counts.journalsManual}</span>
+                  <span>Otomatis {counts.journalsAuto}</span>
+                </div>
+              </div>
+            </div>
+          </SectionCard>
+        </div>
+      </div>
+
+      {/* ---------------------------------------------------------------- */}
+      {/* Modal Pengaturan Akses User (Super Admin)                         */}
+      {/* ---------------------------------------------------------------- */}
       {isSuperAdmin && accessModalOpen && (
         <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">

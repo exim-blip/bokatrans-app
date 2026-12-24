@@ -2828,14 +2828,13 @@ export default function App() {
 
               {activePage === 'dashboard_pembukuan' && canAccess('dashboard_pembukuan') && (
                 <AccountingDashboardView
-                  accounts={snapshot.accountingAccounts || []}
-                  entries={snapshot.accountingEntries || []}
+                  config={accountingConfig}
                   shipments={snapshot.shipments}
                   invoices={snapshot.invoices}
                   currentUser={currentUser}
                   users={users}
                   authToken={authToken}
-                  canOpenPembukuan={canAccess('pembukuan')}
+                  canOpenAccounting={accountingSheets.length > 0}
                   onNavigate={(p) => handleNavigate(p)}
                   onUsersUpdated={setUsers}
                 />

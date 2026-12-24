@@ -589,7 +589,14 @@ const NeracaLajurSheet: React.FC<{ config: AccountingConfig; journals: import('.
     [rows]
   );
 
-  const seimbang = Math.abs(totals.neracaDebit - totals.neracaKredit) < 0.01;
+  // Saldo laba/rugi belum masuk ke kolom neraca. Kolom neraca seimbang setelah
+  // laba bersih dipindahkan ke ekuitas (jurnal penutup), sehingga:
+  //   neracaDebit - neracaKredit == labaRugiKredit - labaRugiDebit
+  const labaRugiBersih = totals.labaRugiKredit - totals.labaRugiDebit;
+  const selisihNeraca = totals.neracaDebit - totals.neracaKredit - labaRugiBersih;
+  const seimbang = Math.abs(selisihNeraca) < 0.01;
+  const neracaDebitSetelahPenutup = totals.neracaDebit + Math.max(0, -labaRugiBersih);
+  const neracaKreditSetelahPenutup = totals.neracaKredit + Math.max(0, labaRugiBersih);
 
   function handleExport() {
     exportCsv(
@@ -642,9 +649,9 @@ const NeracaLajurSheet: React.FC<{ config: AccountingConfig; journals: import('.
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <StatCard label="Laba Bersih (komersial)" value={formatRupiah(report.labaBersih)} tone={report.labaBersih >= 0 ? 'emerald' : 'rose'} />
-        <StatCard label="Total Neraca Debit" value={formatRupiah(totals.neracaDebit)} tone="blue" />
-        <StatCard label="Total Neraca Kredit" value={formatRupiah(totals.neracaKredit)} tone="amber" />
-        <StatCard label="Status Keseimbangan" value={seimbang ? 'SEIMBANG' : 'TIDAK SEIMBANG'} tone={seimbang ? 'emerald' : 'rose'} hint={`Selisih ${formatNumber(totals.neracaDebit - totals.neracaKredit)}`} />
+        <StatCard label="Total Neraca Debit" value={formatRupiah(neracaDebitSetelahPenutup)} tone="blue" hint="Setelah jurnal penutup" />
+        <StatCard label="Total Neraca Kredit" value={formatRupiah(neracaKreditSetelahPenutup)} tone="amber" hint="Setelah jurnal penutup" />
+        <StatCard label="Status Keseimbangan" value={seimbang ? 'SEIMBANG' : 'TIDAK SEIMBANG'} tone={seimbang ? 'emerald' : 'rose'} hint={`Selisih ${formatNumber(selisihNeraca)}`} />
       </div>
 
       <SectionCard title="Kertas Kerja Neraca Lajur" subtitle={periodLabel(dari, sampai)}>
@@ -705,6 +712,32 @@ const NeracaLajurSheet: React.FC<{ config: AccountingConfig; journals: import('.
               <Td align="right" className="tabular-nums border-l border-slate-700">{formatNumber(totals.neracaDebit)}</Td>
               <Td align="right" className="tabular-nums">{formatNumber(totals.neracaKredit)}</Td>
             </tr>
+            <tr className="bg-slate-800 text-slate-100 font-medium">
+              <Td colSpan={2} className="text-[11px]">Laba (Rugi) Bersih — jurnal penutup</Td>
+              <Td align="right" className="border-l border-slate-700" />
+              <Td align="right" />
+              <Td align="right" className="border-l border-slate-700" />
+              <Td align="right" />
+              <Td align="right" className="border-l border-slate-700" />
+              <Td align="right" />
+              <Td align="right" className="border-l border-slate-700" />
+              <Td align="right" />
+              <Td align="right" className="tabular-nums border-l border-slate-700">{labaRugiBersih < 0 ? formatNumber(-labaRugiBersih) : ''}</Td>
+              <Td align="right" className="tabular-nums">{labaRugiBersih > 0 ? formatNumber(labaRugiBersih) : ''}</Td>
+            </tr>
+            <tr className="bg-emerald-900 text-white">
+              <Td colSpan={2} className="text-[11px] uppercase tracking-wide">Total setelah penutup</Td>
+              <Td align="right" className="border-l border-emerald-700" />
+              <Td align="right" />
+              <Td align="right" className="border-l border-emerald-700" />
+              <Td align="right" />
+              <Td align="right" className="border-l border-emerald-700" />
+              <Td align="right" />
+              <Td align="right" className="border-l border-emerald-700" />
+              <Td align="right" />
+              <Td align="right" className="tabular-nums border-l border-emerald-700">{formatNumber(neracaDebitSetelahPenutup)}</Td>
+              <Td align="right" className="tabular-nums">{formatNumber(neracaKreditSetelahPenutup)}</Td>
+            </tr>
           </tfoot>
         </table>
       </SectionCard>
@@ -730,16 +763,16 @@ const LabaRugiSheet: React.FC<{ config: AccountingConfig; journals: import('../.
     const push = (label: string, value: number) => rows.push([label, value]);
     for (const l of report.pendapatan) push(`${l.coaKode} ${l.coaNama}`, l.nominal);
     push('TOTAL PENDAPATAN', report.totalPendapatan);
-    for (const l of report.hpp) push(`${l.coaKode} ${l.coaNama}`, -l.nominal);
-    push('TOTAL HPP', -report.totalHpp);
+    for (const l of report.hpp) push(`${l.coaKode} ${l.coaNama}`, l.nominal);
+    push('TOTAL HPP', report.totalHpp);
     push('LABA KOTOR', report.labaKotor);
-    for (const l of report.biaya) push(`${l.coaKode} ${l.coaNama}`, -l.nominal);
-    push('TOTAL BIAYA OPERASIONAL', -report.totalBiaya);
+    for (const l of report.biaya) push(`${l.coaKode} ${l.coaNama}`, l.nominal);
+    push('TOTAL BIAYA OPERASIONAL', report.totalBiaya);
     push('LABA OPERASIONAL', report.labaOperasional);
     for (const l of report.pendapatanLain) push(`${l.coaKode} ${l.coaNama}`, l.nominal);
     push('TOTAL PENDAPATAN LAIN', report.totalPendapatanLain);
-    for (const l of report.biayaLain) push(`${l.coaKode} ${l.coaNama}`, -l.nominal);
-    push('TOTAL BIAYA LAIN', -report.totalBiayaLain);
+    for (const l of report.biayaLain) push(`${l.coaKode} ${l.coaNama}`, l.nominal);
+    push('TOTAL BIAYA LAIN', report.totalBiayaLain);
     push('LABA SEBELUM PAJAK', report.labaSebelumPajak);
     push(`ESTIMASI PPh BADAN (${config.fiscal?.tarifPphBadan ?? 22}%)`, -report.estimasiPph);
     push('LABA SETELAH PAJAK', report.labaSetelahPajak);
@@ -854,6 +887,16 @@ const NeracaSheet: React.FC<{ config: AccountingConfig; journals: import('../../
   setSampai,
 }) => {
   const report = useMemo(() => buildNeraca(journals, config), [journals, config]);
+  const saldoAwalTidakSeimbang = useMemo(() => {
+    const coa = config.coa;
+    const debit = coa
+      .filter((a) => a.saldoNormal === 'DEBIT')
+      .reduce((s, a) => s + (Number(a.saldoAwal) || 0), 0);
+    const kredit = coa
+      .filter((a) => a.saldoNormal === 'KREDIT')
+      .reduce((s, a) => s + (Number(a.saldoAwal) || 0), 0);
+    return debit - kredit;
+  }, [config.coa]);
 
   function handleExport() {
     const rows: (string | number)[][] = [];
@@ -929,7 +972,13 @@ const NeracaSheet: React.FC<{ config: AccountingConfig; journals: import('../../
           label="Selisih (harus 0)"
           value={formatRupiah(report.selisih)}
           tone={Math.abs(report.selisih) < 0.01 ? 'emerald' : 'rose'}
-          hint={Math.abs(report.selisih) < 0.01 ? 'Neraca seimbang' : 'Periksa jurnal belum seimbang'}
+          hint={
+            Math.abs(report.selisih) < 0.01
+              ? 'Neraca seimbang'
+              : Math.abs(report.selisih - saldoAwalTidakSeimbang) < 0.01
+                ? 'Neraca seimbang; selisih berasal dari saldo awal COA yang tidak balance'
+                : 'Periksa jurnal belum seimbang'
+          }
         />
       </div>
 
