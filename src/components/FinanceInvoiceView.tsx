@@ -226,7 +226,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
       className={
         isPrint
           ? 'hidden print-only print-a4-sheet print-a4-invoice text-[11px] text-slate-900 space-y-3.5'
-          : 'bg-white border border-slate-200 rounded-xl p-6 text-xs space-y-4'
+          : 'invoice-doc-frame rounded-xl text-xs space-y-4'
       }
       style={
         isPrint
@@ -786,8 +786,8 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       return;
     }
 
-    // Tinggi area cetak yang tersedia: A4 (297mm) − margin @page (2×10mm) − padding 2,5cm (2×15mm)
-    const availableHeight = ((297 - 20 - 30) * 96) / 25.4;
+    // Tinggi area cetak yang tersedia: A4 (297mm) − margin @page (2×10mm) − padding bingkai (2×10mm)
+    const availableHeight = ((297 - 20 - 20) * 96) / 25.4;
     const contentHeight = sheet.getBoundingClientRect().height;
     const scale =
       contentHeight > 0 ? Math.min(1, availableHeight / contentHeight) : 1;

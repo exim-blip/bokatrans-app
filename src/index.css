@@ -69,6 +69,14 @@
   animation-play-state: paused;
 }
 
+/* Bingkai dokumen invoice: garis pada seluruh sisi luar dengan jarak 1 cm dari isi konten */
+.invoice-doc-frame {
+  border: 1px solid rgb(148 163 184);
+  padding: 10mm;
+  box-sizing: border-box;
+  background-color: #ffffff;
+}
+
 /* Print Styles for A4 containing 2x A5 Surat Jalan or A4 Invoice */
 @media print {
   @page {
@@ -108,10 +116,11 @@
     break-inside: avoid;
   }
 
-  /* Invoice: margin tiap tepi 2,5 cm (10mm @page + 15mm padding) */
+  /* Invoice: bingkai dokumen 1 cm dari isi konten (10mm @page + 10mm padding bingkai) */
   .print-a4-invoice {
     width: 190mm !important;
-    padding: 15mm !important;
+    padding: 10mm !important;
+    border: 1px solid rgb(148 163 184) !important;
     box-sizing: border-box !important;
   }
 
