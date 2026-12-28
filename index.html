@@ -20,6 +20,91 @@
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased selection:bg-blue-100 selection:text-blue-900">
     <div id="root"></div>
+    <script>
+      // Boot guard: bundle utama dimuat sebagai modul, jadi kegagalan unduh/parse
+      // hanya memunculkan layar putih tanpa pesan. Skrip inline ini selalu jalan
+      // lebih dulu, menampilkan pesan bila bundel gagal, dan mencoba sekali lagi
+      // dengan URL anti-cache (query pada tag script, bukan pada halaman).
+      (function () {
+        var RELOAD_FLAG = 'bokatrans-boot-retry';
+        window.__bokatransBooted = false;
+
+        function panel(message) {
+          var root = document.getElementById('root');
+          if (!root || root.firstElementChild) return;
+          root.innerHTML =
+            '<main style="min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:#020617;color:#f1f5f9;font-family:system-ui,sans-serif">' +
+            '<section style="width:100%;max-width:32rem;border:1px solid #7f1d1d;border-radius:12px;background:#0f172a;padding:24px">' +
+            '<h1 style="font-size:1.05rem;font-weight:700;margin:0">Aplikasi gagal dimuat</h1>' +
+            '<p style="margin:8px 0 0;font-size:.875rem;color:#cbd5e1">' +
+            message +
+            '</p>' +
+            '<button type="button" style="margin-top:20px;border:0;border-radius:8px;background:#2563eb;color:#fff;font-size:.875rem;font-weight:600;padding:10px 16px;cursor:pointer" ' +
+            "onclick=\"location.reload()\">Muat Ulang Aplikasi</button>" +
+            '</section></main>';
+        }
+
+        function usedRetry() {
+          try {
+            return sessionStorage.getItem(RELOAD_FLAG) === '1';
+          } catch (err) {
+            return false;
+          }
+        }
+
+        function markRetry() {
+          try {
+            sessionStorage.setItem(RELOAD_FLAG, '1');
+          } catch (err) {
+            /* sessionStorage bisa tidak tersedia; tetap coba sekali. */
+          }
+        }
+
+        function retry() {
+          if (window.__bokatransBooted) return;
+          if (usedRetry()) {
+            panel('Berkas aplikasi tidak dapat diunduh dengan lengkap. Hubungi administrator atau bersihkan cache peramban.');
+            return;
+          }
+          markRetry();
+
+          var current = document.querySelector('script[type="module"][src]');
+          if (!current) {
+            panel('Berkas aplikasi tidak dapat dimuat. Muat ulang halaman.');
+            return;
+          }
+          var next = document.createElement('script');
+          next.type = 'module';
+          next.crossOrigin = 'anonymous';
+          next.src = current.getAttribute('src').split('?')[0] + '?_boot=' + Date.now();
+          current.remove();
+          document.head.appendChild(next);
+        }
+
+        window.__bokatransBootFailed = retry;
+
+        window.addEventListener(
+          'error',
+          function (event) {
+            if (window.__bokatransBooted) return;
+            var target = event && event.target;
+            if (target && target !== window && target.tagName === 'SCRIPT') retry();
+          },
+          true
+        );
+
+        window.addEventListener('vite:preloadError', function (event) {
+          if (event && typeof event.preventDefault === 'function') event.preventDefault();
+          panel('Sebagian berkas aplikasi gagal diunduh. Muat ulang halaman untuk mencoba lagi.');
+        });
+
+        window.addEventListener('load', function () {
+          setTimeout(function () {
+            if (!window.__bokatransBooted) retry();
+          }, 3000);
+        });
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

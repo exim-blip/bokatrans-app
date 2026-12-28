@@ -3,6 +3,20 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
 
+declare global {
+  interface Window {
+    __bokatransBooted?: boolean;
+    __bokatransBootFailed?: () => void;
+  }
+}
+
+window.__bokatransBooted = true;
+try {
+  sessionStorage.removeItem('bokatrans-boot-retry');
+} catch {
+  /* sessionStorage bisa tidak tersedia; tidak masalah. */
+}
+
 interface AppErrorBoundaryProps {
   children: React.ReactNode;
 }
