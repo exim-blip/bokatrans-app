@@ -136,8 +136,12 @@ const SuratJalanA5Copy: React.FC<{
                 <span className="font-mono font-semibold text-right">{data.party || '-'}</span>
               </div>
               <div className="col-span-2 flex justify-between gap-1 border-t border-slate-200 pt-0.5 mt-0.5">
-                <span className="text-slate-500">No. AJU:</span>
-                <span className="text-slate-500">No. Polisi Truck:</span>
+                <div>
+                    <span className="text-slate-500">No. AJU:</span>
+                </div>
+                <div>
+                    <span className="text-slate-500">No. Polisi Truck:</span>
+                </div>
                 <span className="font-mono font-bold text-right">{data.noPolisiTruck || '-'}</span>
               </div>
             </div>
