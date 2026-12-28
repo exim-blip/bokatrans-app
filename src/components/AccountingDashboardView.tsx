@@ -62,51 +62,6 @@ interface UserAccessDraft {
 
 type Tone = 'emerald' | 'rose' | 'indigo' | 'teal' | 'amber' | 'sky' | 'violet';
 
-const TONE: Record<Tone, { card: string; icon: string; value: string; accent: string }> = {
-  emerald: {
-    card: 'from-emerald-500/10 via-white to-white border-emerald-200/80 border-t-emerald-500',
-    icon: 'bg-emerald-100 text-emerald-700',
-    value: 'text-emerald-950',
-    accent: 'text-emerald-700',
-  },
-  rose: {
-    card: 'from-rose-500/10 via-white to-white border-rose-200/80 border-t-rose-500',
-    icon: 'bg-rose-100 text-rose-700',
-    value: 'text-rose-950',
-    accent: 'text-rose-700',
-  },
-  indigo: {
-    card: 'from-indigo-500/10 via-white to-white border-indigo-200/80 border-t-indigo-500',
-    icon: 'bg-indigo-100 text-indigo-700',
-    value: 'text-indigo-950',
-    accent: 'text-indigo-700',
-  },
-  teal: {
-    card: 'from-teal-500/10 via-white to-white border-teal-200/80 border-t-teal-500',
-    icon: 'bg-teal-100 text-teal-700',
-    value: 'text-teal-950',
-    accent: 'text-teal-700',
-  },
-  amber: {
-    card: 'from-amber-500/10 via-white to-white border-amber-200/80 border-t-amber-500',
-    icon: 'bg-amber-100 text-amber-700',
-    value: 'text-amber-950',
-    accent: 'text-amber-700',
-  },
-  sky: {
-    card: 'from-sky-500/10 via-white to-white border-sky-200/80 border-t-sky-500',
-    icon: 'bg-sky-100 text-sky-700',
-    value: 'text-sky-950',
-    accent: 'text-sky-700',
-  },
-  violet: {
-    card: 'from-violet-500/10 via-white to-white border-violet-200/80 border-t-violet-500',
-    icon: 'bg-violet-100 text-violet-700',
-    value: 'text-violet-950',
-    accent: 'text-violet-700',
-  },
-};
-
 function StatCard({
   label,
   value,
@@ -124,29 +79,24 @@ function StatCard({
   tone: Tone;
   valueClassName?: string;
 }) {
-  const s = TONE[tone];
   return (
-    <div
-      className={`bg-gradient-to-br ${s.card} border border-t-4 rounded-xl p-5 shadow-sm flex flex-col justify-between`}
-    >
+    <div data-tone={tone} className="dash-kpi dash-card-hover p-5 flex flex-col justify-between">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-slate-600">{label}</span>
-        <div className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${s.icon}`}>
-          {icon}
-        </div>
+        <div className="dash-icon dash-icon-bg dash-icon-fg w-9 h-9 shrink-0">{icon}</div>
       </div>
       <div className="mt-4">
         <div
           className={`font-mono text-2xl xl:text-[26px] font-bold tracking-tight tabular-nums ${
-            valueClassName || s.value
+            valueClassName || 'dash-accent'
           }`}
         >
           {value}
         </div>
-        <div className="mt-2 pt-2.5 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between gap-2">
+        <div className="mt-2 pt-2.5 border-t border-slate-200/70 text-[11px] text-slate-500 flex items-center justify-between gap-2">
           <span>{caption}</span>
           {captionValue ? (
-            <span className={`font-mono font-semibold tabular-nums ${s.accent}`}>{captionValue}</span>
+            <span className="font-mono font-semibold tabular-nums text-slate-800">{captionValue}</span>
           ) : null}
         </div>
       </div>
@@ -159,19 +109,21 @@ function SectionCard({
   subtitle,
   icon,
   action,
+  tone = 'indigo',
   children,
 }: {
   title: string;
   subtitle: string;
   icon: React.ReactNode;
   action?: React.ReactNode;
+  tone?: Tone;
   children: React.ReactNode;
 }) {
   return (
-    <section className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-      <header className="px-5 py-4 border-b border-slate-100 flex items-start justify-between gap-3 bg-gradient-to-r from-slate-50 to-white">
+    <section className="dash-card overflow-hidden">
+      <header className="dash-panel-header px-5 py-4 flex items-start justify-between gap-3">
         <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+          <div data-tone={tone} className="dash-icon dash-icon-bg dash-icon-fg w-9 h-9 shrink-0">
             {icon}
           </div>
           <div>
@@ -416,11 +368,11 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
       {/* ---------------------------------------------------------------- */}
       {/* Header band                                                       */}
       {/* ---------------------------------------------------------------- */}
-      <div className="relative isolate overflow-hidden bg-gradient-to-br from-indigo-950 via-violet-900 to-emerald-900 text-white rounded-2xl p-6 lg:p-7 border border-indigo-900/70 shadow-lg flex flex-col xl:flex-row xl:items-center justify-between gap-5">
-        <div aria-hidden="true" className="absolute -right-16 -top-24 h-72 w-72 rounded-full bg-violet-400/20 blur-3xl" />
-        <div aria-hidden="true" className="absolute right-1/3 -bottom-28 h-56 w-56 rounded-full bg-emerald-400/15 blur-3xl" />
+      <div className="dash-hero relative isolate overflow-hidden text-white rounded-2xl p-6 lg:p-7 border border-slate-900 shadow-lg flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+        <div aria-hidden="true" className="absolute -right-16 -top-24 h-72 w-72 rounded-full bg-violet-500/25 blur-3xl" />
+        <div aria-hidden="true" className="absolute right-1/3 -bottom-28 h-56 w-56 rounded-full bg-emerald-500/20 blur-3xl" />
         <div className="relative z-10 space-y-1.5">
-          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-200/80 inline-flex items-center gap-2">
+          <div className="text-xs font-semibold uppercase tracking-[0.16em] text-violet-200 inline-flex items-center gap-2">
             <Sparkles className="w-3.5 h-3.5" />
             Ringkasan Modul Accounting — Laba Rugi, Neraca, Kas &amp; Bank, Piutang/Hutang
           </div>
@@ -428,17 +380,17 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             Dashboard Accounting
           </h1>
           <div className="flex flex-wrap items-center gap-2 text-[11px] pt-1.5">
-            <span className="rounded-full border border-white/10 bg-white/10 px-2.5 py-1 text-slate-100">
+            <span className="dash-hero-chip rounded-full px-2.5 py-1">
               Periode {periodLabel}
             </span>
-            <span className="rounded-full border border-violet-300/20 bg-violet-400/10 px-2.5 py-1 font-mono text-violet-100">
+            <span className="dash-hero-chip rounded-full px-2.5 py-1 font-mono">
               {data.periodJournals.length} Jurnal
             </span>
-            <span className="rounded-full border border-emerald-300/20 bg-emerald-400/10 px-2.5 py-1 font-mono text-emerald-100">
+            <span className="dash-hero-chip rounded-full px-2.5 py-1 font-mono">
               Kas &amp; Bank {formatCurrency(data.totalKasBank, 'IDR')}
             </span>
             {isSuperAdmin && (
-              <span className="rounded-full border border-blue-300/20 bg-blue-400/10 px-2.5 py-1 font-medium text-blue-100">
+              <span className="dash-hero-chip rounded-full px-2.5 py-1 font-medium">
                 Akses Accounting: {authorizedUserCount} user terpilih + Super Admin
               </span>
             )}
@@ -450,7 +402,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             aria-label="Filter Bulan Accounting"
             value={selectedMonth}
             onChange={(e) => setSelectedMonth(e.target.value)}
-            className="bg-slate-900/70 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs font-medium text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-400 cursor-pointer"
+            className="bg-slate-900/80 border border-white/20 rounded-lg px-3.5 py-2.5 text-xs font-medium text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-400 cursor-pointer"
           >
             <option value="ALL">Semua Bulan</option>
             {INDONESIAN_MONTHS.map((m) => (
@@ -464,7 +416,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             aria-label="Filter Tahun Accounting"
             value={selectedYear}
             onChange={(e) => setSelectedYear(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
-            className="bg-slate-900/70 border border-white/15 rounded-lg px-3.5 py-2.5 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-violet-400 cursor-pointer"
+            className="bg-violet-600 border border-violet-400/70 rounded-lg px-3.5 py-2.5 text-xs font-semibold text-white focus:outline-none focus:ring-2 focus:ring-violet-300 cursor-pointer"
           >
             {availableYears.map((y) => (
               <option key={y} value={y}>
@@ -478,7 +430,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             <button
               type="button"
               onClick={() => onNavigate('acc_coa')}
-              className="bg-violet-600 hover:bg-violet-500 text-white px-4 py-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              className="bg-violet-600 hover:bg-violet-500 text-white px-4 py-2.5 rounded-lg text-xs font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors"
             >
               <BookOpen className="w-3.5 h-3.5" />
               <span>Buka Modul Accounting</span>
@@ -489,7 +441,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             <button
               type="button"
               onClick={openAccessModal}
-              className="bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+              className="bg-amber-400 hover:bg-amber-300 text-slate-950 px-4 py-2.5 rounded-lg text-xs font-bold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap transition-colors"
             >
               <UserCog className="w-4 h-4" />
               <span>Pengaturan Akses User</span>
@@ -580,6 +532,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
           title="Laporan Laba Rugi (Komersial)"
           subtitle={`Akumulasi periode ${periodLabel}`}
           icon={<TrendingUp className="w-4 h-4" />}
+          tone="emerald"
           action={sheetAction('acc_laba_rugi')}
         >
           <div className="space-y-2.5 text-xs">
@@ -596,23 +549,24 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             ].map((row) => (
               <div
                 key={row.label}
+                data-tone="indigo"
                 className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 ${
                   row.strong
-                    ? 'bg-gradient-to-r from-indigo-50 to-white border border-indigo-100 font-semibold text-slate-900'
+                    ? 'bg-indigo-50/80 border border-indigo-200 font-semibold text-slate-900 border-l-4'
                     : 'text-slate-600'
                 }`}
               >
                 <span>{row.label}</span>
                 <span
                   className={`font-mono tabular-nums ${
-                    row.value < 0 ? 'text-rose-600' : row.strong ? 'text-indigo-800' : 'text-slate-800'
+                    row.value < 0 ? 'text-rose-700' : row.strong ? 'text-indigo-900 font-bold' : 'text-slate-800'
                   }`}
                 >
                   {formatSigned(row.value)}
                 </span>
               </div>
             ))}
-            <div className="flex items-center justify-between gap-3 rounded-xl px-4 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold">
+            <div className="flex items-center justify-between gap-3 rounded-xl px-4 py-3 bg-gradient-to-r from-emerald-700 to-teal-700 text-white font-bold shadow-sm">
               <span className="text-xs">Laba Bersih Setelah Pajak</span>
               <span className="font-mono tabular-nums text-sm">
                 {formatCurrency(labaBersih, 'IDR')}
@@ -625,15 +579,16 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
           title="Posisi Neraca"
           subtitle={`Aset, kewajiban & ekuitas per ${periodLabel}`}
           icon={<Scale className="w-4 h-4" />}
+          tone="indigo"
           action={sheetAction('acc_neraca')}
         >
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-4">
-              <div className="text-[11px] font-semibold text-sky-700 uppercase tracking-wide">Total Aset</div>
-              <div className="mt-2 font-mono text-lg font-bold text-sky-950 tabular-nums">
+            <div data-tone="sky" className="dash-kpi border-l-4 p-4">
+              <div className="text-[11px] font-semibold dash-accent uppercase tracking-wide">Total Aset</div>
+              <div className="mt-2 font-mono text-lg font-bold text-slate-900 tabular-nums">
                 {formatCurrency(neraca.totalAset, 'IDR')}
               </div>
-              <div className="mt-2 pt-2 border-t border-sky-100 text-[10px] text-slate-500 space-y-0.5">
+              <div className="mt-2 pt-2 border-t border-slate-200/70 text-[10px] text-slate-500 space-y-0.5">
                 <div className="flex justify-between gap-2">
                   <span>Aset lancar</span>
                   <span className="font-mono tabular-nums">{formatCurrency(neraca.asetLancar.total, 'IDR')}</span>
@@ -645,23 +600,23 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
               </div>
             </div>
 
-            <div className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4">
-              <div className="text-[11px] font-semibold text-amber-700 uppercase tracking-wide">Kewajiban</div>
-              <div className="mt-2 font-mono text-lg font-bold text-amber-950 tabular-nums">
+            <div data-tone="amber" className="dash-kpi border-l-4 p-4">
+              <div className="text-[11px] font-semibold dash-accent uppercase tracking-wide">Kewajiban</div>
+              <div className="mt-2 font-mono text-lg font-bold text-slate-900 tabular-nums">
                 {formatCurrency(neraca.totalKewajiban, 'IDR')}
               </div>
-              <div className="mt-2 pt-2 border-t border-amber-100 text-[10px] text-slate-500 flex justify-between gap-2">
+              <div className="mt-2 pt-2 border-t border-slate-200/70 text-[10px] text-slate-500 flex justify-between gap-2">
                 <span>Jumlah akun</span>
                 <span className="font-mono tabular-nums">{neraca.kewajiban.lines.length}</span>
               </div>
             </div>
 
-            <div className="rounded-xl border border-violet-200 bg-gradient-to-br from-violet-50 to-white p-4">
-              <div className="text-[11px] font-semibold text-violet-700 uppercase tracking-wide">Ekuitas</div>
-              <div className="mt-2 font-mono text-lg font-bold text-violet-950 tabular-nums">
+            <div data-tone="violet" className="dash-kpi border-l-4 p-4">
+              <div className="text-[11px] font-semibold dash-accent uppercase tracking-wide">Ekuitas</div>
+              <div className="mt-2 font-mono text-lg font-bold text-slate-900 tabular-nums">
                 {formatCurrency(neraca.totalEkuitas, 'IDR')}
               </div>
-              <div className="mt-2 pt-2 border-t border-violet-100 text-[10px] text-slate-500 flex justify-between gap-2">
+              <div className="mt-2 pt-2 border-t border-slate-200/70 text-[10px] text-slate-500 flex justify-between gap-2">
                 <span>Laba berjalan</span>
                 <span className="font-mono tabular-nums">{formatCurrency(neraca.labaBerjalan, 'IDR')}</span>
               </div>
@@ -669,22 +624,17 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
           </div>
 
           <div className="mt-4 space-y-2 text-xs">
-            <div className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 bg-slate-50 border border-slate-100">
-              <span className="text-slate-600">Total Kewajiban + Ekuitas</span>
-              <span className="font-mono font-semibold text-slate-900 tabular-nums">
+            <div className="flex items-center justify-between gap-3 rounded-lg px-3 py-2 bg-slate-100 border border-slate-200">
+              <span className="text-slate-700 font-medium">Total Kewajiban + Ekuitas</span>
+              <span className="font-mono font-bold text-slate-900 tabular-nums">
                 {formatCurrency(neraca.totalKewajibanEkuitas, 'IDR')}
               </span>
             </div>
             <div
-              className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 border ${
-                neracaSeimbang
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
-                  : selisihDariSaldoAwal
-                    ? 'bg-amber-50 border-amber-200 text-amber-800'
-                    : 'bg-rose-50 border-rose-200 text-rose-800'
-              }`}
+              data-tone={neracaSeimbang ? 'emerald' : selisihDariSaldoAwal ? 'amber' : 'rose'}
+              className="dash-status flex items-center justify-between gap-3 px-3 py-2 text-xs"
             >
-              <span className="font-semibold inline-flex items-center gap-1.5">
+              <span className="font-semibold inline-flex items-center gap-1.5 dash-accent">
                 {neracaSeimbang ? (
                   <>
                     <Check className="w-3.5 h-3.5" /> Neraca seimbang
@@ -695,7 +645,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                   'Selisih neraca'
                 )}
               </span>
-              <span className="font-mono font-semibold tabular-nums">
+              <span className="font-mono font-semibold tabular-nums text-slate-900">
                 {formatCurrency(neraca.selisih, 'IDR')}
               </span>
             </div>
@@ -712,18 +662,19 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             title="Posisi Kas & Bank per Akun COA"
             subtitle="Saldo berjalan seluruh jurnal (all-time)"
             icon={<Banknote className="w-4 h-4" />}
+            tone="teal"
             action={sheetAction('acc_kas_bank')}
           >
             <div className="grid grid-cols-2 gap-3 mb-4">
-              <div className="rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-3.5">
-                <div className="text-[11px] font-semibold text-emerald-700">Kas</div>
-                <div className="mt-1.5 font-mono text-base font-bold text-emerald-950 tabular-nums">
+              <div data-tone="emerald" className="dash-kpi border-l-4 p-3.5">
+                <div className="text-[11px] font-semibold dash-accent">Kas</div>
+                <div className="mt-1.5 font-mono text-base font-bold text-slate-900 tabular-nums">
                   {formatCurrency(data.totalKas, 'IDR')}
                 </div>
               </div>
-              <div className="rounded-xl border border-sky-200 bg-gradient-to-br from-sky-50 to-white p-3.5">
-                <div className="text-[11px] font-semibold text-sky-700">Bank</div>
-                <div className="mt-1.5 font-mono text-base font-bold text-sky-950 tabular-nums">
+              <div data-tone="sky" className="dash-kpi border-l-4 p-3.5">
+                <div className="text-[11px] font-semibold dash-accent">Bank</div>
+                <div className="mt-1.5 font-mono text-base font-bold text-slate-900 tabular-nums">
                   {formatCurrency(data.totalBank, 'IDR')}
                 </div>
               </div>
@@ -732,9 +683,9 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             {data.kasBank.length === 0 ? (
               <EmptyRow text="Belum ada akun kas & bank aktif pada Master COA." />
             ) : (
-              <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
+              <div className="divide-y divide-slate-200 border border-slate-200 rounded-lg overflow-hidden">
                 {data.kasBank.map((row) => (
-                  <div key={row.kode} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-slate-50">
+                  <div key={row.kode} className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-sky-50 transition-colors">
                     <div className="min-w-0">
                       <div className="text-xs font-semibold text-slate-900 truncate">{row.nama}</div>
                       <div className="font-mono text-[10px] text-slate-500">
@@ -743,14 +694,14 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                     </div>
                     <span
                       className={`font-mono text-xs font-bold tabular-nums shrink-0 ${
-                        row.saldo < 0 ? 'text-rose-600' : 'text-slate-900'
+                        row.saldo < 0 ? 'text-rose-700' : 'text-slate-900'
                       }`}
                     >
                       {formatCurrency(row.saldo, 'IDR')}
                     </span>
                   </div>
                 ))}
-                <div className="flex items-center justify-between gap-3 px-3.5 py-3 bg-slate-900 text-white">
+                <div className="flex items-center justify-between gap-3 px-3.5 py-3 bg-gradient-to-r from-slate-900 to-slate-800 text-white">
                   <span className="text-xs font-semibold">Total Kas &amp; Bank</span>
                   <span className="font-mono text-xs font-bold tabular-nums">
                     {formatCurrency(data.totalKasBank, 'IDR')}
@@ -766,6 +717,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             title="Grafik Pendapatan & Beban Bulanan"
             subtitle={selectedYear === 'ALL' ? 'Seluruh periode' : `Tahun ${selectedYear}`}
             icon={<Layers className="w-4 h-4" />}
+            tone="violet"
           >
             <div className="flex items-center gap-4 mb-4 text-[11px] text-slate-600">
               <span className="inline-flex items-center gap-1.5">
@@ -815,29 +767,29 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             </div>
 
             <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-              <div className="rounded-lg border border-emerald-100 bg-emerald-50/60 px-3 py-2.5">
-                <div className="text-[10px] font-semibold text-emerald-700 uppercase">Pendapatan Setahun</div>
-                <div className="font-mono font-bold text-emerald-950 tabular-nums mt-1">
+              <div data-tone="emerald" className="dash-kpi border-l-4 px-3 py-2.5">
+                <div className="text-[10px] font-semibold dash-accent uppercase">Pendapatan Setahun</div>
+                <div className="font-mono font-bold text-slate-900 tabular-nums mt-1">
                   {formatCurrency(
                     round2(data.monthly.reduce((s, m) => s + m.pendapatan, 0)),
                     'IDR'
                   )}
                 </div>
               </div>
-              <div className="rounded-lg border border-rose-100 bg-rose-50/60 px-3 py-2.5">
-                <div className="text-[10px] font-semibold text-rose-700 uppercase">Beban Setahun</div>
-                <div className="font-mono font-bold text-rose-950 tabular-nums mt-1">
+              <div data-tone="rose" className="dash-kpi border-l-4 px-3 py-2.5">
+                <div className="text-[10px] font-semibold dash-accent uppercase">Beban Setahun</div>
+                <div className="font-mono font-bold text-slate-900 tabular-nums mt-1">
                   {formatCurrency(round2(data.monthly.reduce((s, m) => s + m.beban, 0)), 'IDR')}
                 </div>
               </div>
-              <div className="rounded-lg border border-indigo-100 bg-indigo-50/60 px-3 py-2.5">
-                <div className="text-[10px] font-semibold text-indigo-700 uppercase">Laba Setahun</div>
-                <div className="font-mono font-bold text-indigo-950 tabular-nums mt-1">
+              <div data-tone="indigo" className="dash-kpi border-l-4 px-3 py-2.5">
+                <div className="text-[10px] font-semibold dash-accent uppercase">Laba Setahun</div>
+                <div className="font-mono font-bold text-slate-900 tabular-nums mt-1">
                   {formatCurrency(round2(data.monthly.reduce((s, m) => s + m.laba, 0)), 'IDR')}
                 </div>
               </div>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
-                <div className="text-[10px] font-semibold text-slate-600 uppercase">Total Jurnal</div>
+              <div data-tone="slate" className="dash-kpi border-l-4 px-3 py-2.5">
+                <div className="text-[10px] font-semibold dash-accent uppercase">Total Jurnal</div>
                 <div className="font-mono font-bold text-slate-900 tabular-nums mt-1">
                   {data.monthly.reduce((s, m) => s + m.count, 0)}
                 </div>
@@ -856,14 +808,15 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             title="Profitabilitas per No. Order (Job Costing)"
             subtitle={`Pendapatan vs beban order pada ${periodLabel}`}
             icon={<Receipt className="w-4 h-4" />}
+            tone="sky"
             action={sheetAction('acc_rekap_hpp')}
           >
             {data.orderProfitability.length === 0 ? (
               <EmptyRow text="Belum ada jurnal dengan nomor order pada periode ini." />
             ) : (
               <div className="overflow-x-auto -mx-1">
-                <table className="w-full text-xs text-left">
-                  <thead className="text-[10px] uppercase tracking-wide text-slate-500 border-b border-slate-200">
+                <table className="w-full text-xs text-left dash-table">
+                  <thead className="text-[10px] uppercase tracking-wide">
                     <tr>
                       <th className="px-2 py-2.5">No. Order</th>
                       <th className="px-2 py-2.5">Party / Status</th>
@@ -873,11 +826,11 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                       <th className="px-2 py-2.5 text-right">Margin</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody>
                     {data.orderProfitability.map((row) => {
                       const margin = row.pendapatan > 0 ? Math.round((row.laba / row.pendapatan) * 100) : 0;
                       return (
-                        <tr key={row.noOrder} className="hover:bg-slate-50">
+                        <tr key={row.noOrder}>
                           <td className="px-2 py-2.5 font-mono font-semibold text-slate-900 whitespace-nowrap">
                             {row.noOrder}
                           </td>
@@ -900,11 +853,8 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                           </td>
                           <td className="px-2 py-2.5 text-right">
                             <span
-                              className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-bold tabular-nums ${
-                                margin >= 0
-                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
-                              }`}
+                              data-tone={margin >= 0 ? 'emerald' : 'rose'}
+                              className="dash-badge tabular-nums"
                             >
                               {margin}%
                             </span>
@@ -924,6 +874,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             title="Jurnal Terbaru"
             subtitle={`${data.recentJournals.length} jurnal terakhir pada periode`}
             icon={<BookOpen className="w-4 h-4" />}
+            tone="violet"
             action={sheetAction('acc_jurnal_umum')}
           >
             {data.recentJournals.length === 0 ? (
@@ -936,7 +887,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                   return (
                     <li
                       key={j.id}
-                      className="rounded-xl border border-slate-200 bg-gradient-to-r from-slate-50 to-white p-3 hover:border-indigo-200 hover:shadow-sm transition"
+                      className="rounded-xl border border-slate-200 bg-gradient-to-r from-slate-50 to-white p-3 hover:border-indigo-300 hover:shadow-sm transition"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
@@ -944,11 +895,8 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                           <div className="text-[11px] text-slate-600 truncate">{j.uraian || '-'}</div>
                         </div>
                         <span
-                          className={`shrink-0 rounded-full px-2 py-0.5 text-[9px] font-bold uppercase ${
-                            manual
-                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
-                              : 'bg-sky-50 text-sky-700 border border-sky-200'
-                          }`}
+                          data-tone={manual ? 'amber' : 'sky'}
+                          className="dash-badge shrink-0 uppercase"
                         >
                           {manual ? 'Manual' : 'Otomatis'}
                         </span>
@@ -980,6 +928,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             title="Statistik Modul Accounting"
             subtitle="Jumlah data pada setiap komponen modul accounting"
             icon={<Layers className="w-4 h-4" />}
+            tone="indigo"
           >
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
               {[
@@ -1040,28 +989,28 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                   tone: counts.journalsUnbalanced > 0 ? ('rose' as Tone) : ('emerald' as Tone),
                 },
               ].map((item) => {
-                const s = TONE[item.tone];
                 const accessible = accountingSheets.some((sh) => sh.key === item.key);
                 return (
                   <button
                     key={item.label}
                     type="button"
                     disabled={!accessible}
+                    data-tone={item.tone}
                     onClick={() => accessible && onNavigate(item.key)}
                     title={accessible ? `Buka ${sheetTitle(item.key)}` : 'Tidak ada akses ke modul ini'}
-                    className={`text-left rounded-xl border border-t-4 p-3.5 bg-gradient-to-br ${s.card} transition ${
+                    className={`text-left dash-kpi p-3.5 transition ${
                       accessible
-                        ? 'cursor-pointer hover:shadow-md hover:-translate-y-0.5'
+                        ? 'dash-card-hover cursor-pointer'
                         : 'opacity-55 cursor-not-allowed'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-semibold text-slate-600">{item.label}</span>
-                      <span className={`w-7 h-7 rounded-lg flex items-center justify-center ${s.icon}`}>
+                      <span className="dash-icon dash-icon-bg dash-icon-fg w-7 h-7">
                         {item.icon}
                       </span>
                     </div>
-                    <div className={`mt-2.5 font-mono text-xl font-bold tabular-nums ${s.value}`}>
+                    <div className="mt-2.5 font-mono text-xl font-bold tabular-nums dash-accent">
                       {item.value}
                     </div>
                   </button>
@@ -1087,7 +1036,9 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                       className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white px-2.5 py-1 text-[10px] font-medium text-slate-700"
                     >
                       {COA_TYPE_LABEL[tipe as keyof typeof COA_TYPE_LABEL] || tipe}
-                      <span className="font-mono font-bold text-indigo-700">{jumlah}</span>
+                      <span data-tone="indigo" className="dash-badge font-mono">
+                        {jumlah}
+                      </span>
                     </span>
                   ))}
                 {config.coa.length === 0 && (
@@ -1103,24 +1054,25 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             title="Invoice Operasional"
             subtitle="Tagihan penjualan dan pembelian terkait jurnal otomatis"
             icon={<Building2 className="w-4 h-4" />}
+            tone="amber"
           >
             <div className="space-y-3">
-              <div className="rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4">
+              <div data-tone="emerald" className="dash-kpi border-l-4 p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-emerald-700 uppercase tracking-wide">
+                  <span className="text-[11px] font-semibold dash-accent uppercase tracking-wide">
                     Sales Invoice
                   </span>
-                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                  <span className="dash-badge">
                     {data.sales.count} dokumen
                   </span>
                 </div>
-                <div className="mt-2 font-mono text-base font-bold text-emerald-950 tabular-nums">
+                <div className="mt-2 font-mono text-base font-bold text-slate-900 tabular-nums">
                   {formatCurrency(data.sales.totalIdr, 'IDR')}
                 </div>
-                <div className="mt-2 pt-2 border-t border-emerald-100 space-y-1 text-[10px] text-slate-600">
+                <div className="mt-2 pt-2 border-t border-slate-200/70 space-y-1 text-[10px] text-slate-600">
                   <div className="flex justify-between gap-2">
                     <span>Belum lunas</span>
-                    <span className="font-mono font-semibold tabular-nums">
+                    <span className="font-mono font-semibold tabular-nums text-rose-700">
                       {formatCurrency(data.sales.unpaidIdr, 'IDR')}
                     </span>
                   </div>
@@ -1135,22 +1087,22 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                 </div>
               </div>
 
-              <div className="rounded-xl border border-amber-200 bg-gradient-to-br from-amber-50 to-white p-4">
+              <div data-tone="amber" className="dash-kpi border-l-4 p-4">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[11px] font-semibold text-amber-700 uppercase tracking-wide">
+                  <span className="text-[11px] font-semibold dash-accent uppercase tracking-wide">
                     Purchase Invoice
                   </span>
-                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                  <span className="dash-badge">
                     {data.purchase.count} dokumen
                   </span>
                 </div>
-                <div className="mt-2 font-mono text-base font-bold text-amber-950 tabular-nums">
+                <div className="mt-2 font-mono text-base font-bold text-slate-900 tabular-nums">
                   {formatCurrency(data.purchase.totalIdr, 'IDR')}
                 </div>
-                <div className="mt-2 pt-2 border-t border-amber-100 space-y-1 text-[10px] text-slate-600">
+                <div className="mt-2 pt-2 border-t border-slate-200/70 space-y-1 text-[10px] text-slate-600">
                   <div className="flex justify-between gap-2">
                     <span>Belum lunas</span>
-                    <span className="font-mono font-semibold tabular-nums">
+                    <span className="font-mono font-semibold tabular-nums text-rose-700">
                       {formatCurrency(data.purchase.unpaidIdr, 'IDR')}
                     </span>
                   </div>
@@ -1165,7 +1117,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 bg-slate-900 text-white p-4">
+              <div className="rounded-xl border border-slate-800 bg-gradient-to-br from-slate-900 to-slate-800 text-white p-4 shadow-sm">
                 <div className="text-[11px] font-semibold text-slate-300 uppercase tracking-wide">
                   Total Jurnal Terbentuk
                 </div>
@@ -1186,11 +1138,13 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
       {/* Modal Pengaturan Akses User (Super Admin)                         */}
       {/* ---------------------------------------------------------------- */}
       {isSuperAdmin && accessModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
-            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
-              <div className="flex items-center gap-2.5">
-                <ShieldCheck className="w-5 h-5 text-blue-800" />
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="dash-panel-header px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <span data-tone="indigo" className="dash-icon dash-icon-bg dash-icon-fg w-9 h-9 shrink-0">
+                  <ShieldCheck className="w-5 h-5" />
+                </span>
                 <div>
                   <h3 className="font-display text-base font-bold text-slate-900">
                     Pengaturan Akses User — Dashboard &amp; Modul Accounting
@@ -1235,8 +1189,8 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                 </div>
               ) : (
                 <div className="border border-slate-200 rounded-lg overflow-x-auto">
-                  <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold">
+                  <table className="w-full text-xs text-left dash-table">
+                    <thead>
                       <tr>
                         <th className="px-4 py-3">User &amp; Role</th>
                         <th className="px-3 py-3 text-center">Dashboard Accounting (Read)</th>
@@ -1247,7 +1201,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                         <th className="px-4 py-3 text-right">Preset Cepat</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody>
                       {nonSuperUsers.map((u) => {
                         const draft = accessDrafts[u.id] || {
                           userId: u.id,
@@ -1255,7 +1209,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                           pembukuan: { ...NO_CRUD },
                         };
                         return (
-                          <tr key={u.id} className="hover:bg-slate-50/80">
+                          <tr key={u.id}>
                             <td className="px-4 py-3 whitespace-nowrap">
                               <div className="font-semibold text-slate-900">{u.name}</div>
                               <div className="font-mono text-[11px] text-slate-500">
@@ -1342,11 +1296,11 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
               )}
             </div>
 
-            <div className="px-6 py-4 border-t border-slate-200 flex items-center justify-end gap-3 bg-white">
+            <div className="px-6 py-4 border-t border-slate-200 flex items-center justify-end gap-3 bg-slate-50">
               <button
                 type="button"
                 onClick={() => setAccessModalOpen(false)}
-                className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="px-4 py-2 border border-slate-300 rounded-lg text-xs font-semibold text-slate-700 hover:bg-white cursor-pointer transition-colors"
               >
                 Batal
               </button>
@@ -1354,7 +1308,7 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                 type="button"
                 disabled={savingAccess}
                 onClick={handleSaveAccessSettings}
-                className="px-5 py-2 bg-blue-700 hover:bg-blue-800 text-white rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-60"
+                className="px-5 py-2 bg-indigo-700 hover:bg-indigo-800 text-white rounded-lg text-xs font-semibold cursor-pointer disabled:opacity-60 transition-colors"
               >
                 {savingAccess ? 'Menyimpan...' : 'Simpan Pengaturan Akses'}
               </button>
