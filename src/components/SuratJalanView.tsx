@@ -13,6 +13,10 @@ import {
   formatDateId,
   formatSuratJalanNumber,
 } from '../utils/formatters.ts';
+import {
+  filterSuratJalanShipmentOptions,
+  getSuratJalanShipmentYears,
+} from '../utils/shipmentFilters.ts';
 
 interface SuratJalanViewProps {
   mode: 'generator' | 'list';
@@ -303,6 +307,8 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
 
   const [form, setForm] = useState<SuratJalan>(buildInitialForm);
   const [searchList, setSearchList] = useState('');
+  // null = belum dipilih user, sehingga tahun terbaru dipakai otomatis.
+  const [shipmentYearFilter, setShipmentYearFilter] = useState<number | 'ALL' | null>(null);
   const [previewRecord, setPreviewRecord] = useState<SuratJalan | null>(null);
   const [printTarget, setPrintTarget] = useState<SuratJalan | null>(null);
 
@@ -310,6 +316,19 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
     () => shipments.find((s) => s.id === form.shipmentId),
     [shipments, form.shipmentId]
   );
+
+  const shipmentYears = useMemo(() => getSuratJalanShipmentYears(shipments), [shipments]);
+
+  // Tahun terbaru dipakai otomatis sampai user memilih sendiri filter tahunnya.
+  const activeShipmentYear: number | 'ALL' =
+    shipmentYearFilter ?? (shipmentYears.length > 0 ? shipmentYears[0] : 'ALL');
+
+  // Status SELESAI disembunyikan dari daftar pilihan shipment.
+  const selectableShipments = useMemo(
+    () => filterSuratJalanShipmentOptions(shipments, activeShipmentYear, form.shipmentId),
+    [shipments, activeShipmentYear, form.shipmentId]
+  );
+
   function applyShipmentAndContainer(
     shipment: Shipment,
     containerIdx: number,
@@ -510,21 +529,47 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="sm:col-span-2">
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Pilih Data Shipment (No. Order)
-                </label>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="block font-semibold text-slate-700">
+                    Pilih Data Shipment (No. Order)
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] text-slate-500">Tahun:</span>
+                    <select
+                      value={activeShipmentYear}
+                      onChange={(e) =>
+                        setShipmentYearFilter(
+                          e.target.value === 'ALL' ? 'ALL' : Number(e.target.value)
+                        )
+                      }
+                      className="border border-slate-300 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-700"
+                    >
+                      {shipmentYears.map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                      <option value="ALL">Semua Tahun</option>
+                    </select>
+                  </div>
+                </div>
                 <select
                   value={form.shipmentId}
                   onChange={(e) => handleSelectShipment(e.target.value)}
                   className="w-full border border-slate-300 rounded-lg px-3 py-2"
                 >
                   <option value="">-- Pilih Shipment dari Database --</option>
-                  {shipments.map((s) => (
+                  {selectableShipments.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.noOrder} — {s.cnee} ({s.containers.length} Cont)
                     </option>
                   ))}
                 </select>
+                <div className="text-[10px] text-slate-500 mt-1">
+                  {selectableShipments.length} shipment tersedia
+                  {activeShipmentYear === 'ALL' ? ' (semua tahun)' : ` tahun ${activeShipmentYear}`}
+                  {' · '}shipment berstatus SELESAI tidak ditampilkan.
+                </div>
               </div>
 
               <div className="sm:col-span-2">

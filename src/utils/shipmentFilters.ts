@@ -18,6 +18,38 @@ export const EMPTY_POD_KEY = '__EMPTY_POD__';
 export const EMPTY_VENDOR_KEY = '__EMPTY_VENDOR__';
 export const EMPTY_WORK_TYPE_KEY = '__EMPTY_WORK_TYPE__';
 
+/** Shipment dengan status ini tidak lagi boleh dipilih saat membuat Surat Jalan. */
+export const SURAT_JALAN_HIDDEN_STATUSES: ShipmentStatus[] = ['SELESAI'];
+
+export function isShipmentSelectableForSuratJalan(s: Shipment): boolean {
+  return !SURAT_JALAN_HIDDEN_STATUSES.includes(s.status);
+}
+
+/**
+ * Opsi "Pilih Data Shipment" pada modul Surat Jalan: shipment berstatus SELESAI
+ * disembunyikan dan dapat dibatasi hanya pada satu tahun.
+ * Shipment yang sedang terpilih tetap disertakan agar arsip lama tetap tampil benar.
+ */
+export function filterSuratJalanShipmentOptions(
+  shipments: Shipment[],
+  year: number | 'ALL',
+  selectedShipmentId = ''
+): Shipment[] {
+  return shipments.filter((s) => {
+    if (s.id === selectedShipmentId) return true;
+    if (!isShipmentSelectableForSuratJalan(s)) return false;
+    return year === 'ALL' || s.tahun === year;
+  });
+}
+
+export function getSuratJalanShipmentYears(shipments: Shipment[]): number[] {
+  const yrs = new Set<number>();
+  shipments.forEach((s) => {
+    if (isShipmentSelectableForSuratJalan(s) && s.tahun) yrs.add(s.tahun);
+  });
+  return Array.from(yrs).sort((a, b) => b - a);
+}
+
 export const DEFAULT_WORK_TYPES = [
   'Customs Clearance',
   'Trucking',
