@@ -4,6 +4,7 @@ import type {
   AlamatGudang,
   CmsSettings,
   CrudPermission,
+  KepabeananPib,
   Shipment,
   SuratJalan,
   SuratJalanItemRow,
@@ -19,6 +20,7 @@ interface SuratJalanViewProps {
   shipments: Shipment[];
   alamatGudang: AlamatGudang[];
   suratJalanList: SuratJalan[];
+  kepabeanan: KepabeananPib[];
   currentUserName: string;
   generatorCrud: CrudPermission;
   listCrud: CrudPermission;
@@ -43,6 +45,25 @@ function padFiveRows(items: SuratJalanItemRow[]): SuratJalanItemRow[] {
     });
   }
   return padded;
+}
+
+/**
+ * Arsip Surat Jalan lama belum menyimpan `noAju` di payload-nya.
+ * Ambil nilai dari Data Shipment (atau dokumen PIB) yang terkait agar tetap tercetak.
+ */
+export function resolveSuratJalanNoAju(
+  sj: Pick<SuratJalan, 'noAju' | 'shipmentId' | 'noOrder'>,
+  shipments: Shipment[],
+  kepabeanan: KepabeananPib[]
+): string {
+  if (sj.noAju) return sj.noAju;
+  const shp =
+    shipments.find((s) => s.id === sj.shipmentId) ||
+    shipments.find((s) => s.noOrder === sj.noOrder);
+  const pib =
+    kepabeanan.find((k) => k.shipmentId === sj.shipmentId) ||
+    kepabeanan.find((k) => k.noOrder === sj.noOrder);
+  return shp?.noAju || pib?.noAju || '';
 }
 
 const SuratJalanA5Copy: React.FC<{
@@ -236,6 +257,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
   shipments,
   alamatGudang,
   suratJalanList,
+  kepabeanan,
   currentUserName,
   generatorCrud,
   listCrud,
@@ -432,11 +454,10 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
   const isExistingRecord = suratJalanList.some((x) => x.id === form.id);
   const canSaveCurrent = isExistingRecord ? canUpdate : canCreate;
 
-  // Arsip lama mungkin belum menyimpan noAju: ambil dari shipment terkait saat cetak.
+  // Arsip lama mungkin belum menyimpan noAju: ambil dari shipment / dokumen PIB terkait.
   const withNoAju = (sj: SuratJalan): SuratJalan => {
-    if (sj.noAju) return sj;
-    const shp = shipments.find((s) => s.id === sj.shipmentId);
-    return shp?.noAju ? { ...sj, noAju: shp.noAju } : sj;
+    const resolved = resolveSuratJalanNoAju(sj, shipments, kepabeanan);
+    return resolved === sj.noAju ? sj : { ...sj, noAju: resolved };
   };
 
   return (

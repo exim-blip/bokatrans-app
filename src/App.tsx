@@ -2507,6 +2507,7 @@ export default function App() {
                     shipments={snapshot.shipments}
                     alamatGudang={snapshot.alamatGudang}
                     suratJalanList={snapshot.suratJalanList}
+                    kepabeanan={snapshot.kepabeanan}
                     currentUserName={currentUser.name}
                     generatorCrud={getModuleCrud(currentUser, 'generator_surat_jalan')}
                     listCrud={getModuleCrud(currentUser, 'list_surat_jalan')}
