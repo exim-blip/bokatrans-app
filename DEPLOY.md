@@ -92,6 +92,8 @@ Isi semuanya di cPanel:
 | `MYSQL_SSL` | `false` |
 | `SESSION_SECRET` | string acak ≥32 karakter, mis. hasil `openssl rand -hex 32` |
 | `NODE_ENV` | `production` |
+| `TELEGRAM_BOT_TOKEN` | token bot dari @BotFather, mis. `123456789:AA...` |
+| `TELEGRAM_CHAT_ID` | ID grup tujuan, mis. `-1001234567890` (lihat catatan di bawah) |
 
 Nilai-nilai ini disimpan di `~/.cl.selector/node-selector.json` dan **inilah** yang dibaca proses
 Node. Blok `SetEnv` di `~/public_html/.htaccess` hanya salinan untuk Apache/LiteSpeed — jangan
@@ -100,6 +102,23 @@ mengandalkan `.htaccess` saja (lihat bagian "Satu variabel, dua tempat" di bawah
 > `SUPER_ADMIN_PASSWORD` sebaiknya **tidak** dipakai: variabel itu menimpa password superadmin
 > setiap aplikasi start, sehingga password tersimpan sebagai teks biasa dan perubahan dari UI
 > akan selalu dikembalikan. Ganti password superadmin dari UI **Manajemen User**.
+
+### Notifikasi Telegram (Alert ETA &amp; peristiwa operasional)
+
+Fitur notifikasi Telegram memerlukan dua variabel di atas. Langkah singkat:
+
+1. Chat **@BotFather** di Telegram → `/newbot` → salin **token** ke `TELEGRAM_BOT_TOKEN`.
+2. Tambahkan bot ke grup tujuan, lalu kirim satu pesan apa pun di grup tersebut.
+3. Buka `https://api.telegram.org/bot<TOKEN>/getUpdates` dan salin nilai `chat.id`
+   (untuk grup biasanya negatif, mis. `-1001234567890`) ke `TELEGRAM_CHAT_ID`.
+4. **Setup Node.js App → Restart** aplikasi.
+5. Buka aplikasi → **Pengaturan CMS → Notifikasi Telegram** → **Kirim Pesan Uji** untuk
+   memastikan integrasi berjalan.
+
+Jika kedua variabel kosong, tab Notifikasi tetap tampil namun menampilkan peringatan bahwa bot
+belum dikonfigurasi, dan pengiriman tidak akan dilakukan. Pengaturan peristiwa (jenis pemicu,
+ambang hari, template pesan, jam kirim, mode real-time) disimpan di database aplikasi, bukan di
+environment variable.
 
 ## 5. Buat Environment "production" dengan persetujuan
 

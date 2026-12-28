@@ -110,6 +110,56 @@ export interface HeaderQuickLink {
   category: HeaderQuickLinkCategory;
 }
 
+// ===========================================================================
+// NOTIFIKASI TELEGRAM — ALERT ETA & peristiwa operasional
+// ===========================================================================
+
+/**
+ * Jenis pemicu notifikasi:
+ * - ETA_LESS_THAN    : ETA tersisa kurang dari N hari
+ * - ETA_OVERDUE      : ETA sudah terlewat (kapal delay)
+ * - STATUS_IS        : shipment mencapai status tertentu
+ * - RESPON_IS        : dokumen kepabeanan memperoleh respon tertentu (mis. SPPB)
+ * - DAYS_SINCE_STATUS_OVER : sudah lebih dari N hari pada status tertentu
+ */
+export type NotifTriggerKind =
+  | 'ETA_LESS_THAN'
+  | 'ETA_OVERDUE'
+  | 'STATUS_IS'
+  | 'RESPON_IS'
+  | 'DAYS_SINCE_STATUS_OVER';
+
+export interface NotifEventConfig {
+  id: string;
+  label: string;
+  enabled: boolean;
+  trigger: NotifTriggerKind;
+  /** Ambang hari untuk ETA_LESS_THAN dan DAYS_SINCE_STATUS_OVER. */
+  thresholdDays?: number;
+  /** Status acuan untuk STATUS_IS dan DAYS_SINCE_STATUS_OVER. */
+  status?: ShipmentStatus;
+  /** Respon kepabeanan acuan untuk RESPON_IS. */
+  respon?: string;
+  /** Template pesan; mendukung placeholder {{noOrder}}, {{cnee}}, {{eta}}, dll. */
+  template: string;
+  /** Peristiwa bawaan sistem tidak dapat dihapus. */
+  builtIn?: boolean;
+}
+
+export interface NotifConfig {
+  enabled: boolean;
+  /** Jam pengiriman otomatis harian dalam WIB (0-23). */
+  sendHour: number;
+  /** Kirim notifikasi ketika pengguna menyimpan perubahan data (real-time). */
+  realtimeOnSave: boolean;
+  events: NotifEventConfig[];
+  /** Kunci dedupe yang sudah pernah dikirim: "YYYY-MM-DD|eventId|shipmentId". */
+  sentLog: string[];
+  lastRunAt?: string;
+  lastRunSummary?: string;
+  lastError?: string;
+}
+
 export interface CmsSettings {
   appTitle: string;
   appLogoUrl: string;
@@ -133,6 +183,7 @@ export interface CmsSettings {
   kepabeananResponOptions?: string[];
   shipmentTrackingLinks?: ShipmentTrackingLink[];
   headerQuickLinks?: HeaderQuickLink[];
+  notifConfig: NotifConfig;
 }
 
 export type PlanPod = string;
@@ -585,4 +636,16 @@ export interface CmsDatabaseSnapshot {
   alamatGudang: AlamatGudang[];
   accounting?: AccountingConfig;
   activityLogs: ActivityLog[];
+  /** Ringkasan status integrasi notifikasi (tidak berisi token rahasia). */
+  notifStatus?: NotifIntegrationStatus;
+}
+
+export interface NotifIntegrationStatus {
+  telegramConfigured: boolean;
+  chatIdMasked?: string;
+  sendHour: number;
+  lastRunAt?: string;
+  lastRunSummary?: string;
+  lastError?: string;
+  sentTodayCount: number;
 }

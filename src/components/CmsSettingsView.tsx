@@ -14,6 +14,7 @@ import {
 import type { CmsDatabaseSnapshot, CmsSettings } from '../types.ts';
 import { buildStandaloneHtmlBundle } from '../utils/htmlExporter.ts';
 import { MYSQL_SCHEMA_SQL_TEXT, MYSQL_TABLES_DOC } from '../utils/mysqlSchema.ts';
+import { NotifSettingsPanel } from './NotifSettingsPanel.tsx';
 
 interface DatabaseStatusResponse {
   driver: 'mysql' | 'json';
@@ -41,7 +42,9 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
   authToken,
   onSaveSettings,
 }) => {
-  const [activeTab, setActiveTab] = useState<'branding' | 'cpanel_mysql' | 'export'>('branding');
+  const [activeTab, setActiveTab] = useState<
+    'branding' | 'cpanel_mysql' | 'notifikasi' | 'export'
+  >('branding');
   const [form, setForm] = useState<CmsSettings>({ ...settings });
   const [copiedSql, setCopiedSql] = useState(false);
   const [syncStatus, setSyncStatus] = useState<string>('');
@@ -236,6 +239,15 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
             }`}
           >
             cPanel &amp; MySQL
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('notifikasi')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === 'notifikasi' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+            }`}
+          >
+            Notifikasi Telegram
           </button>
           <button
             type="button"
@@ -719,7 +731,12 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
         </div>
       )}
 
-      {/* TAB 4: EXPORT SINGLE-FILE HTML SPA */}
+      {/* TAB 4: NOTIFIKASI TELEGRAM */}
+      {activeTab === 'notifikasi' && (
+        <NotifSettingsPanel authToken={authToken} initialStatus={snapshot.notifStatus} />
+      )}
+
+      {/* TAB 5: EXPORT SINGLE-FILE HTML SPA */}
       {activeTab === 'export' && (
         <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 max-w-3xl text-xs">
           <div className="flex items-center gap-2 font-display text-base font-bold text-slate-900">

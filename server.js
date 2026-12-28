@@ -1264,6 +1264,221 @@ function createDefaultAccountingConfig() {
   };
 }
 
+// src/utils/formatters.ts
+function resolveInvoiceRecordKind(inv) {
+  return inv.recordKind === "PURCHASE" ? "PURCHASE" : "SALE";
+}
+function getDaysUntilEta(etaStr) {
+  if (!etaStr) return null;
+  const now = /* @__PURE__ */ new Date();
+  const todayUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const etaParts = etaStr.split("-").map(Number);
+  if (etaParts.length !== 3 || etaParts.some(Number.isNaN)) return null;
+  const etaUtc = Date.UTC(etaParts[0], etaParts[1] - 1, etaParts[2]);
+  return Math.round((etaUtc - todayUtc) / (1e3 * 60 * 60 * 24));
+}
+
+// src/utils/notifEngine.ts
+var DEFAULT_NOTIF_EVENTS = [
+  {
+    id: "eta-h4",
+    label: "ETA < 4 Hari",
+    enabled: true,
+    trigger: "ETA_LESS_THAN",
+    thresholdDays: 4,
+    template: "\u23F0 *ALERT ETA < {{threshold}} HARI*\nOrder: {{noOrder}}\nCNEE: {{cnee}}\nVessel: {{vessel}}\nPOD: {{pod}}\nETA: {{eta}} ({{etaTag}})\nStatus: {{status}}",
+    builtIn: true
+  },
+  {
+    id: "eta-overdue",
+    label: "ETA Terlewat / Kapal Delay",
+    enabled: true,
+    trigger: "ETA_OVERDUE",
+    template: "\u{1F6A8} *ETA TERLEWAT*\nOrder: {{noOrder}}\nCNEE: {{cnee}}\nVessel: {{vessel}}\nPOD: {{pod}}\nETA: {{eta}} (terlewat {{overdueDays}} hari)\nStatus: {{status}}",
+    builtIn: true
+  },
+  {
+    id: "status-spjm",
+    label: "Shipment Berstatus SPJM",
+    enabled: true,
+    trigger: "STATUS_IS",
+    status: "SPJM",
+    template: "\u{1F4CC} *STATUS SHIPMENT: {{status}}*\nOrder: {{noOrder}}\nCNEE: {{cnee}}\nVessel: {{vessel}}\nETA: {{eta}}\nNo. AJU: {{noAju}}",
+    builtIn: true
+  },
+  {
+    id: "respon-sppb",
+    label: "Dokumen PIB/SPPB Terbit",
+    enabled: true,
+    trigger: "RESPON_IS",
+    respon: "SPPB",
+    template: "\u2705 *DOKUMEN SPPB TERBIT*\nOrder: {{noOrder}}\nCNEE: {{cnee}}\nNo. AJU: {{noAju}}\nNopen PIB: {{nopenPib}}\nRespon: {{respon}}\nTgl SPPB: {{tglSppb}}",
+    builtIn: true
+  },
+  {
+    id: "sppb-lama-belum-delivery",
+    label: "SPPB > 1 Hari Belum Delivery",
+    enabled: true,
+    trigger: "DAYS_SINCE_STATUS_OVER",
+    status: "SPPB",
+    thresholdDays: 1,
+    template: "\u26A0\uFE0F *PERHATIAN: SPPB SUDAH {{daysSince}} HARI, BELUM DELIVERY*\nOrder: {{noOrder}}\nCNEE: {{cnee}}\nVessel: {{vessel}}\nPOD: {{pod}}\nTgl SPPB: {{tglSppb}}\nStatus sekarang: {{status}}",
+    builtIn: true
+  }
+];
+function buildNotifConfig(existing) {
+  const existingEvents = Array.isArray(existing?.events) ? existing.events : [];
+  const byId = new Map(existingEvents.filter((e) => e && e.id).map((e) => [e.id, e]));
+  const events = DEFAULT_NOTIF_EVENTS.map((def) => {
+    const saved = byId.get(def.id);
+    if (!saved) return { ...def };
+    byId.delete(def.id);
+    return {
+      ...def,
+      label: typeof saved.label === "string" && saved.label.trim() ? saved.label : def.label,
+      enabled: saved.enabled !== false,
+      thresholdDays: typeof saved.thresholdDays === "number" && Number.isFinite(saved.thresholdDays) ? saved.thresholdDays : def.thresholdDays,
+      status: saved.status ?? def.status,
+      respon: typeof saved.respon === "string" ? saved.respon : def.respon,
+      template: typeof saved.template === "string" && saved.template.trim() ? saved.template : def.template
+    };
+  });
+  for (const custom of byId.values()) {
+    events.push({ ...custom, builtIn: false });
+  }
+  const hour = Number(existing?.sendHour);
+  return {
+    enabled: Boolean(existing?.enabled),
+    sendHour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 8,
+    realtimeOnSave: Boolean(existing?.realtimeOnSave),
+    events,
+    sentLog: Array.isArray(existing?.sentLog) ? existing.sentLog.slice(-2e3) : [],
+    lastRunAt: existing?.lastRunAt,
+    lastRunSummary: existing?.lastRunSummary,
+    lastError: existing?.lastError
+  };
+}
+function formatDateId(dateStr) {
+  if (!dateStr) return "-";
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" });
+}
+function buildNotifContext(shipment, pib, thresholdDays) {
+  const days = getDaysUntilEta(shipment.eta);
+  let etaTag = "-";
+  if (days !== null) {
+    if (days < 0) etaTag = `TERLEWAT ${Math.abs(days)} HARI`;
+    else if (days === 0) etaTag = "HARI INI";
+    else if (days === 1) etaTag = "BESOK";
+    else etaTag = `${days} HARI LAGI`;
+  }
+  const statusChangedAt = shipment.updatedAt || shipment.createdAt || "";
+  let daysSince = "-";
+  if (statusChangedAt) {
+    const started = new Date(statusChangedAt);
+    if (!Number.isNaN(started.getTime())) {
+      const today = /* @__PURE__ */ new Date();
+      const diff = Math.floor(
+        (Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.UTC(started.getFullYear(), started.getMonth(), started.getDate())) / 864e5
+      );
+      daysSince = String(Math.max(diff, 0));
+    }
+  }
+  return {
+    noOrder: shipment.noOrder || "-",
+    cnee: shipment.cnee || "-",
+    vessel: shipment.vessel || "-",
+    pol: shipment.pol || "-",
+    pod: shipment.pod || "-",
+    eta: formatDateId(shipment.eta),
+    status: shipment.status || "-",
+    noAju: shipment.noAju || "-",
+    nopenPib: pib?.nopenPib || "-",
+    respon: pib?.respon || "-",
+    tglSppb: formatDateId(pib?.tglSppb || ""),
+    threshold: String(thresholdDays),
+    etaTag,
+    overdueDays: days !== null && days < 0 ? String(Math.abs(days)) : "0",
+    daysSince,
+    containers: String(shipment.containers?.length || 0)
+  };
+}
+function escapeTelegramMarkdown(text) {
+  return text.replace(/([_*[\]`])/g, "\\$1");
+}
+function renderNotifTemplate(template, ctx) {
+  return template.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (match, key) => {
+    const value = ctx[key];
+    return value === void 0 ? match : escapeTelegramMarkdown(value);
+  });
+}
+function matchesNotifEvent(event, shipment, pib) {
+  if (!event.enabled) return false;
+  switch (event.trigger) {
+    case "ETA_LESS_THAN": {
+      if (shipment.status === "SELESAI") return false;
+      const days = getDaysUntilEta(shipment.eta);
+      const limit = event.thresholdDays ?? 4;
+      return days !== null && days >= 0 && days < limit;
+    }
+    case "ETA_OVERDUE": {
+      if (shipment.status === "SELESAI") return false;
+      const days = getDaysUntilEta(shipment.eta);
+      return days !== null && days < 0;
+    }
+    case "STATUS_IS":
+      return Boolean(event.status) && shipment.status === event.status;
+    case "RESPON_IS":
+      return Boolean(event.respon) && (pib?.respon || "") === event.respon;
+    case "DAYS_SINCE_STATUS_OVER": {
+      if (!event.status || shipment.status !== event.status) return false;
+      const limit = event.thresholdDays ?? 1;
+      const ctx = buildNotifContext(shipment, pib, limit);
+      const daysSince = Number(ctx.daysSince);
+      return Number.isFinite(daysSince) && daysSince > limit;
+    }
+    default:
+      return false;
+  }
+}
+function buildNotifDedupeKey(dateStr, eventId, shipmentId) {
+  return `${dateStr}|${eventId}|${shipmentId}`;
+}
+function evaluateNotifEvents(config, snapshot, options) {
+  if (!config.enabled) return [];
+  const sent = new Set(options.sentLog ?? config.sentLog ?? []);
+  const only = options.onlyShipmentIds ? new Set(options.onlyShipmentIds) : null;
+  const pibByShipment = /* @__PURE__ */ new Map();
+  const pibByNoOrder = /* @__PURE__ */ new Map();
+  for (const pib of snapshot.kepabeanan || []) {
+    if (pib.shipmentId) pibByShipment.set(pib.shipmentId, pib);
+    if (pib.noOrder) pibByNoOrder.set(pib.noOrder, pib);
+  }
+  const pending = [];
+  const seen = /* @__PURE__ */ new Set();
+  for (const shipment of snapshot.shipments || []) {
+    if (only && !only.has(shipment.id)) continue;
+    const pib = pibByShipment.get(shipment.id) || pibByNoOrder.get(shipment.noOrder);
+    for (const event of config.events) {
+      if (!matchesNotifEvent(event, shipment, pib)) continue;
+      const dedupeKey = buildNotifDedupeKey(options.dateStr, event.id, shipment.id);
+      if (sent.has(dedupeKey) || seen.has(dedupeKey)) continue;
+      seen.add(dedupeKey);
+      const ctx = buildNotifContext(shipment, pib, event.thresholdDays ?? 4);
+      pending.push({
+        eventId: event.id,
+        eventLabel: event.label,
+        shipmentId: shipment.id,
+        noOrder: shipment.noOrder,
+        dedupeKey,
+        message: renderNotifTemplate(event.template, ctx)
+      });
+    }
+  }
+  return pending;
+}
+
 // src/utils/seedData.ts
 function addDaysIso(baseDate, days) {
   const d = new Date(baseDate);
@@ -1352,6 +1567,7 @@ function createInitialSnapshot() {
         ]
       },
       kepabeananResponOptions: ["SPJH", "SPJM", "SPJK", "SPPB", "NPD/DNP", "SPTNP"],
+      notifConfig: buildNotifConfig(void 0),
       shipmentTrackingLinks: [
         {
           id: "tracking-cosco",
@@ -1883,6 +2099,7 @@ function createInitialSnapshot() {
         pol: "NANSHA, CHINA",
         vessel: "MV. COSCO JAKARTA / V.119W",
         eta: eta1,
+        noAju: "000020-010293-20261208-008812",
         noPolisiTruck: "B 9412 UXZ",
         noContainer: "CBHU8819204",
         noSeal: "CS991021",
@@ -2252,7 +2469,8 @@ function normalizeLoadedDatabase(parsed) {
       ),
       invoiceTaxOptions: buildInvoiceTaxOptions(parsed.settings?.invoiceTaxOptions),
       invoiceNoteOptions: buildInvoiceNoteOptions(parsed.settings?.invoiceNoteOptions),
-      invoiceServiceOptions: buildInvoiceServiceOptions(parsed.settings?.invoiceServiceOptions)
+      invoiceServiceOptions: buildInvoiceServiceOptions(parsed.settings?.invoiceServiceOptions),
+      notifConfig: buildNotifConfig(parsed.settings?.notifConfig)
     },
     accounting: migrateBillingPartiesToCustomers(
       buildAccountingConfig(parsed.accounting),
@@ -3026,11 +3244,6 @@ async function testMysqlConnection() {
   }
 }
 
-// src/utils/formatters.ts
-function resolveInvoiceRecordKind(inv) {
-  return inv.recordKind === "PURCHASE" ? "PURCHASE" : "SALE";
-}
-
 // src/utils/accounting.ts
 var ACCOUNTING_SHEET_DEFS = [
   { key: "acc_coa", no: "01", title: "Master COA", subtitle: "Daftar kode akun", group: "MASTER", icon: "\u{1F4D2}" },
@@ -3050,6 +3263,77 @@ var ACCOUNTING_SHEET_DEFS = [
   { key: "acc_pengaturan", no: "15", title: "Pengaturan Struktur", subtitle: "Kustomisasi & pemetaan", group: "PENGATURAN", icon: "\u2699\uFE0F" }
 ];
 var ACCOUNTING_MODULE_KEYS = ACCOUNTING_SHEET_DEFS.map((s) => s.key);
+
+// server/telegram.ts
+var TELEGRAM_API_BASE = "https://api.telegram.org";
+var MAX_MESSAGE_LENGTH = 4096;
+var REQUEST_TIMEOUT_MS = 15e3;
+function getTelegramConfigFromEnv(env = process.env) {
+  const botToken = (env.TELEGRAM_BOT_TOKEN || "").trim();
+  const chatId = (env.TELEGRAM_CHAT_ID || "").trim();
+  if (!botToken || !chatId) return null;
+  return { botToken, chatId };
+}
+function maskChatId(chatId) {
+  if (chatId.length <= 4) return "****";
+  return `${chatId.slice(0, 3)}****${chatId.slice(-3)}`;
+}
+function splitMessage(text) {
+  if (text.length <= MAX_MESSAGE_LENGTH) return [text];
+  const chunks = [];
+  let remaining = text;
+  while (remaining.length > MAX_MESSAGE_LENGTH) {
+    let cut = remaining.lastIndexOf("\n", MAX_MESSAGE_LENGTH);
+    if (cut < MAX_MESSAGE_LENGTH / 2) cut = MAX_MESSAGE_LENGTH;
+    chunks.push(remaining.slice(0, cut));
+    remaining = remaining.slice(cut);
+  }
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+async function sendTelegramMessage(config, text, options = {}) {
+  const parseMode = options.parseMode ?? "Markdown";
+  const body = text.trim() || "(pesan kosong)";
+  const chunks = splitMessage(body);
+  for (const chunk of chunks) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const payload = {
+        chat_id: config.chatId,
+        text: chunk,
+        disable_web_page_preview: true
+      };
+      if (parseMode !== "none") payload.parse_mode = parseMode;
+      if (options.disableNotification) payload.disable_notification = true;
+      const res = await fetch(
+        `${TELEGRAM_API_BASE}/bot${config.botToken}/sendMessage`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller.signal
+        }
+      );
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        return {
+          ok: false,
+          error: json?.description || `Telegram menolak permintaan (HTTP ${res.status}).`
+        };
+      }
+    } catch (err) {
+      const e = err;
+      if (e?.name === "AbortError") {
+        return { ok: false, error: "Timeout saat menghubungi Telegram Bot API." };
+      }
+      return { ok: false, error: e?.message || "Gagal mengirim pesan Telegram." };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  return { ok: true };
+}
 
 // server.ts
 dotenv.config();
@@ -3191,6 +3475,99 @@ function buildSyncSnapshotPayload() {
     alamatGudang: db.alamatGudang,
     activityLogs: db.activityLogs
   };
+}
+var WIB_OFFSET_MS = 7 * 60 * 60 * 1e3;
+function getWibDateStr(now = /* @__PURE__ */ new Date()) {
+  return new Date(now.getTime() + WIB_OFFSET_MS).toISOString().slice(0, 10);
+}
+function getWibHour(now = /* @__PURE__ */ new Date()) {
+  return new Date(now.getTime() + WIB_OFFSET_MS).getUTCHours();
+}
+function buildNotifStatus() {
+  const telegram = getTelegramConfigFromEnv();
+  const config = db.settings.notifConfig;
+  const today = getWibDateStr();
+  return {
+    telegramConfigured: Boolean(telegram),
+    chatIdMasked: telegram ? maskChatId(telegram.chatId) : void 0,
+    sendHour: config?.sendHour ?? 8,
+    lastRunAt: config?.lastRunAt,
+    lastRunSummary: config?.lastRunSummary,
+    lastError: config?.lastError,
+    sentTodayCount: (config?.sentLog || []).filter((key) => key.startsWith(`${today}|`)).length
+  };
+}
+async function dispatchNotif(actor, options = {}) {
+  const config = db.settings.notifConfig;
+  if (!config?.enabled && !options.force) return { sent: 0, pending: [] };
+  const telegram = getTelegramConfigFromEnv();
+  if (!telegram) {
+    config.lastError = "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID belum diisi pada Environment Variables cPanel.";
+    await saveDatabase();
+    return { sent: 0, pending: [], error: config.lastError };
+  }
+  const dateStr = getWibDateStr();
+  const pending = evaluateNotifEvents(
+    { ...config, enabled: true },
+    { shipments: db.shipments, kepabeanan: db.kepabeanan },
+    { dateStr, onlyShipmentIds: options.onlyShipmentIds }
+  );
+  if (pending.length === 0) return { sent: 0, pending: [] };
+  let sent = 0;
+  const failures = [];
+  for (const item of pending) {
+    const header = `\u{1F514} *${escapeTelegramMarkdown(item.eventLabel)}*`;
+    const result = await sendTelegramMessage(telegram, `${header}
+
+${item.message}`);
+    if (result.ok) {
+      sent += 1;
+      config.sentLog.push(item.dedupeKey);
+    } else {
+      failures.push(`${item.noOrder}: ${result.error}`);
+    }
+  }
+  if (config.sentLog.length > 2e3) {
+    config.sentLog = config.sentLog.slice(-2e3);
+  }
+  config.lastRunAt = (/* @__PURE__ */ new Date()).toISOString();
+  config.lastRunSummary = `Terkirim ${sent} dari ${pending.length} notifikasi.`;
+  config.lastError = failures.length ? failures.slice(0, 3).join(" | ") : void 0;
+  appendLog(
+    actor,
+    "Notifikasi Telegram",
+    "SYNC",
+    `${config.lastRunSummary}${failures.length ? ` Gagal: ${failures.length}` : ""}`
+  );
+  await saveDatabase();
+  return { sent, pending, error: config.lastError };
+}
+var lastNotifRunKey = "";
+var notifSchedulerStarted = false;
+function startNotifScheduler() {
+  if (notifSchedulerStarted) return;
+  notifSchedulerStarted = true;
+  setInterval(() => {
+    const config = db.settings.notifConfig;
+    if (!config?.enabled || !storageReady) return;
+    if (getWibHour() !== config.sendHour) return;
+    const runKey = `${getWibDateStr()}#${config.sendHour}`;
+    if (lastNotifRunKey === runKey) return;
+    lastNotifRunKey = runKey;
+    void dispatchNotif(
+      { username: "system", name: "Penjadwal Notifikasi", role: "super_admin" },
+      {}
+    ).catch((err) => {
+      console.error("[Notif] Penjadwal gagal mengirim notifikasi:", err);
+    });
+  }, 6e4);
+}
+function dispatchNotifOnSave(actor, shipmentIds) {
+  const config = db.settings.notifConfig;
+  if (!config?.enabled || !config.realtimeOnSave || shipmentIds.length === 0) return;
+  void dispatchNotif(actor, { onlyShipmentIds: shipmentIds }).catch((err) => {
+    console.error("[Notif] Gagal mengirim notifikasi real-time:", err);
+  });
 }
 async function saveDatabase() {
   await persistDatabase(db);
@@ -3427,7 +3804,8 @@ app.get("/api/snapshot", requireAuth, (req, res) => {
     invoices: db.invoices,
     alamatGudang: db.alamatGudang,
     accounting: canReadAccounting ? db.accounting : void 0,
-    activityLogs: db.activityLogs
+    activityLogs: db.activityLogs,
+    notifStatus: user.role === "super_admin" ? buildNotifStatus() : void 0
   };
   res.json({
     user: sanitizeUser(user),
@@ -3589,7 +3967,8 @@ app.put("/api/settings", requireAuth, async (req, res, next) => {
       shipmentFieldOptions: nextSettings.shipmentFieldOptions ? buildSeededFieldOptions(db.shipments, nextSettings.shipmentFieldOptions) : db.settings.shipmentFieldOptions,
       invoiceTaxOptions: nextSettings.invoiceTaxOptions ? buildInvoiceTaxOptions(nextSettings.invoiceTaxOptions) : db.settings.invoiceTaxOptions,
       invoiceNoteOptions: nextSettings.invoiceNoteOptions ? buildInvoiceNoteOptions(nextSettings.invoiceNoteOptions) : db.settings.invoiceNoteOptions,
-      invoiceServiceOptions: nextSettings.invoiceServiceOptions ? buildInvoiceServiceOptions(nextSettings.invoiceServiceOptions) : db.settings.invoiceServiceOptions
+      invoiceServiceOptions: nextSettings.invoiceServiceOptions ? buildInvoiceServiceOptions(nextSettings.invoiceServiceOptions) : db.settings.invoiceServiceOptions,
+      notifConfig: nextSettings.notifConfig ? buildNotifConfig(nextSettings.notifConfig) : db.settings.notifConfig
     };
     appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui konfigurasi judul/logo/kop surat CMS");
     await saveDatabase();
@@ -3711,6 +4090,174 @@ app.put("/api/settings/header-quick-links", requireAuth, async (req, res, next) 
     appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui tautan Storage dan Depo");
     await saveDatabase();
     res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+app.get("/api/settings/notif", requireAuth, (req, res) => {
+  if (req.authUser.role !== "super_admin") {
+    res.status(403).json({ error: "Hanya Super Admin yang dapat melihat pengaturan notifikasi." });
+    return;
+  }
+  res.json({ notifConfig: db.settings.notifConfig, notifStatus: buildNotifStatus() });
+});
+var NOTIF_TRIGGER_KINDS = /* @__PURE__ */ new Set([
+  "ETA_LESS_THAN",
+  "ETA_OVERDUE",
+  "STATUS_IS",
+  "RESPON_IS",
+  "DAYS_SINCE_STATUS_OVER"
+]);
+var SHIPMENT_STATUSES = /* @__PURE__ */ new Set([
+  "DRAFT",
+  "SPJM",
+  "SPJK",
+  "SPPB",
+  "DELIVERY",
+  "INVOICE",
+  "SELESAI"
+]);
+app.put("/api/settings/notif", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat mengubah pengaturan notifikasi." });
+      return;
+    }
+    const body = req.body;
+    if (!body || typeof body !== "object") {
+      res.status(400).json({ error: "Data konfigurasi notifikasi tidak valid." });
+      return;
+    }
+    const current = buildNotifConfig(db.settings.notifConfig);
+    const nextEvents = Array.isArray(body.events) ? body.events : current.events;
+    if (nextEvents.length > 50) {
+      res.status(400).json({ error: "Jumlah peristiwa notifikasi maksimal 50." });
+      return;
+    }
+    const seenIds = /* @__PURE__ */ new Set();
+    for (const rawEvent of nextEvents) {
+      if (!rawEvent || typeof rawEvent !== "object") {
+        res.status(400).json({ error: "Data peristiwa notifikasi tidak valid." });
+        return;
+      }
+      const id = typeof rawEvent.id === "string" ? rawEvent.id.trim() : "";
+      const label = typeof rawEvent.label === "string" ? rawEvent.label.trim() : "";
+      const trigger = rawEvent.trigger;
+      const template = typeof rawEvent.template === "string" ? rawEvent.template : "";
+      if (!id || id.length > 80 || seenIds.has(id)) {
+        res.status(400).json({ error: "ID peristiwa notifikasi harus unik dan tidak boleh kosong." });
+        return;
+      }
+      if (!label || label.length > 120) {
+        res.status(400).json({ error: "Nama peristiwa notifikasi wajib diisi (maksimal 120 karakter)." });
+        return;
+      }
+      if (!trigger || !NOTIF_TRIGGER_KINDS.has(trigger)) {
+        res.status(400).json({ error: `Jenis pemicu "${label}" tidak dikenal.` });
+        return;
+      }
+      if (!template.trim() || template.length > 2e3) {
+        res.status(400).json({ error: `Template pesan "${label}" wajib diisi (maksimal 2000 karakter).` });
+        return;
+      }
+      if (trigger === "STATUS_IS" || trigger === "DAYS_SINCE_STATUS_OVER") {
+        if (!rawEvent.status || !SHIPMENT_STATUSES.has(rawEvent.status)) {
+          res.status(400).json({ error: `Peristiwa "${label}" memerlukan status shipment yang valid.` });
+          return;
+        }
+      }
+      if (trigger === "DAYS_SINCE_STATUS_OVER") {
+        const days = Number(rawEvent.thresholdDays);
+        if (!Number.isFinite(days) || days < 0 || days > 365) {
+          res.status(400).json({ error: `Ambang hari untuk "${label}" harus antara 0 dan 365.` });
+          return;
+        }
+      }
+      if (trigger === "RESPON_IS") {
+        const respon = typeof rawEvent.respon === "string" ? rawEvent.respon.trim() : "";
+        if (!respon || respon.length > 60) {
+          res.status(400).json({ error: `Peristiwa "${label}" memerlukan respon kepabeanan.` });
+          return;
+        }
+      }
+      seenIds.add(id);
+    }
+    const sendHour = Number(body.sendHour);
+    db.settings.notifConfig = buildNotifConfig({
+      ...current,
+      ...body,
+      sendHour: Number.isInteger(sendHour) && sendHour >= 0 && sendHour <= 23 ? sendHour : current.sendHour,
+      events: nextEvents,
+      sentLog: current.sentLog
+    });
+    appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui pengaturan notifikasi Telegram");
+    await saveDatabase();
+    res.json({ notifConfig: db.settings.notifConfig, notifStatus: buildNotifStatus() });
+  } catch (err) {
+    next(err);
+  }
+});
+app.post("/api/settings/notif/test", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat mengirim pesan uji." });
+      return;
+    }
+    const telegram = getTelegramConfigFromEnv();
+    if (!telegram) {
+      res.status(400).json({
+        error: "TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID belum diisi pada Environment Variables cPanel."
+      });
+      return;
+    }
+    const result = await sendTelegramMessage(
+      telegram,
+      `\u{1F514} *Uji Notifikasi BOKATRANS*
+
+Integrasi Telegram aktif. Notifikasi ALERT ETA akan dikirim ke grup ini.
+Waktu: ${(/* @__PURE__ */ new Date()).toLocaleString("id-ID")}`
+    );
+    if (!result.ok) {
+      db.settings.notifConfig = buildNotifConfig({
+        ...db.settings.notifConfig,
+        lastError: result.error
+      });
+      await saveDatabase();
+      res.status(502).json({ error: result.error || "Gagal mengirim pesan uji ke Telegram." });
+      return;
+    }
+    appendLog(actor, "Notifikasi Telegram", "SYNC", "Mengirim pesan uji ke grup Telegram");
+    db.settings.notifConfig = buildNotifConfig({
+      ...db.settings.notifConfig,
+      lastError: void 0
+    });
+    await saveDatabase();
+    res.json({ ok: true, notifStatus: buildNotifStatus() });
+  } catch (err) {
+    next(err);
+  }
+});
+app.post("/api/settings/notif/run", requireAuth, async (req, res, next) => {
+  try {
+    const actor = req.authUser;
+    if (actor.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat menjalankan notifikasi." });
+      return;
+    }
+    const result = await dispatchNotif(actor, { force: true });
+    if (result.error && result.sent === 0) {
+      res.status(502).json({ error: result.error, notifStatus: buildNotifStatus() });
+      return;
+    }
+    res.json({
+      ok: true,
+      sent: result.sent,
+      total: result.pending.length,
+      notifStatus: buildNotifStatus(),
+      activityLogs: db.activityLogs
+    });
   } catch (err) {
     next(err);
   }
@@ -3886,6 +4433,7 @@ app.put("/api/shipments", requireAuth, async (req, res, next) => {
       kepabeanan: db.kepabeanan,
       activityLogs: db.activityLogs
     });
+    dispatchNotifOnSave(actor, items.map((item) => item.id));
   } catch (err) {
     next(err);
   }
@@ -3912,6 +4460,7 @@ app.put("/api/kepabeanan", requireAuth, async (req, res, next) => {
       shipments: db.shipments,
       activityLogs: db.activityLogs
     });
+    dispatchNotifOnSave(actor, items.map((item) => item.shipmentId).filter(Boolean));
   } catch (err) {
     next(err);
   }
@@ -4211,10 +4760,11 @@ async function initializeStorage() {
 }
 async function startServer() {
   const rawPort = process.env.PORT;
-  const port = rawPort && /^\d+$/.test(rawPort) ? Number(rawPort) : rawPort || 3e3;
+  const port = rawPort && /^\d+$/.test(rawPort) ? Number(rawPort) : rawPort || 3001;
   const useViteMiddleware = process.env.NODE_ENV !== "production" && !rawPort;
   if (useViteMiddleware) {
     await initializeStorage();
+    startNotifScheduler();
     let viteMiddleware = null;
     app.use((req, res, next) => {
       if (viteMiddleware) {
@@ -4271,6 +4821,7 @@ async function startServer() {
       console.error("Gagal menyiapkan storage BOKATRANS CMS:", err);
       server.close(() => process.exit(1));
     });
+    startNotifScheduler();
   }
 }
 startServer().catch((err) => {

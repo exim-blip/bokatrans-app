@@ -34,6 +34,7 @@ import {
 } from '../src/utils/mysqlSchema.ts';
 import { deriveModulePermissions, sanitizeCrudMap } from '../src/utils/permissions.ts';
 import { createDefaultAccountingConfig } from '../src/utils/accountingDefaults.ts';
+import { buildNotifConfig } from '../src/utils/notifEngine.ts';
 import { createInitialSnapshot } from '../src/utils/seedData.ts';
 
 export interface StoredUser extends UserAccount {
@@ -343,6 +344,7 @@ function normalizeLoadedDatabase(parsed: Partial<StoredDatabase>): StoredDatabas
       invoiceTaxOptions: buildInvoiceTaxOptions(parsed.settings?.invoiceTaxOptions),
       invoiceNoteOptions: buildInvoiceNoteOptions(parsed.settings?.invoiceNoteOptions),
       invoiceServiceOptions: buildInvoiceServiceOptions(parsed.settings?.invoiceServiceOptions),
+      notifConfig: buildNotifConfig(parsed.settings?.notifConfig),
     },
     accounting: migrateBillingPartiesToCustomers(
       buildAccountingConfig(parsed.accounting),

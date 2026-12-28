@@ -1,0 +1,106 @@
+/**
+ * Pengirim notifikasi Telegram via Bot API (gratis, resmi, tanpa biaya per pesan).
+ * Konfigurasi diambil dari environment variable karena cPanel menyimpan nilai
+ * rahasia di ~/public_html/.htaccess bagian "CLOUDLINUX ENV VARS".
+ */
+
+export interface TelegramConfig {
+  botToken: string;
+  chatId: string;
+}
+
+export interface TelegramSendResult {
+  ok: boolean;
+  error?: string;
+}
+
+const TELEGRAM_API_BASE = 'https://api.telegram.org';
+const MAX_MESSAGE_LENGTH = 4096;
+const REQUEST_TIMEOUT_MS = 15000;
+
+export function getTelegramConfigFromEnv(
+  env: Record<string, string | undefined> = process.env
+): TelegramConfig | null {
+  const botToken = (env.TELEGRAM_BOT_TOKEN || '').trim();
+  const chatId = (env.TELEGRAM_CHAT_ID || '').trim();
+  if (!botToken || !chatId) return null;
+  return { botToken, chatId };
+}
+
+export function maskChatId(chatId: string): string {
+  if (chatId.length <= 4) return '****';
+  return `${chatId.slice(0, 3)}****${chatId.slice(-3)}`;
+}
+
+function splitMessage(text: string): string[] {
+  if (text.length <= MAX_MESSAGE_LENGTH) return [text];
+  const chunks: string[] = [];
+  let remaining = text;
+  while (remaining.length > MAX_MESSAGE_LENGTH) {
+    let cut = remaining.lastIndexOf('\n', MAX_MESSAGE_LENGTH);
+    if (cut < MAX_MESSAGE_LENGTH / 2) cut = MAX_MESSAGE_LENGTH;
+    chunks.push(remaining.slice(0, cut));
+    remaining = remaining.slice(cut);
+  }
+  if (remaining) chunks.push(remaining);
+  return chunks;
+}
+
+/**
+ * Kirim teks ke chat/grup Telegram. Pesan panjang dipotong otomatis agar tidak
+ * melewati batas 4096 karakter Bot API.
+ */
+export async function sendTelegramMessage(
+  config: TelegramConfig,
+  text: string,
+  options: { parseMode?: 'Markdown' | 'HTML' | 'none'; disableNotification?: boolean } = {}
+): Promise<TelegramSendResult> {
+  const parseMode = options.parseMode ?? 'Markdown';
+  const body = text.trim() || '(pesan kosong)';
+  const chunks = splitMessage(body);
+
+  for (const chunk of chunks) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+    try {
+      const payload: Record<string, unknown> = {
+        chat_id: config.chatId,
+        text: chunk,
+        disable_web_page_preview: true,
+      };
+      if (parseMode !== 'none') payload.parse_mode = parseMode;
+      if (options.disableNotification) payload.disable_notification = true;
+
+      const res = await fetch(
+        `${TELEGRAM_API_BASE}/bot${config.botToken}/sendMessage`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        }
+      );
+
+      const json = (await res.json().catch(() => null)) as
+        | { ok?: boolean; description?: string }
+        | null;
+
+      if (!res.ok || !json?.ok) {
+        return {
+          ok: false,
+          error: json?.description || `Telegram menolak permintaan (HTTP ${res.status}).`,
+        };
+      }
+    } catch (err) {
+      const e = err as { name?: string; message?: string };
+      if (e?.name === 'AbortError') {
+        return { ok: false, error: 'Timeout saat menghubungi Telegram Bot API.' };
+      }
+      return { ok: false, error: e?.message || 'Gagal mengirim pesan Telegram.' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  return { ok: true };
+}

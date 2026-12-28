@@ -37,6 +37,8 @@ import type {
   KepabeananPib,
   ModuleCrudMap,
   ModulePermission,
+  NotifConfig,
+  NotifEventConfig,
   PlanShipment,
   Shipment,
   ShipmentFieldOptions,
@@ -55,6 +57,17 @@ import {
   sanitizeCrudMap,
 } from './src/utils/permissions.ts';
 import { createInitialSnapshot } from './src/utils/seedData.ts';
+import {
+  buildNotifConfig,
+  escapeTelegramMarkdown,
+  evaluateNotifEvents,
+  type PendingNotif,
+} from './src/utils/notifEngine.ts';
+import {
+  getTelegramConfigFromEnv,
+  maskChatId,
+  sendTelegramMessage,
+} from './server/telegram.ts';
 
 dotenv.config();
 
@@ -226,6 +239,126 @@ function buildSyncSnapshotPayload() {
     alamatGudang: db.alamatGudang,
     activityLogs: db.activityLogs,
   };
+}
+
+// ===========================================================================
+// NOTIFIKASI TELEGRAM (ALERT ETA & peristiwa operasional)
+// ===========================================================================
+
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/** Tanggal berjalan menurut zona WIB dalam format YYYY-MM-DD. */
+function getWibDateStr(now: Date = new Date()): string {
+  return new Date(now.getTime() + WIB_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+function getWibHour(now: Date = new Date()): number {
+  return new Date(now.getTime() + WIB_OFFSET_MS).getUTCHours();
+}
+
+function buildNotifStatus() {
+  const telegram = getTelegramConfigFromEnv();
+  const config = db.settings.notifConfig;
+  const today = getWibDateStr();
+  return {
+    telegramConfigured: Boolean(telegram),
+    chatIdMasked: telegram ? maskChatId(telegram.chatId) : undefined,
+    sendHour: config?.sendHour ?? 8,
+    lastRunAt: config?.lastRunAt,
+    lastRunSummary: config?.lastRunSummary,
+    lastError: config?.lastError,
+    sentTodayCount: (config?.sentLog || []).filter((key) => key.startsWith(`${today}|`)).length,
+  };
+}
+
+/**
+ * Kumpulkan notifikasi yang belum pernah dikirim, kirim ke Telegram, lalu
+ * simpan kunci dedupe agar tidak terkirim ulang pada hari yang sama.
+ */
+async function dispatchNotif(
+  actor: { username: string; name: string; role: UserRole },
+  options: { onlyShipmentIds?: string[]; force?: boolean } = {}
+): Promise<{ sent: number; pending: PendingNotif[]; error?: string }> {
+  const config = db.settings.notifConfig;
+  if (!config?.enabled && !options.force) return { sent: 0, pending: [] };
+
+  const telegram = getTelegramConfigFromEnv();
+  if (!telegram) {
+    config.lastError =
+      'TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID belum diisi pada Environment Variables cPanel.';
+    await saveDatabase();
+    return { sent: 0, pending: [], error: config.lastError };
+  }
+
+  const dateStr = getWibDateStr();
+  const pending = evaluateNotifEvents(
+    { ...config, enabled: true },
+    { shipments: db.shipments, kepabeanan: db.kepabeanan },
+    { dateStr, onlyShipmentIds: options.onlyShipmentIds }
+  );  if (pending.length === 0) return { sent: 0, pending: [] };
+
+  let sent = 0;
+  const failures: string[] = [];
+  for (const item of pending) {
+    const header = `🔔 *${escapeTelegramMarkdown(item.eventLabel)}*`;
+    const result = await sendTelegramMessage(telegram, `${header}\n\n${item.message}`);
+    if (result.ok) {
+      sent += 1;
+      config.sentLog.push(item.dedupeKey);
+    } else {
+      failures.push(`${item.noOrder}: ${result.error}`);
+    }
+  }
+
+  if (config.sentLog.length > 2000) {
+    config.sentLog = config.sentLog.slice(-2000);
+  }
+  config.lastRunAt = new Date().toISOString();
+  config.lastRunSummary = `Terkirim ${sent} dari ${pending.length} notifikasi.`;
+  config.lastError = failures.length ? failures.slice(0, 3).join(' | ') : undefined;
+  appendLog(
+    actor,
+    'Notifikasi Telegram',
+    'SYNC',
+    `${config.lastRunSummary}${failures.length ? ` Gagal: ${failures.length}` : ''}`
+  );
+  await saveDatabase();
+  return { sent, pending, error: config.lastError };
+}
+
+let lastNotifRunKey = '';
+let notifSchedulerStarted = false;
+
+/** Penjadwal harian: berjalan pada jam kirim WIB dan tidak pernah mengirim ulang. */
+function startNotifScheduler(): void {
+  if (notifSchedulerStarted) return;
+  notifSchedulerStarted = true;
+  setInterval(() => {
+    const config = db.settings.notifConfig;
+    if (!config?.enabled || !storageReady) return;
+    if (getWibHour() !== config.sendHour) return;
+    const runKey = `${getWibDateStr()}#${config.sendHour}`;
+    if (lastNotifRunKey === runKey) return;
+    lastNotifRunKey = runKey;
+    void dispatchNotif(
+      { username: 'system', name: 'Penjadwal Notifikasi', role: 'super_admin' },
+      {}
+    ).catch((err) => {
+      console.error('[Notif] Penjadwal gagal mengirim notifikasi:', err);
+    });
+  }, 60_000);
+}
+
+/**
+ * Kirim notifikasi real-time ketika perubahan data operasional disimpan.
+ * Dipanggil dari endpoint update shipment/kepabeanan dengan daftar id yang berubah.
+ */
+function dispatchNotifOnSave(actor: StoredUser, shipmentIds: string[]): void {
+  const config = db.settings.notifConfig;
+  if (!config?.enabled || !config.realtimeOnSave || shipmentIds.length === 0) return;
+  void dispatchNotif(actor, { onlyShipmentIds: shipmentIds }).catch((err) => {
+    console.error('[Notif] Gagal mengirim notifikasi real-time:', err);
+  });
 }
 
 async function saveDatabase(): Promise<void> {
@@ -540,6 +673,7 @@ app.get('/api/snapshot', requireAuth, (req: AuthedRequest, res) => {
     alamatGudang: db.alamatGudang,
     accounting: canReadAccounting ? db.accounting : undefined,
     activityLogs: db.activityLogs,
+    notifStatus: user.role === 'super_admin' ? buildNotifStatus() : undefined,
   };
   res.json({
     user: sanitizeUser(user),
@@ -746,6 +880,9 @@ app.put('/api/settings', requireAuth, async (req: AuthedRequest, res, next) => {
       invoiceServiceOptions: nextSettings.invoiceServiceOptions
         ? buildInvoiceServiceOptions(nextSettings.invoiceServiceOptions)
         : db.settings.invoiceServiceOptions,
+      notifConfig: nextSettings.notifConfig
+        ? buildNotifConfig(nextSettings.notifConfig)
+        : db.settings.notifConfig,
     };
     appendLog(actor, 'Pengaturan CMS', 'SETTINGS', 'Memperbarui konfigurasi judul/logo/kop surat CMS');
     await saveDatabase();
@@ -880,6 +1017,184 @@ app.put('/api/settings/header-quick-links', requireAuth, async (req: AuthedReque
     appendLog(actor, 'Pengaturan CMS', 'SETTINGS', 'Memperbarui tautan Storage dan Depo');
     await saveDatabase();
     res.json({ settings: db.settings, activityLogs: db.activityLogs });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// 7c. Notifikasi Telegram — status, konfigurasi (CRUD peristiwa), uji, dan jalankan manual
+app.get('/api/settings/notif', requireAuth, (req: AuthedRequest, res) => {
+  if (req.authUser!.role !== 'super_admin') {
+    res.status(403).json({ error: 'Hanya Super Admin yang dapat melihat pengaturan notifikasi.' });
+    return;
+  }
+  res.json({ notifConfig: db.settings.notifConfig, notifStatus: buildNotifStatus() });
+});
+
+const NOTIF_TRIGGER_KINDS = new Set([
+  'ETA_LESS_THAN',
+  'ETA_OVERDUE',
+  'STATUS_IS',
+  'RESPON_IS',
+  'DAYS_SINCE_STATUS_OVER',
+]);
+
+const SHIPMENT_STATUSES = new Set([
+  'DRAFT',
+  'SPJM',
+  'SPJK',
+  'SPPB',
+  'DELIVERY',
+  'INVOICE',
+  'SELESAI',
+]);
+
+app.put('/api/settings/notif', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (actor.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat mengubah pengaturan notifikasi.' });
+      return;
+    }
+    const body = req.body as Partial<NotifConfig> | undefined;
+    if (!body || typeof body !== 'object') {
+      res.status(400).json({ error: 'Data konfigurasi notifikasi tidak valid.' });
+      return;
+    }
+
+    const current = buildNotifConfig(db.settings.notifConfig);
+    const nextEvents = Array.isArray(body.events) ? body.events : current.events;
+
+    if (nextEvents.length > 50) {
+      res.status(400).json({ error: 'Jumlah peristiwa notifikasi maksimal 50.' });
+      return;
+    }
+
+    const seenIds = new Set<string>();
+    for (const rawEvent of nextEvents as Partial<NotifEventConfig>[]) {
+      if (!rawEvent || typeof rawEvent !== 'object') {
+        res.status(400).json({ error: 'Data peristiwa notifikasi tidak valid.' });
+        return;
+      }
+      const id = typeof rawEvent.id === 'string' ? rawEvent.id.trim() : '';
+      const label = typeof rawEvent.label === 'string' ? rawEvent.label.trim() : '';
+      const trigger = rawEvent.trigger as string;
+      const template = typeof rawEvent.template === 'string' ? rawEvent.template : '';
+      if (!id || id.length > 80 || seenIds.has(id)) {
+        res.status(400).json({ error: 'ID peristiwa notifikasi harus unik dan tidak boleh kosong.' });
+        return;
+      }
+      if (!label || label.length > 120) {
+        res.status(400).json({ error: 'Nama peristiwa notifikasi wajib diisi (maksimal 120 karakter).' });
+        return;
+      }
+      if (!trigger || !NOTIF_TRIGGER_KINDS.has(trigger)) {
+        res.status(400).json({ error: `Jenis pemicu "${label}" tidak dikenal.` });
+        return;
+      }
+      if (!template.trim() || template.length > 2000) {
+        res.status(400).json({ error: `Template pesan "${label}" wajib diisi (maksimal 2000 karakter).` });
+        return;
+      }
+      if (trigger === 'STATUS_IS' || trigger === 'DAYS_SINCE_STATUS_OVER') {
+        if (!rawEvent.status || !SHIPMENT_STATUSES.has(rawEvent.status)) {
+          res.status(400).json({ error: `Peristiwa "${label}" memerlukan status shipment yang valid.` });
+          return;
+        }
+      }
+      if (trigger === 'DAYS_SINCE_STATUS_OVER') {
+        const days = Number(rawEvent.thresholdDays);
+        if (!Number.isFinite(days) || days < 0 || days > 365) {
+          res.status(400).json({ error: `Ambang hari untuk "${label}" harus antara 0 dan 365.` });
+          return;
+        }
+      }
+      if (trigger === 'RESPON_IS') {
+        const respon = typeof rawEvent.respon === 'string' ? rawEvent.respon.trim() : '';
+        if (!respon || respon.length > 60) {
+          res.status(400).json({ error: `Peristiwa "${label}" memerlukan respon kepabeanan.` });
+          return;
+        }
+      }
+      seenIds.add(id);
+    }
+
+    const sendHour = Number(body.sendHour);
+    db.settings.notifConfig = buildNotifConfig({
+      ...current,
+      ...body,
+      sendHour: Number.isInteger(sendHour) && sendHour >= 0 && sendHour <= 23 ? sendHour : current.sendHour,
+      events: nextEvents,
+      sentLog: current.sentLog,
+    });
+
+    appendLog(actor, 'Pengaturan CMS', 'SETTINGS', 'Memperbarui pengaturan notifikasi Telegram');
+    await saveDatabase();
+    res.json({ notifConfig: db.settings.notifConfig, notifStatus: buildNotifStatus() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/settings/notif/test', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (actor.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat mengirim pesan uji.' });
+      return;
+    }
+    const telegram = getTelegramConfigFromEnv();
+    if (!telegram) {
+      res.status(400).json({
+        error:
+          'TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID belum diisi pada Environment Variables cPanel.',
+      });
+      return;
+    }
+    const result = await sendTelegramMessage(
+      telegram,
+      `🔔 *Uji Notifikasi BOKATRANS*\n\nIntegrasi Telegram aktif. Notifikasi ALERT ETA akan dikirim ke grup ini.\nWaktu: ${new Date().toLocaleString('id-ID')}`
+    );
+    if (!result.ok) {
+      db.settings.notifConfig = buildNotifConfig({
+        ...db.settings.notifConfig,
+        lastError: result.error,
+      });
+      await saveDatabase();
+      res.status(502).json({ error: result.error || 'Gagal mengirim pesan uji ke Telegram.' });
+      return;
+    }
+    appendLog(actor, 'Notifikasi Telegram', 'SYNC', 'Mengirim pesan uji ke grup Telegram');
+    db.settings.notifConfig = buildNotifConfig({
+      ...db.settings.notifConfig,
+      lastError: undefined,
+    });
+    await saveDatabase();
+    res.json({ ok: true, notifStatus: buildNotifStatus() });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/settings/notif/run', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    const actor = req.authUser!;
+    if (actor.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat menjalankan notifikasi.' });
+      return;
+    }
+    const result = await dispatchNotif(actor, { force: true });
+    if (result.error && result.sent === 0) {
+      res.status(502).json({ error: result.error, notifStatus: buildNotifStatus() });
+      return;
+    }
+    res.json({
+      ok: true,
+      sent: result.sent,
+      total: result.pending.length,
+      notifStatus: buildNotifStatus(),
+      activityLogs: db.activityLogs,
+    });
   } catch (err) {
     next(err);
   }
@@ -1113,6 +1428,7 @@ app.put('/api/shipments', requireAuth, async (req: AuthedRequest, res, next) => 
       kepabeanan: db.kepabeanan,
       activityLogs: db.activityLogs,
     });
+    dispatchNotifOnSave(actor, items.map((item) => item.id));
   } catch (err) {
     next(err);
   }
@@ -1145,6 +1461,7 @@ app.put('/api/kepabeanan', requireAuth, async (req: AuthedRequest, res, next) =>
       shipments: db.shipments,
       activityLogs: db.activityLogs,
     });
+    dispatchNotifOnSave(actor, items.map((item) => item.shipmentId).filter(Boolean));
   } catch (err) {
     next(err);
   }
@@ -1519,6 +1836,7 @@ async function startServer() {
 
   if (useViteMiddleware) {
     await initializeStorage();
+    startNotifScheduler();
 
     let viteMiddleware: express.RequestHandler | null = null;
     app.use((req, res, next) => {
@@ -1591,6 +1909,7 @@ async function startServer() {
       console.error('Gagal menyiapkan storage BOKATRANS CMS:', err);
       server.close(() => process.exit(1));
     });
+    startNotifScheduler();
   }
 }
 

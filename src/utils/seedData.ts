@@ -1,5 +1,6 @@
 import type { CmsDatabaseSnapshot } from '../types.ts';
 import { createDefaultAccountingConfig } from './accountingDefaults.ts';
+import { buildNotifConfig } from './notifEngine.ts';
 
 function addDaysIso(baseDate: Date, days: number): string {
   const d = new Date(baseDate);
@@ -91,6 +92,7 @@ export function createInitialSnapshot(): CmsDatabaseSnapshot {
         ],
       },
       kepabeananResponOptions: ['SPJH', 'SPJM', 'SPJK', 'SPPB', 'NPD/DNP', 'SPTNP'],
+      notifConfig: buildNotifConfig(undefined),
       shipmentTrackingLinks: [
         {
           id: 'tracking-cosco',
