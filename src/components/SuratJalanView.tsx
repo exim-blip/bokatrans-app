@@ -136,12 +136,11 @@ const SuratJalanA5Copy: React.FC<{
                 <span className="font-mono font-semibold text-right">{data.party || '-'}</span>
               </div>
               <div className="col-span-2 flex justify-between gap-1 border-t border-slate-200 pt-0.5 mt-0.5">
-                <div>
-                    <span className="text-slate-500">No. AJU:</span>
-                </div>
-                <div>
-                    <span className="text-slate-500">No. Polisi Truck:</span>
-                </div>
+                <span className="text-slate-500">No. AJU:</span>
+                <span className="font-mono font-bold text-right">{data.noAju || '-'}</span>
+              </div>
+              <div className="col-span-2 flex justify-between gap-1">
+                <span className="text-slate-500">No. Polisi Truck:</span>
                 <span className="font-mono font-bold text-right">{data.noPolisiTruck || '-'}</span>
               </div>
             </div>
@@ -259,6 +258,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
     pol: '',
     vessel: '',
     eta: '',
+    noAju: '',
     noPolisiTruck: '',
     noContainer: '',
     noSeal: '',
@@ -322,6 +322,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
       pol: shipment.pol,
       vessel: shipment.vessel,
       eta: shipment.eta,
+      noAju: shipment.noAju || '',
       noBl: shipment.noBl,
       noContainer: container?.noContainer || '',
       noSeal: container?.noSeal || '',
@@ -430,6 +431,13 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
   const activePrintDoc = printTarget || form;
   const isExistingRecord = suratJalanList.some((x) => x.id === form.id);
   const canSaveCurrent = isExistingRecord ? canUpdate : canCreate;
+
+  // Arsip lama mungkin belum menyimpan noAju: ambil dari shipment terkait saat cetak.
+  const withNoAju = (sj: SuratJalan): SuratJalan => {
+    if (sj.noAju) return sj;
+    const shp = shipments.find((s) => s.id === sj.shipmentId);
+    return shp?.noAju ? { ...sj, noAju: shp.noAju } : sj;
+  };
 
   return (
     <div className="space-y-5">
@@ -718,7 +726,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
             </div>
             <div className="bg-white p-4 shadow-sm space-y-3 min-w-[640px]">
               <SuratJalanA5Copy
-                data={form}
+                data={withNoAju(form)}
                 settings={settings}
                 copyLabel="LEMBAR 1: ARSIP GUDANG"
               />
@@ -726,7 +734,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
                 ---------------- Potong di sini ----------------
               </div>
               <SuratJalanA5Copy
-                data={form}
+                data={withNoAju(form)}
                 settings={settings}
                 copyLabel="LEMBAR 2: ARSIP PERUSAHAAN (DIKEMBALIKAN)"
               />
@@ -894,13 +902,13 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
             </div>
             <div className="space-y-3">
               <SuratJalanA5Copy
-                data={previewRecord}
+                data={withNoAju(previewRecord)}
                 settings={settings}
                 copyLabel="LEMBAR 1: ARSIP GUDANG"
               />
               <div className="border-t border-dashed border-slate-400" />
               <SuratJalanA5Copy
-                data={previewRecord}
+                data={withNoAju(previewRecord)}
                 settings={settings}
                 copyLabel="LEMBAR 2: ARSIP PERUSAHAAN (DIKEMBALIKAN)"
               />
@@ -913,13 +921,13 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
       <div className="hidden print-only print-a4-sheet">
         <div className="space-y-3">
           <SuratJalanA5Copy
-            data={activePrintDoc}
+            data={withNoAju(activePrintDoc)}
             settings={settings}
             copyLabel="LEMBAR 1: ARSIP GUDANG"
           />
           <div className="border-t border-dashed border-slate-500 my-1" />
           <SuratJalanA5Copy
-            data={activePrintDoc}
+            data={withNoAju(activePrintDoc)}
             settings={settings}
             copyLabel="LEMBAR 2: ARSIP PERUSAHAAN (DIKEMBALIKAN)"
           />

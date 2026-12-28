@@ -625,6 +625,7 @@ export function createInitialSnapshot(): CmsDatabaseSnapshot {
         pol: 'NANSHA, CHINA',
         vessel: 'MV. COSCO JAKARTA / V.119W',
         eta: eta1,
+        noAju: '000020-010293-20261208-008812',
         noPolisiTruck: 'B 9412 UXZ',
         noContainer: 'CBHU8819204',
         noSeal: 'CS991021',

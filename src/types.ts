@@ -267,6 +267,7 @@ export interface SuratJalan {
   pol: string;
   vessel: string;
   eta: string;
+  noAju: string;
   noPolisiTruck: string;
   noContainer: string;
   noSeal: string;
