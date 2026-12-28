@@ -1513,7 +1513,7 @@ async function initializeStorage(): Promise<void> {
 async function startServer() {
   const rawPort = process.env.PORT;
   const port: number | string =
-    rawPort && /^\d+$/.test(rawPort) ? Number(rawPort) : rawPort || 3000;
+    rawPort && /^\d+$/.test(rawPort) ? Number(rawPort) : rawPort || 3001;
 
   const useViteMiddleware = process.env.NODE_ENV !== 'production' && !rawPort;
 
