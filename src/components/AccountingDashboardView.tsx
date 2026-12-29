@@ -814,9 +814,9 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
             {data.orderProfitability.length === 0 ? (
               <EmptyRow text="Belum ada jurnal dengan nomor order pada periode ini." />
             ) : (
-              <div className="overflow-x-auto -mx-1">
+              <div className="overflow-auto max-h-[420px] -mx-1">
                 <table className="w-full text-xs text-left dash-table">
-                  <thead className="text-[10px] uppercase tracking-wide">
+                  <thead className="text-[10px] uppercase tracking-wide sticky top-0 z-10">
                     <tr>
                       <th className="px-2 py-2.5">No. Order</th>
                       <th className="px-2 py-2.5">Party / Status</th>
@@ -1188,9 +1188,9 @@ export const AccountingDashboardView: React.FC<AccountingDashboardViewProps> = (
                   Belum ada akun Admin atau User lain yang terdaftar di Manajemen User.
                 </div>
               ) : (
-                <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                <div className="border border-slate-200 rounded-lg overflow-auto max-h-[420px]">
                   <table className="w-full text-xs text-left dash-table">
-                    <thead>
+                    <thead className="sticky top-0 z-10">
                       <tr>
                         <th className="px-4 py-3">User &amp; Role</th>
                         <th className="px-3 py-3 text-center">Dashboard Accounting (Read)</th>

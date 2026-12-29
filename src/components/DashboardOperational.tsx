@@ -785,8 +785,9 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                 </div>
               </div>
             ) : (
+              <div className="max-h-[420px] overflow-y-auto">
               <table className="dash-table w-full text-xs text-left">
-                <thead>
+                <thead className="sticky top-0 z-10">
                   <tr>
                     <th className="px-5 py-2.5">Bulan</th>
                     <th className="px-5 py-2.5 text-right">Total Shipment</th>
@@ -816,6 +817,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                   })}
                 </tbody>
               </table>
+              </div>
             )}
           </div>
         </div>
@@ -960,8 +962,9 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                 </div>
               </div>
             ) : (
+              <div className="max-h-[420px] overflow-y-auto">
               <table className="w-full text-xs text-left dash-table">
-                <thead>
+                <thead className="sticky top-0 z-10">
                   <tr>
                     <th className="px-5 py-2.5">Bulan</th>
                     <th className="px-4 py-2.5 text-right">20ft</th>
@@ -990,6 +993,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </div>
         </div>

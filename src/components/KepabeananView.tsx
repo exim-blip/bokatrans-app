@@ -410,9 +410,9 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
 
       {/* Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="overflow-auto max-h-[70vh]">
           <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0 z-10">
               <tr>
                 <th className="px-3 py-3 whitespace-nowrap">No. Order</th>
                 <th className="px-3 py-3 min-w-[160px]">CNEE / Importir</th>

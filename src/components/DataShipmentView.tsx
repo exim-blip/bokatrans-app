@@ -2304,9 +2304,9 @@ export const DataShipmentView: React.FC<DataShipmentViewProps> = ({
 
       {/* Dense Master Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div ref={tableScrollRef} className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+        <div ref={tableScrollRef} className="overflow-auto max-h-[70vh]">
+            <table className="w-full text-xs text-left">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0 z-10">
               <tr>
                 <th className="px-3 py-3 whitespace-nowrap">No. Order</th>
                 <th className="px-3 py-2.5 whitespace-nowrap">
@@ -3341,9 +3341,9 @@ export const DataShipmentView: React.FC<DataShipmentViewProps> = ({
                   </button>
                 </div>
 
-                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                <div className="overflow-auto max-h-[320px] border border-slate-200 rounded-lg">
                   <table className="w-full text-xs text-left">
-                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 sticky top-0 z-10">
                       <tr>
                         <th className="p-2">#</th>
                         <th className="p-2">No. Container</th>

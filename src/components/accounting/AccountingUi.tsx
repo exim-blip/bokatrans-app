@@ -171,7 +171,7 @@ export const SectionCard: React.FC<{
         </div>
         {actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
-      <div className="overflow-x-auto">{children}</div>
+      <div className="overflow-auto max-h-[70vh]" data-scroll-table>{children}</div>
     </div>
   );
 };

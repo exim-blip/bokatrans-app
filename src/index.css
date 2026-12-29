@@ -314,6 +314,18 @@
   color: #1e293b;
 }
 
+/* Header tabel tetap terlihat saat kontainer tabel di-scroll */
+[data-scroll-table] table > thead,
+[data-scroll-table] table > thead > tr > th {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+[data-scroll-table] table > thead > tr > th {
+  background-color: #f8fafc;
+}
+
 .dash-table thead th {
   background-color: #f1f5f9;
   color: #334155;

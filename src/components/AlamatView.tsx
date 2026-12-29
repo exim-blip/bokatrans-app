@@ -67,9 +67,9 @@ export const AlamatGudangView: React.FC<AlamatGudangViewProps> = ({ items, crud,
       </div>
 
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="overflow-x-auto">
+        <div className="overflow-auto max-h-[70vh]">
           <table className="w-full text-xs text-left">
-            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0 z-10">
               <tr>
                 <th className="px-4 py-3 w-14 text-center">No.</th>
                 <th className="px-4 py-3">Nama Gudang</th>
