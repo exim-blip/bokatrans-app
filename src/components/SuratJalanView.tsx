@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Anchor, Edit3, Eye, Printer, Save, Search, Trash2, X } from 'lucide-react';
 import type {
   AlamatGudang,
@@ -17,6 +17,7 @@ import {
   filterSuratJalanShipmentOptions,
   getSuratJalanShipmentYears,
 } from '../utils/shipmentFilters.ts';
+import { filterAlamatGudang } from '../utils/warehouseSearch.ts';
 
 interface SuratJalanViewProps {
   mode: 'generator' | 'list';
@@ -311,6 +312,17 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
   const [shipmentYearFilter, setShipmentYearFilter] = useState<number | 'ALL' | null>(null);
   const [previewRecord, setPreviewRecord] = useState<SuratJalan | null>(null);
   const [printTarget, setPrintTarget] = useState<SuratJalan | null>(null);
+  const [warehouseSearch, setWarehouseSearch] = useState('');
+
+  const filteredAlamatGudang = useMemo(
+    () => filterAlamatGudang(alamatGudang, warehouseSearch),
+    [alamatGudang, warehouseSearch]
+  );
+
+  // Bersihkan kolom pencarian saat form direset (mis. "Buat Surat Jalan Baru").
+  useEffect(() => {
+    setWarehouseSearch('');
+  }, [form.id]);
 
   const selectedShipment = useMemo(
     () => shipments.find((s) => s.id === form.shipmentId),
@@ -664,18 +676,42 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
               <label className="block font-semibold text-slate-700">
                 Tujuan Bongkar (Pilih Alamat Gudang)
               </label>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5" />
+                <input
+                  type="text"
+                  value={warehouseSearch}
+                  onChange={(e) => setWarehouseSearch(e.target.value)}
+                  placeholder="Cari alamat gudang (nama, alamat, PIC, no. tlp)..."
+                  className="w-full border border-slate-300 rounded-lg pl-9 pr-8 py-2"
+                />
+                {warehouseSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setWarehouseSearch('')}
+                    title="Bersihkan pencarian"
+                    className="absolute right-2 top-2 p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
               <select
                 value={form.warehouseId}
                 onChange={(e) => handleSelectWarehouse(e.target.value)}
                 className="w-full border border-slate-300 rounded-lg px-3 py-2"
               >
                 <option value="">-- Pilih dari Master Alamat Gudang --</option>
-                {alamatGudang.map((g) => (
+                {filteredAlamatGudang.map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.namaGudang} (PIC: {g.pic})
                   </option>
                 ))}
               </select>
+              <div className="text-[10px] text-slate-500">
+                {filteredAlamatGudang.length} dari {alamatGudang.length} alamat gudang ditampilkan
+                {warehouseSearch.trim() ? ` untuk pencarian "${warehouseSearch.trim()}".` : '.'}
+              </div>
               <input
                 type="text"
                 value={form.tujuanBongkarNama}
