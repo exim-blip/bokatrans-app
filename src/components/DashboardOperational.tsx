@@ -198,35 +198,35 @@ const ToneCard: React.FC<ToneCardProps> = ({
     data-tone={tone}
     onClick={onClick}
     title={title}
-    className="group dash-kpi dash-card-hover p-3.5 text-left flex flex-col justify-between cursor-pointer"
+    className="group dash-kpi dash-card-hover p-5 text-left flex flex-col justify-between cursor-pointer"
   >
     <div>
       <div className="flex items-center justify-between gap-2">
-        <div className="dash-icon dash-icon-bg dash-icon-fg w-7 h-7 shrink-0">
-          <Icon className="w-3.5 h-3.5" />
+        <div className="dash-icon dash-icon-bg dash-icon-fg w-9 h-9 shrink-0">
+          <Icon className="w-4 h-4" />
         </div>
-        <ArrowUpRight className="w-3.5 h-3.5 text-slate-300 group-hover:text-slate-700 transition-colors" />
+        <ArrowUpRight className="w-4 h-4 text-slate-300 group-hover:text-slate-700 transition-colors" />
       </div>
 
-      <div className="mt-2.5">
-        <div className="font-display text-[11px] font-bold tracking-wider dash-accent">{label}</div>
-        <div className="text-[10px] text-slate-500 mt-0.5 line-clamp-1">{subtitle}</div>
+      <div className="mt-4">
+        <div className="font-display text-xs font-bold tracking-wider dash-accent">{label}</div>
+        <div className="text-[11px] text-slate-500 mt-0.5 line-clamp-1">{subtitle}</div>
       </div>
     </div>
 
-    <div className="mt-3 pt-2.5 border-t border-slate-100">
+    <div className="mt-5 pt-3 border-t border-slate-100">
       <div className="flex items-baseline justify-between gap-2">
-        <span className="font-mono text-xl font-bold dash-accent tabular-nums">{count}</span>
-        <span className="font-mono text-[10px] text-slate-500 tabular-nums">{sharePct}%</span>
+        <span className="font-mono text-3xl font-bold dash-accent tabular-nums">{count}</span>
+        <span className="font-mono text-[11px] text-slate-500 tabular-nums">{sharePct}%</span>
       </div>
-      <div className="dash-bar-track mt-2 h-1 w-full">
+      <div className="dash-bar-track mt-2.5 h-1.5 w-full">
         <div
           className="dash-bar h-full rounded-full transition-all duration-300"
           style={{ width: `${sharePct}%` }}
         />
       </div>
       {footerNote ? (
-        <div className="mt-1.5 text-[9px] font-semibold dash-accent">{footerNote}</div>
+        <div className="mt-2 text-[10px] font-semibold dash-accent">{footerNote}</div>
       ) : null}
     </div>
   </button>
@@ -257,7 +257,6 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
   const [trackingDetail, setTrackingDetail] = useState<TrackingDetailState | null>(null);
   const [showShipmentChart, setShowShipmentChart] = useState(true);
   const [showContainerChart, setShowContainerChart] = useState(true);
-  const [showPodView, setShowPodView] = useState<'chart' | 'table'>('chart');
 
   const shipmentsInYear = useMemo(
     () => shipments.filter((s) => s.tahun === selectedYear),
@@ -380,10 +379,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
       let c40 = 0;
       let cLcl = 0;
       let totalBoxes = 0;
-      const podSet = new Set<string>();
       for (const s of inMonth) {
-        const pod = (s.pod || '').trim();
-        if (pod) podSet.add(pod);
         for (const c of s.containers || []) {
           const qty = Number(c.qty) || 1;
           totalBoxes += qty;
@@ -399,13 +395,17 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
         c40,
         cLcl,
         totalBoxes,
-        podCount: podSet.size,
-        pods: Array.from(podSet).sort(),
       };
     });
   }, [shipmentsInYear]);
 
   const totalShipmentsYtd = shipmentsInYear.length;
+  const activeMonthsCount = monthlyStats.filter((m) => m.shipmentCount > 0).length || 1;
+  const avgShipmentsPerMonth = (totalShipmentsYtd / activeMonthsCount).toFixed(1);
+  const peakMonthObj = monthlyStats.reduce(
+    (best, cur) => (cur.shipmentCount > best.shipmentCount ? cur : best),
+    monthlyStats[0]
+  );
 
   const total20ftYtd = monthlyStats.reduce((sum, m) => sum + m.c20, 0);
   const total40ftYtd = monthlyStats.reduce((sum, m) => sum + m.c40, 0);
@@ -445,46 +445,26 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
   const shipmentPieTotal = monthlyStats.reduce((sum, m) => sum + m.shipmentCount, 0);
   const containerBarMax = Math.max(...monthlyStats.map((m) => m.totalBoxes), 1);
 
-  // KPI: Total Container per Bulan vs Jumlah POD
-  const podBarMax = Math.max(...monthlyStats.map((m) => m.podCount), 1);
-  const totalPodYtd = useMemo(() => {
-    const set = new Set<string>();
-    for (const s of shipmentsInYear) {
-      const pod = (s.pod || '').trim();
-      if (pod) set.add(pod);
-    }
-    return set.size;
-  }, [shipmentsInYear]);
-
-  const invoicesInYear = useMemo(
-    () =>
-      invoices.filter(
-        (inv) =>
-          resolveInvoiceRecordKind(inv) === 'SALE' &&
-          (inv.tanggalInvoice || '').slice(0, 4) === String(selectedYear)
-      ),
-    [invoices, selectedYear]
-  );
-
-  const totalInvoices = invoicesInYear.length;
-
-  const totalUnpaidInvoices = useMemo(
-    () => invoicesInYear.filter((inv) => inv.status !== 'PAID').length,
-    [invoicesInYear]
-  );
-
-  const unpaidInvoicesTotal = useMemo(
-    () =>
-      invoicesInYear
-        .filter((inv) => inv.status !== 'PAID' && inv.currency === 'IDR')
-        .reduce((sum, inv) => sum + (Number(inv.grandTotal) || 0), 0),
-    [invoicesInYear]
-  );
-
   // Bagian Kedua: Status SELESAI & INVOICE
   const selesaiShipments = useMemo(
     () => shipmentsInYear.filter((s) => s.status === 'SELESAI'),
     [shipmentsInYear]
+  );
+  const invoiceShipments = useMemo(
+    () => shipmentsInYear.filter((s) => s.status === 'INVOICE'),
+    [shipmentsInYear]
+  );
+  const unpaidInvoicesTotal = useMemo(
+    () =>
+      invoices
+        .filter(
+          (inv) =>
+            resolveInvoiceRecordKind(inv) === 'SALE' &&
+            inv.status !== 'PAID' &&
+            inv.currency === 'IDR'
+        )
+        .reduce((sum, inv) => sum + (Number(inv.grandTotal) || 0), 0),
+    [invoices]
   );
 
   // Bagian Ketiga Kiri: ETA < 4 Hari & Plan Shipment summary
@@ -722,20 +702,22 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
             <div className="mt-5 grid grid-cols-3 divide-x divide-sky-100 pt-4 border-t border-slate-200">
               <div className="pr-3">
                 <div className="text-[11px] font-medium text-slate-500">Total Shipment YTD</div>
-                <div className="font-mono text-xl font-bold text-sky-950 tabular-nums mt-0.5">
+                <div className="font-mono text-2xl font-bold text-sky-950 tabular-nums mt-0.5">
                   {totalShipmentsYtd}
                 </div>
               </div>
               <div className="px-4">
-                <div className="text-[11px] font-medium text-slate-500">Total Container</div>
-                <div className="font-mono text-xl font-bold text-sky-950 tabular-nums mt-0.5">
-                  {totalContainerYtd}
+                <div className="text-[11px] font-medium text-slate-500">Rata-rata / Bulan</div>
+                <div className="font-mono text-2xl font-bold text-sky-950 tabular-nums mt-0.5">
+                  {avgShipmentsPerMonth}
                 </div>
               </div>
               <div className="pl-4">
-                <div className="text-[11px] font-medium text-slate-500">Total POD</div>
-                <div className="font-mono text-xl font-bold text-sky-700 tabular-nums mt-0.5">
-                  {totalPodYtd}
+                <div className="text-[11px] font-medium text-slate-500">Puncak Volume</div>
+                <div className="font-display text-sm font-bold text-sky-700 mt-1.5 truncate">
+                  {peakMonthObj.shipmentCount > 0
+                    ? `${peakMonthObj.month} (${peakMonthObj.shipmentCount})`
+                    : '-'}
                 </div>
               </div>
             </div>
@@ -882,26 +864,26 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
 
             <div className="mt-5 grid grid-cols-4 divide-x divide-slate-200 pt-4 border-t border-slate-200">
               <div className="pr-3">
-                <div className="text-[11px] font-medium text-slate-500">Total Container</div>
-                <div data-tone="indigo" className="font-mono text-xl font-bold dash-accent tabular-nums mt-0.5">
+                <div className="text-[11px] font-medium text-slate-500">Total Box</div>
+                <div data-tone="indigo" className="font-mono text-2xl font-bold dash-accent tabular-nums mt-0.5">
                   {totalContainerYtd}
                 </div>
               </div>
               <div className="px-3">
                 <div className="text-[11px] font-medium text-slate-500">20ft</div>
-                <div data-tone="violet" className="font-mono text-xl font-bold dash-accent tabular-nums mt-0.5">
+                <div data-tone="violet" className="font-mono text-2xl font-bold dash-accent tabular-nums mt-0.5">
                   {total20ftYtd}
                 </div>
               </div>
               <div className="px-3">
                 <div className="text-[11px] font-medium text-slate-500">40ft</div>
-                <div data-tone="blue" className="font-mono text-xl font-bold dash-accent tabular-nums mt-0.5">
+                <div data-tone="blue" className="font-mono text-2xl font-bold dash-accent tabular-nums mt-0.5">
                   {total40ftYtd}
                 </div>
               </div>
               <div className="pl-3">
                 <div className="text-[11px] font-medium text-slate-500">LCL</div>
-                <div data-tone="slate" className="font-mono text-xl font-bold dash-accent tabular-nums mt-0.5">
+                <div data-tone="slate" className="font-mono text-2xl font-bold dash-accent tabular-nums mt-0.5">
                   {totalLclYtd}
                 </div>
               </div>
@@ -910,97 +892,40 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
 
           <div className="overflow-x-auto flex-1">
             {showContainerChart ? (
-              <div className="p-5 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-4 text-[11px] font-medium text-slate-600">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#4f46e5' }} />
-                      <span>20ft</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#1d4ed8' }} />
-                      <span>40ft</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#94a3b8' }} />
-                      <span>LCL</span>
-                    </span>
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#f59e0b' }} />
-                      <span>POD</span>
-                    </span>
-                  </div>
-
-                  <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
-                    <button
-                      type="button"
-                      onClick={() => setShowPodView('chart')}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                        showPodView === 'chart' ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      Diagram
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setShowPodView('table')}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
-                        showPodView === 'table' ? 'bg-slate-800 text-white' : 'text-slate-600 hover:bg-slate-100'
-                      }`}
-                    >
-                      Tabel
-                    </button>
-                  </div>
+              <div className="p-5 space-y-3">
+                <div className="flex flex-wrap items-center gap-4 text-[11px] font-medium text-slate-600">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#4f46e5' }} />
+                    <span>20ft</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#1d4ed8' }} />
+                    <span>40ft</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: '#94a3b8' }} />
+                    <span>LCL</span>
+                  </span>
                 </div>
 
-                {totalContainerYtd === 0 && totalPodYtd === 0 ? (
+                {totalContainerYtd === 0 ? (
                   <div className="text-xs text-slate-500 py-16 text-center">
                     Belum ada data container pada periode ini.
-                  </div>
-                ) : showPodView === 'table' ? (
-                  <div className="max-h-[320px] overflow-y-auto">
-                    <table className="dash-table w-full text-xs text-left">
-                      <thead className="sticky top-0 z-10">
-                        <tr>
-                          <th className="px-4 py-2.5">Bulan</th>
-                          <th className="px-3 py-2.5 text-right">Total Container</th>
-                          <th className="px-3 py-2.5 text-right">Jumlah POD</th>
-                          <th className="px-4 py-2.5">Daftar POD</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {monthlyStats.map((row) => (
-                          <tr key={row.month} className="transition-colors">
-                            <td className="px-4 py-2 font-medium text-slate-800">{row.month}</td>
-                            <td className="px-3 py-2 text-right font-mono font-semibold text-slate-900 tabular-nums">
-                              {row.totalBoxes}
-                            </td>
-                            <td className="px-3 py-2 text-right font-mono font-semibold text-amber-700 tabular-nums">
-                              {row.podCount}
-                            </td>
-                            <td className="px-4 py-2 text-slate-500 truncate max-w-[16rem]">
-                              {row.pods.length > 0 ? row.pods.join(', ') : '-'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
                   </div>
                 ) : (
                   <div className="flex items-end justify-between gap-1.5 h-52 border-b border-slate-200 pb-1">
                     {monthlyStats.map((row) => {
                       const totalH = (row.totalBoxes / containerBarMax) * 100;
-                      const podH = (row.podCount / podBarMax) * 100;
                       const seg = (val: number) =>
                         row.totalBoxes > 0 ? (val / row.totalBoxes) * totalH : 0;
                       return (
                         <div
                           key={row.month}
                           className="relative flex-1 h-full flex items-end justify-center group"
-                          title={`${row.month}: ${row.totalBoxes} container (20ft ${row.c20} · 40ft ${row.c40} · LCL ${row.cLcl}) · ${row.podCount} POD`}
+                          title={`${row.month}: ${row.totalBoxes} container (20ft ${row.c20} · 40ft ${row.c40} · LCL ${row.cLcl})`}
                         >
                           <span className="absolute top-0 left-0 right-0 text-center font-mono text-[10px] font-semibold text-slate-600 tabular-nums opacity-0 group-hover:opacity-100 transition-opacity pointer-events-none">
-                            {row.totalBoxes} · {row.podCount} POD
+                            {row.totalBoxes}
                           </span>
                           <div
                             className="w-full max-w-8 flex flex-col justify-end rounded-t-sm overflow-hidden"
@@ -1019,14 +944,6 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                               style={{ height: `${seg(row.c20)}%`, backgroundColor: '#4f46e5' }}
                             />
                           </div>
-                          <div
-                            className="absolute bottom-0 w-1.5 rounded-t-sm"
-                            style={{
-                              height: `${Math.max(podH, row.podCount > 0 ? 2 : 0)}%`,
-                              backgroundColor: '#f59e0b',
-                              right: 'calc(50% - 0.9rem)',
-                            }}
-                          />
                         </div>
                       );
                     })}
@@ -1082,34 +999,8 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
         </div>
       </section>
 
-      {/* BAGIAN KEDUA: Kartu Status INVOICE (atas) & SELESAI (bawah) */}
-      <section className="grid grid-cols-1 gap-6">
-        <div data-tone="amber" className="dash-status p-6 flex items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-bold dash-accent uppercase tracking-wide">
-              <Receipt className="w-4 h-4" />
-              <span>Shipment Status Invoice ({selectedYear})</span>
-            </div>
-            <div className="font-mono text-4xl font-bold text-slate-900 tabular-nums pt-1">
-              {totalInvoices}
-            </div>
-            <p className="text-xs text-slate-500">
-              Total invoice yang telah dibuat · {totalUnpaidInvoices} belum lunas (
-              <span className="font-mono font-bold text-amber-700">
-                {formatCurrency(unpaidInvoicesTotal, 'IDR')}
-              </span>
-              )
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => onNavigate('rekap_penjualan')}
-            className="px-4 py-2.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
-          >
-            Kelola Invoice
-          </button>
-        </div>
-
+      {/* BAGIAN KEDUA: Kartu Status SELESAI & INVOICE */}
+      <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <div data-tone="emerald" className="dash-status p-6 flex items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="flex items-center gap-2 text-xs font-bold dash-accent uppercase tracking-wide">
@@ -1129,6 +1020,31 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
             className="dash-badge px-4 py-2.5 text-xs rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer hover:brightness-95"
           >
             Lihat Rincian
+          </button>
+        </div>
+
+        <div data-tone="amber" className="dash-status p-6 flex items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2 text-xs font-bold dash-accent uppercase tracking-wide">
+              <Receipt className="w-4 h-4" />
+              <span>Shipment Status Invoice ({selectedYear})</span>
+            </div>
+            <div className="font-mono text-4xl font-bold text-slate-900 tabular-nums pt-1">
+              {invoiceShipments.length}
+            </div>
+            <p className="text-xs text-slate-500">
+              Outstanding tagihan belum lunas:{' '}
+              <span className="font-mono font-bold text-amber-700">
+                {formatCurrency(unpaidInvoicesTotal, 'IDR')}
+              </span>
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('rekap_penjualan')}
+            className="px-4 py-2.5 text-xs font-bold text-white bg-amber-600 hover:bg-amber-500 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-sm"
+          >
+            Kelola Invoice
           </button>
         </div>
       </section>
