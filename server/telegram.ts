@@ -14,6 +14,15 @@ export interface TelegramSendResult {
   error?: string;
 }
 
+export interface TelegramApiResponse {
+  ok?: boolean;
+  description?: string;
+  parameters?: {
+    migrate_to_chat_id?: number;
+    retry_after?: number;
+  };
+}
+
 const TELEGRAM_API_BASE = 'https://api.telegram.org';
 const MAX_MESSAGE_LENGTH = 4096;
 const REQUEST_TIMEOUT_MS = 15000;
@@ -30,6 +39,37 @@ export function getTelegramConfigFromEnv(
 export function maskChatId(chatId: string): string {
   if (chatId.length <= 4) return '****';
   return `${chatId.slice(0, 3)}****${chatId.slice(-3)}`;
+}
+
+/**
+ * Ubah respons error Bot API menjadi pesan yang bisa langsung ditindaklanjuti.
+ * Kasus paling sering: grup di-upgrade Telegram menjadi supergroup sehingga
+ * `chat_id` lama tidak lagi valid ("group chat was upgraded to a supergroup chat").
+ */
+export function formatTelegramError(
+  json: TelegramApiResponse | null,
+  status: number
+): string {
+  const base = json?.description || `Telegram menolak permintaan (HTTP ${status}).`;
+  const migratedTo = json?.parameters?.migrate_to_chat_id;
+
+  if (migratedTo !== undefined) {
+    return (
+      `${base}\n\nGrup tujuan sudah di-upgrade menjadi supergroup, sehingga chat_id lama tidak ` +
+      `berlaku lagi. Ganti TELEGRAM_CHAT_ID menjadi ${migratedTo} di Environment Variables cPanel ` +
+      `(~/.cl.selector/node-selector.json dan .htaccess), lalu Restart aplikasi.`
+    );
+  }
+
+  if (/upgraded to a supergroup/i.test(base)) {
+    return (
+      `${base}\n\nGrup tujuan sudah di-upgrade menjadi supergroup. Kirim satu pesan di grup, ` +
+      `buka https://api.telegram.org/bot<TOKEN>/getUpdates, lalu salin nilai chat.id yang baru ` +
+      `(berawalan -100) ke TELEGRAM_CHAT_ID dan Restart aplikasi.`
+    );
+  }
+
+  return base;
 }
 
 function splitMessage(text: string): string[] {
@@ -81,15 +121,10 @@ export async function sendTelegramMessage(
         }
       );
 
-      const json = (await res.json().catch(() => null)) as
-        | { ok?: boolean; description?: string }
-        | null;
+      const json = (await res.json().catch(() => null)) as TelegramApiResponse | null;
 
       if (!res.ok || !json?.ok) {
-        return {
-          ok: false,
-          error: json?.description || `Telegram menolak permintaan (HTTP ${res.status}).`,
-        };
+        return { ok: false, error: formatTelegramError(json, res.status) };
       }
     } catch (err) {
       const e = err as { name?: string; message?: string };

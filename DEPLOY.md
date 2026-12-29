@@ -91,7 +91,7 @@ Isi semuanya di cPanel:
 | `MYSQL_PASSWORD` | password user MySQL (sama dengan yang di **MySQL Databases → Change Password**) |
 | `MYSQL_SSL` | `false` |
 | `SESSION_SECRET` | string acak ≥32 karakter, mis. hasil `openssl rand -hex 32` |
-| `NODE_ENV` | `production` |
+| `NODE_ENV` | `production` | 
 | `TELEGRAM_BOT_TOKEN` | token bot dari @BotFather, mis. `123456789:AA...` |
 | `TELEGRAM_CHAT_ID` | ID grup tujuan, mis. `-1001234567890` (lihat catatan di bawah) |
 
@@ -119,6 +119,20 @@ Jika kedua variabel kosong, tab Notifikasi tetap tampil namun menampilkan pering
 belum dikonfigurasi, dan pengiriman tidak akan dilakukan. Pengaturan peristiwa (jenis pemicu,
 ambang hari, template pesan, jam kirim, mode real-time) disimpan di database aplikasi, bukan di
 environment variable.
+
+#### Troubleshooting: "group chat was upgraded to a supergroup chat"
+
+Jika panel Notifikasi menampilkan error di atas, grup tujuan sudah di-upgrade Telegram menjadi
+**supergroup**. Telegram mengganti `chat_id` grup saat upgrade (ID supergroup berawalan `-100`),
+sehingga `TELEGRAM_CHAT_ID` lama tidak lagi valid. Aplikasi otomatis menampilkan `chat_id` baru
+pada pesan error bila Telegram mengirimkannya. Langkah perbaikan:
+
+1. Kirim satu pesan apa pun di grup tujuan.
+2. Buka `https://api.telegram.org/bot<TOKEN>/getUpdates` → salin nilai `chat.id` yang baru
+   (atau `migrate_to_chat_id` bila ada).
+3. Perbarui `TELEGRAM_CHAT_ID` di **kedua** tempat (`~/.cl.selector/node-selector.json` dan blok
+   `SetEnv` di `~/public_html/.htaccess`).
+4. **Setup Node.js App → Restart**, lalu **Kirim Pesan Uji**.
 
 ## 5. Buat Environment "production" dengan persetujuan
 
