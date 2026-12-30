@@ -161,3 +161,78 @@ test('mergeDatabases menyusun log terbaru di depan sebelum dipotong', () => {
     ['log-json-baru', 'log-mysql-lama', 'log-mysql-lama-2']
   );
 });
+
+test('mergeDatabases memakai user MySQL yang lebih lengkap daripada entri seed di JSON', () => {
+  const jsonSeedUser = {
+    id: 'usr-1',
+    username: 'superadmin',
+    name: 'SEED',
+    role: 'super_admin',
+    active: true,
+    permissions: [],
+    crudPermissions: {},
+    passwordHash: '',
+    salt: '',
+    createdAt: '',
+  };
+  const mysqlRealUser = {
+    ...jsonSeedUser,
+    name: 'AHMAD MUHAJIR KHOLIS',
+    passwordHash: 'hash-asli',
+    salt: 'salt-asli',
+    createdAt: '2026-12-01T00:00:00.000Z',
+  };
+
+  const merged = mergeDatabases(
+    makeDb({ users: [jsonSeedUser] as unknown as StoredDatabase['users'] }),
+    makeDb({ users: [mysqlRealUser] as unknown as StoredDatabase['users'] })
+  );
+
+  assert.equal(merged.users.length, 1);
+  assert.equal(merged.users[0].name, 'AHMAD MUHAJIR KHOLIS');
+  assert.equal(merged.users[0].passwordHash, 'hash-asli');
+});
+
+test('mergeDatabases memakai alamat gudang MySQL yang lebih lengkap daripada entri kosong di JSON', () => {
+  const jsonEmpty = { id: 'gd-1', noUrut: 1, namaGudang: '', alamatLengkap: '', pic: '', noTlp: '' };
+  const mysqlFull = {
+    id: 'gd-1',
+    noUrut: 1,
+    namaGudang: 'GUDANG ASLI',
+    alamatLengkap: 'JL. RAYA BEKASI KM 25',
+    pic: 'BUDI',
+    noTlp: '081234567890',
+  };
+
+  const merged = mergeDatabases(
+    makeDb({ alamatGudang: [jsonEmpty] as unknown as StoredDatabase['alamatGudang'] }),
+    makeDb({ alamatGudang: [mysqlFull] as unknown as StoredDatabase['alamatGudang'] })
+  );
+
+  assert.equal(merged.alamatGudang.length, 1);
+  assert.equal(merged.alamatGudang[0].namaGudang, 'GUDANG ASLI');
+  assert.equal(merged.alamatGudang[0].pic, 'BUDI');
+});
+
+test('mergeDatabases memakai plan shipment MySQL yang lebih lengkap saat updatedAt tidak ada', () => {
+  const base = createInitialSnapshot().planShipments[0];
+  const jsonStub = { id: 'plan-1', noUrut: 0, namaImportir: '', noInvoice: '', party: '', noBl: '' };
+  const mysqlFull = {
+    ...base,
+    id: 'plan-1',
+    noUrut: 7,
+    namaImportir: 'PT. ASLI',
+    noInvoice: 'INV-ASLI',
+    party: 'PARTY ASLI',
+    noBl: 'BL-ASLI',
+  };
+
+  const merged = mergeDatabases(
+    makeDb({ planShipments: [jsonStub] as unknown as StoredDatabase['planShipments'] }),
+    makeDb({ planShipments: [mysqlFull] as unknown as StoredDatabase['planShipments'] })
+  );
+
+  assert.equal(merged.planShipments.length, 1);
+  assert.equal(merged.planShipments[0].namaImportir, 'PT. ASLI');
+  assert.equal(merged.planShipments[0].noBl, 'BL-ASLI');
+});

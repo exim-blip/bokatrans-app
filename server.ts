@@ -12,7 +12,7 @@ import {
   buildInvoiceServiceOptions,
   buildInvoiceTaxOptions,
   buildSeededFieldOptions,
-  ensureMysqlPool,
+  ensureMysqlConnection,
   getDatabaseStatus,
   initStorage,
   persistDatabase,
@@ -1773,7 +1773,8 @@ app.get('/api/database/status', requireAuth, async (req: AuthedRequest, res, nex
       res.status(403).json({ error: 'Hanya Super Admin yang dapat melihat status database.' });
       return;
     }
-    await ensureMysqlPool(db);
+    const mysql = await ensureMysqlConnection(db);
+    if (mysql) db = mysql.database;
     const status = await getDatabaseStatus(db);
     res.json(status);
   } catch (err) {
@@ -1789,7 +1790,8 @@ app.post('/api/database/test', requireAuth, async (req: AuthedRequest, res, next
     }
     const result = await testMysqlConnection();
     if (result.ok && result.driver === 'mysql') {
-      await ensureMysqlPool(db);
+      const mysql = await ensureMysqlConnection(db);
+      if (mysql) db = mysql.database;
     }
     res.status(result.ok ? 200 : 502).json(result);
   } catch (err) {
@@ -1846,7 +1848,7 @@ function startMysqlReconnectWatcher(): void {
   const timer = setInterval(() => {
     void (async () => {
       try {
-        const pool = await ensureMysqlPool(db);
+        const pool = await ensureMysqlConnection(db);
         if (!pool) {
           wasConnected = false;
           if (!announcedDown) {
@@ -1857,8 +1859,12 @@ function startMysqlReconnectWatcher(): void {
           }
           return;
         }
+        // Adopsi snapshot hasil penggabungan hanya saat transisi dari mati ke
+        // hidup; pada kondisi sudah terhubung, `db` di memori selalu lebih baru
+        // sehingga tidak boleh ditimpa snapshot storage yang bisa lebih tua.
         announcedDown = false;
         if (wasConnected) return;
+        db = pool.database;
         wasConnected = true;
         // Sinkronkan sekali setiap kali koneksi baru pulih, supaya data yang
         // dibuat selama fallback JSON ikut tersimpan ke MySQL.

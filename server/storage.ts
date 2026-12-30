@@ -66,7 +66,8 @@ export function mergeDatabases(jsonDb: StoredDatabase, mysqlDb: StoredDatabase):
     jsonList: T[] | undefined,
     mysqlList: T[] | undefined,
     getId: (item: T) => string,
-    preferJson = true
+    preferJson = true,
+    richer?: (item: T) => number
   ): T[] => {
     const result = new Map<string, T>();
     const order: string[] = [];
@@ -82,6 +83,17 @@ export function mergeDatabases(jsonDb: StoredDatabase, mysqlDb: StoredDatabase):
         add(item);
         return;
       }
+      // Untuk tabel tanpa penanda waktu (user, alamat gudang), record dengan
+      // informasi lebih lengkap diutamakan agar entri hasil seed yang miskin
+      // tidak menimpa data asli.
+      if (richer) {
+        const current = result.get(key) as T;
+        if (richer(item) > richer(current)) {
+          result.set(key, item);
+          return;
+        }
+        if (richer(item) < richer(current)) return;
+      }
       if (!preferJson) result.set(key, item);
     });
     return order.map((key) => result.get(key) as T);
@@ -93,7 +105,8 @@ export function mergeDatabases(jsonDb: StoredDatabase, mysqlDb: StoredDatabase):
   };
   const mergeTimestamped = <T extends { id: string; updatedAt?: string }>(
     jsonList: T[] | undefined,
-    mysqlList: T[] | undefined
+    mysqlList: T[] | undefined,
+    richer?: (item: T) => number
   ): T[] => {
     const result = new Map<string, T>();
     const order: string[] = [];
@@ -108,8 +121,16 @@ export function mergeDatabases(jsonDb: StoredDatabase, mysqlDb: StoredDatabase):
         add(item);
         return;
       }
-      // Seri waktu dianggap dimenangkan JSON karena JSON yang lebih baru.
-      if (updatedAt(item.updatedAt) > updatedAt(current.updatedAt)) {
+      const mysqlTime = updatedAt(item.updatedAt);
+      const jsonTime = updatedAt(current.updatedAt);
+      if (mysqlTime > jsonTime) {
+        result.set(item.id, item);
+        return;
+      }
+      // Sebagian tabel (plan shipment, surat jalan, invoice) belum punya
+      // updatedAt. Saat seri, versi JSON diutamakan karena JSON lebih baru,
+      // kecuali versi MySQL jelas lebih lengkap datanya.
+      if (mysqlTime === jsonTime && richer && richer(item) > richer(current)) {
         result.set(item.id, item);
       }
     });
@@ -120,15 +141,24 @@ export function mergeDatabases(jsonDb: StoredDatabase, mysqlDb: StoredDatabase):
   const logs = mergeList(jsonDb.activityLogs, mysqlDb.activityLogs, byId);
   logs.sort((a, b) => updatedAt(b.timestamp) - updatedAt(a.timestamp));
 
+  // Menghitung field berisi data pada tiap record; dipakai hanya sebagai
+  // penentu saat dua record ber-id sama tidak punya penanda waktu.
+  const fillScore = (item: unknown): number =>
+    Object.values(item as Record<string, unknown>).filter(
+      (value) => value !== null && value !== undefined && String(value).trim() !== ''
+    ).length;
+  const userScore = (user: StoredUser): number =>
+    fillScore(user) + (user.passwordHash ? 10 : 0) + (user.salt ? 5 : 0);
+
   return {
     ...mysqlDb,
-    users: mergeList(jsonDb.users, mysqlDb.users, byId),
+    users: mergeList(jsonDb.users, mysqlDb.users, byId, true, userScore),
     shipments: mergeTimestamped(jsonDb.shipments, mysqlDb.shipments),
-    planShipments: mergeTimestamped(jsonDb.planShipments, mysqlDb.planShipments),
+    planShipments: mergeTimestamped(jsonDb.planShipments, mysqlDb.planShipments, fillScore),
     kepabeanan: mergeTimestamped(jsonDb.kepabeanan, mysqlDb.kepabeanan),
-    suratJalanList: mergeTimestamped(jsonDb.suratJalanList, mysqlDb.suratJalanList),
-    invoices: mergeTimestamped(jsonDb.invoices, mysqlDb.invoices),
-    alamatGudang: mergeList(jsonDb.alamatGudang, mysqlDb.alamatGudang, byId),
+    suratJalanList: mergeTimestamped(jsonDb.suratJalanList, mysqlDb.suratJalanList, fillScore),
+    invoices: mergeTimestamped(jsonDb.invoices, mysqlDb.invoices, fillScore),
+    alamatGudang: mergeList(jsonDb.alamatGudang, mysqlDb.alamatGudang, byId, true, fillScore),
     activityLogs: logs.slice(0, 250),
   };
 }
@@ -188,10 +218,14 @@ if (activeDataDir !== PRIMARY_DATA_DIR) {
 
 let mysqlConfig: MysqlEnvConfig | null = null;
 let mysqlPool: Pool | null = null;
-let mysqlPoolPromise: Promise<Pool | null> | null = null;
+let mysqlPoolPromise: Promise<MysqlConnectResult | null> | null = null;
 let mysqlStartupError: string | null = null;
 let mysqlNextRetryAt = 0;
 let writeQueue: Promise<void> = Promise.resolve();
+// Snapshot hasil penggabungan JSON + MySQL dari koneksi terakhir. Dipakai agar
+// pemanggil berikutnya (watcher, /api/database/status) memakai versi yang sudah
+// digabung, bukan snapshot JSON basi yang bisa menghapus data MySQL.
+let lastConnectedDatabase: StoredDatabase | null = null;
 
 // Jeda sebelum mencoba menyambung ulang MySQL setelah kegagalan, agar request
 // tidak ikut menunggu timeout koneksi selama server MySQL masih mati.
@@ -1053,20 +1087,35 @@ function createMysqlPool(config: MysqlEnvConfig): Pool {
 }
 
 /**
+ * Hasil penyambungan MySQL. `database` adalah snapshot hasil penggabungan
+ * (bukan `seed` mentah) supaya data yang hanya ada di MySQL tidak ikut terhapus
+ * saat snapshot tersebut dituliskan kembali.
+ */
+export interface MysqlConnectResult {
+  pool: Pool;
+  database: StoredDatabase;
+}
+
+/**
  * Mencoba menyambung (atau menyambung ulang) ke MySQL lalu menuliskan snapshot
  * yang sedang dipakai agar perubahan selama fallback tidak hilang.
  */
-async function connectMysql(
-  seed: StoredDatabase
-): Promise<{ pool: Pool; database: StoredDatabase } | null> {
+async function connectMysql(seed: StoredDatabase): Promise<MysqlConnectResult | null> {
   if (!mysqlConfig) return null;
-  if (mysqlPoolPromise) {
-    const pool = await mysqlPoolPromise;
-    return pool ? { pool, database: seed } : null;
+  if (mysqlPoolPromise) return mysqlPoolPromise;
+  if (mysqlPool && lastConnectedDatabase) {
+    return { pool: mysqlPool, database: lastConnectedDatabase };
+  }
+  if (mysqlPool && mysqlPoolPromise === null && !lastConnectedDatabase) {
+    // Pool aktif tetapi hasil gabungan belum diketahui: baca ulang isi MySQL
+    // agar pemanggil tidak menerima snapshot JSON basi.
+    const existing = await loadDatabaseFromMysql(mysqlPool);
+    lastConnectedDatabase = existing;
+    return { pool: mysqlPool, database: existing };
   }
   if (Date.now() < mysqlNextRetryAt) return null;
 
-  mysqlPoolPromise = (async () => {
+  mysqlPoolPromise = (async (): Promise<MysqlConnectResult | null> => {
     let candidatePool: Pool | null = null;
     try {
       candidatePool = createMysqlPool(mysqlConfig as MysqlEnvConfig);
@@ -1084,6 +1133,7 @@ async function connectMysql(
       await writeDatabaseToMysql(candidatePool, chosen);
 
       mysqlPool = candidatePool;
+      lastConnectedDatabase = chosen;
       mysqlStartupError = null;
       mysqlNextRetryAt = 0;
       console.log(
@@ -1091,10 +1141,11 @@ async function connectMysql(
           (mysqlConfig as MysqlEnvConfig).port
         }/${(mysqlConfig as MysqlEnvConfig).database})`
       );
-      return candidatePool;
+      return { pool: candidatePool, database: chosen };
     } catch (err) {
       mysqlStartupError = formatMysqlError(err);
       mysqlPool = null;
+      lastConnectedDatabase = null;
       mysqlNextRetryAt = Date.now() + MYSQL_RETRY_COOLDOWN_MS;
       if (candidatePool) {
         await candidatePool.end().catch(() => {});
@@ -1106,18 +1157,30 @@ async function connectMysql(
     }
   })();
 
-  const pool = await mysqlPoolPromise;
-  return pool ? { pool, database: seed } : null;
+  return mysqlPoolPromise;
 }
 
 /** Pastikan pool MySQL siap; menyambung ulang bila sebelumnya gagal. */
 export async function ensureMysqlPool(seed: StoredDatabase): Promise<Pool | null> {
-  if (mysqlPool) return mysqlPool;
+  const result = await ensureMysqlConnection(seed);
+  return result?.pool ?? null;
+}
+
+/**
+ * Sama seperti `ensureMysqlPool`, tetapi mengembalikan snapshot hasil
+ * penggabungan sehingga pemanggil dapat memperbarui salinan database yang
+ * dipegang di memori (mencegah data MySQL tertimpa snapshot JSON basi).
+ */
+export async function ensureMysqlConnection(
+  seed: StoredDatabase
+): Promise<MysqlConnectResult | null> {
+  if (mysqlPool && lastConnectedDatabase) {
+    return { pool: mysqlPool, database: lastConnectedDatabase };
+  }
   if (!mysqlConfig) return null;
   if (mysqlPoolPromise) return mysqlPoolPromise;
   if (Date.now() < mysqlNextRetryAt) return null;
-  const result = await connectMysql(seed);
-  return result?.pool ?? null;
+  return connectMysql(seed);
 }
 
 export async function initStorage(): Promise<StoredDatabase> {
@@ -1197,11 +1260,15 @@ export function persistDatabase(db: StoredDatabase): Promise<void> {
     if (pool) {
       try {
         await writeDatabaseToMysql(pool, snapshotCopy);
+        // Simpan snapshot terakhir yang benar-benar tertulis ke MySQL supaya
+        // penyambungan ulang tidak memakai salinan JSON yang lebih basi.
+        lastConnectedDatabase = snapshotCopy;
       } catch (err) {
         // MySQL berhenti di tengah jalan: lepas pool agar bisa disambung ulang
         // otomatis, dan tetap tulis JSON supaya tidak ada perubahan yang hilang.
         mysqlStartupError = formatMysqlError(err);
         mysqlPool = null;
+        lastConnectedDatabase = null;
         mysqlNextRetryAt = Date.now() + MYSQL_RETRY_COOLDOWN_MS;
         await pool.end().catch(() => {});
         console.warn(

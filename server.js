@@ -2248,7 +2248,7 @@ function createInitialSnapshot() {
 
 // server/storage.ts
 function mergeDatabases(jsonDb, mysqlDb) {
-  const mergeList = (jsonList, mysqlList, getId, preferJson = true) => {
+  const mergeList = (jsonList, mysqlList, getId, preferJson = true, richer) => {
     const result = /* @__PURE__ */ new Map();
     const order = [];
     const add = (item) => {
@@ -2263,6 +2263,14 @@ function mergeDatabases(jsonDb, mysqlDb) {
         add(item);
         return;
       }
+      if (richer) {
+        const current = result.get(key);
+        if (richer(item) > richer(current)) {
+          result.set(key, item);
+          return;
+        }
+        if (richer(item) < richer(current)) return;
+      }
       if (!preferJson) result.set(key, item);
     });
     return order.map((key) => result.get(key));
@@ -2271,7 +2279,7 @@ function mergeDatabases(jsonDb, mysqlDb) {
     const time = Date.parse(String(value || ""));
     return Number.isNaN(time) ? 0 : time;
   };
-  const mergeTimestamped = (jsonList, mysqlList) => {
+  const mergeTimestamped = (jsonList, mysqlList, richer) => {
     const result = /* @__PURE__ */ new Map();
     const order = [];
     const add = (item) => {
@@ -2285,7 +2293,13 @@ function mergeDatabases(jsonDb, mysqlDb) {
         add(item);
         return;
       }
-      if (updatedAt(item.updatedAt) > updatedAt(current.updatedAt)) {
+      const mysqlTime = updatedAt(item.updatedAt);
+      const jsonTime = updatedAt(current.updatedAt);
+      if (mysqlTime > jsonTime) {
+        result.set(item.id, item);
+        return;
+      }
+      if (mysqlTime === jsonTime && richer && richer(item) > richer(current)) {
         result.set(item.id, item);
       }
     });
@@ -2294,15 +2308,19 @@ function mergeDatabases(jsonDb, mysqlDb) {
   const byId = (item) => item.id;
   const logs = mergeList(jsonDb.activityLogs, mysqlDb.activityLogs, byId);
   logs.sort((a, b) => updatedAt(b.timestamp) - updatedAt(a.timestamp));
+  const fillScore = (item) => Object.values(item).filter(
+    (value) => value !== null && value !== void 0 && String(value).trim() !== ""
+  ).length;
+  const userScore = (user) => fillScore(user) + (user.passwordHash ? 10 : 0) + (user.salt ? 5 : 0);
   return {
     ...mysqlDb,
-    users: mergeList(jsonDb.users, mysqlDb.users, byId),
+    users: mergeList(jsonDb.users, mysqlDb.users, byId, true, userScore),
     shipments: mergeTimestamped(jsonDb.shipments, mysqlDb.shipments),
-    planShipments: mergeTimestamped(jsonDb.planShipments, mysqlDb.planShipments),
+    planShipments: mergeTimestamped(jsonDb.planShipments, mysqlDb.planShipments, fillScore),
     kepabeanan: mergeTimestamped(jsonDb.kepabeanan, mysqlDb.kepabeanan),
-    suratJalanList: mergeTimestamped(jsonDb.suratJalanList, mysqlDb.suratJalanList),
-    invoices: mergeTimestamped(jsonDb.invoices, mysqlDb.invoices),
-    alamatGudang: mergeList(jsonDb.alamatGudang, mysqlDb.alamatGudang, byId),
+    suratJalanList: mergeTimestamped(jsonDb.suratJalanList, mysqlDb.suratJalanList, fillScore),
+    invoices: mergeTimestamped(jsonDb.invoices, mysqlDb.invoices, fillScore),
+    alamatGudang: mergeList(jsonDb.alamatGudang, mysqlDb.alamatGudang, byId, true, fillScore),
     activityLogs: logs.slice(0, 250)
   };
 }
@@ -2347,6 +2365,7 @@ var mysqlPoolPromise = null;
 var mysqlStartupError = null;
 var mysqlNextRetryAt = 0;
 var writeQueue = Promise.resolve();
+var lastConnectedDatabase = null;
 var MYSQL_RETRY_COOLDOWN_MS = 3e4;
 function formatMysqlError(err) {
   const e = err;
@@ -3098,9 +3117,14 @@ function createMysqlPool(config) {
 }
 async function connectMysql(seed) {
   if (!mysqlConfig) return null;
-  if (mysqlPoolPromise) {
-    const pool2 = await mysqlPoolPromise;
-    return pool2 ? { pool: pool2, database: seed } : null;
+  if (mysqlPoolPromise) return mysqlPoolPromise;
+  if (mysqlPool && lastConnectedDatabase) {
+    return { pool: mysqlPool, database: lastConnectedDatabase };
+  }
+  if (mysqlPool && mysqlPoolPromise === null && !lastConnectedDatabase) {
+    const existing = await loadDatabaseFromMysql(mysqlPool);
+    lastConnectedDatabase = existing;
+    return { pool: mysqlPool, database: existing };
   }
   if (Date.now() < mysqlNextRetryAt) return null;
   mysqlPoolPromise = (async () => {
@@ -3115,15 +3139,17 @@ async function connectMysql(seed) {
       const chosen = mysqlIsEmpty ? seed : mergeDatabases(seed, existing);
       await writeDatabaseToMysql(candidatePool, chosen);
       mysqlPool = candidatePool;
+      lastConnectedDatabase = chosen;
       mysqlStartupError = null;
       mysqlNextRetryAt = 0;
       console.log(
         `[Storage] Terhubung ke MySQL (${maskHost(mysqlConfig.host)}:${mysqlConfig.port}/${mysqlConfig.database})`
       );
-      return candidatePool;
+      return { pool: candidatePool, database: chosen };
     } catch (err) {
       mysqlStartupError = formatMysqlError(err);
       mysqlPool = null;
+      lastConnectedDatabase = null;
       mysqlNextRetryAt = Date.now() + MYSQL_RETRY_COOLDOWN_MS;
       if (candidatePool) {
         await candidatePool.end().catch(() => {
@@ -3135,16 +3161,20 @@ async function connectMysql(seed) {
       mysqlPoolPromise = null;
     }
   })();
-  const pool = await mysqlPoolPromise;
-  return pool ? { pool, database: seed } : null;
+  return mysqlPoolPromise;
 }
 async function ensureMysqlPool(seed) {
-  if (mysqlPool) return mysqlPool;
+  const result = await ensureMysqlConnection(seed);
+  return result?.pool ?? null;
+}
+async function ensureMysqlConnection(seed) {
+  if (mysqlPool && lastConnectedDatabase) {
+    return { pool: mysqlPool, database: lastConnectedDatabase };
+  }
   if (!mysqlConfig) return null;
   if (mysqlPoolPromise) return mysqlPoolPromise;
   if (Date.now() < mysqlNextRetryAt) return null;
-  const result = await connectMysql(seed);
-  return result?.pool ?? null;
+  return connectMysql(seed);
 }
 async function initStorage() {
   mysqlConfig = getMysqlConfigFromEnv(process.env);
@@ -3210,9 +3240,11 @@ function persistDatabase(db2) {
     if (pool) {
       try {
         await writeDatabaseToMysql(pool, snapshotCopy);
+        lastConnectedDatabase = snapshotCopy;
       } catch (err) {
         mysqlStartupError = formatMysqlError(err);
         mysqlPool = null;
+        lastConnectedDatabase = null;
         mysqlNextRetryAt = Date.now() + MYSQL_RETRY_COOLDOWN_MS;
         await pool.end().catch(() => {
         });
@@ -4835,7 +4867,8 @@ app.get("/api/database/status", requireAuth, async (req, res, next) => {
       res.status(403).json({ error: "Hanya Super Admin yang dapat melihat status database." });
       return;
     }
-    await ensureMysqlPool(db);
+    const mysql2 = await ensureMysqlConnection(db);
+    if (mysql2) db = mysql2.database;
     const status = await getDatabaseStatus(db);
     res.json(status);
   } catch (err) {
@@ -4850,7 +4883,8 @@ app.post("/api/database/test", requireAuth, async (req, res, next) => {
     }
     const result = await testMysqlConnection();
     if (result.ok && result.driver === "mysql") {
-      await ensureMysqlPool(db);
+      const mysql2 = await ensureMysqlConnection(db);
+      if (mysql2) db = mysql2.database;
     }
     res.status(result.ok ? 200 : 502).json(result);
   } catch (err) {
@@ -4897,7 +4931,7 @@ function startMysqlReconnectWatcher() {
   const timer = setInterval(() => {
     void (async () => {
       try {
-        const pool = await ensureMysqlPool(db);
+        const pool = await ensureMysqlConnection(db);
         if (!pool) {
           wasConnected = false;
           if (!announcedDown) {
@@ -4910,6 +4944,7 @@ function startMysqlReconnectWatcher() {
         }
         announcedDown = false;
         if (wasConnected) return;
+        db = pool.database;
         wasConnected = true;
         await persistDatabase(db);
         console.log("[Storage] MySQL kembali tersedia; data JSON disinkronkan ke MySQL.");
