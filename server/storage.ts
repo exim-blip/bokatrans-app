@@ -110,8 +110,14 @@ if (activeDataDir !== PRIMARY_DATA_DIR) {
 
 let mysqlConfig: MysqlEnvConfig | null = null;
 let mysqlPool: Pool | null = null;
+let mysqlPoolPromise: Promise<Pool | null> | null = null;
 let mysqlStartupError: string | null = null;
+let mysqlNextRetryAt = 0;
 let writeQueue: Promise<void> = Promise.resolve();
+
+// Jeda sebelum mencoba menyambung ulang MySQL setelah kegagalan, agar request
+// tidak ikut menunggu timeout koneksi selama server MySQL masih mati.
+const MYSQL_RETRY_COOLDOWN_MS = 30_000;
 
 function formatMysqlError(err: unknown): string {
   const e = err as { code?: string; message?: string };
@@ -119,7 +125,7 @@ function formatMysqlError(err: unknown): string {
     return 'Host MySQL tidak ditemukan (ENOTFOUND). Periksa kembali nilai MYSQL_HOST di Environment Variables / Secrets.';
   }
   if (e?.code === 'ECONNREFUSED') {
-    return 'Koneksi ke server MySQL ditolak (ECONNREFUSED). Periksa MYSQL_HOST dan MYSQL_PORT.';
+    return 'Layanan MySQL di server tidak berjalan (ECONNREFUSED). MYSQL_HOST/MYSQL_PORT sudah benar — nyalakan ulang layanan MySQL dari WHM → SQL Services, lalu aplikasi akan menyambung otomatis.';
   }
   if (e?.code === 'ETIMEDOUT' || e?.code === 'CONNECT_TIMEOUT') {
     return 'Koneksi ke MySQL timeout. Pastikan host MySQL mengizinkan koneksi dari server aplikasi.';
@@ -951,53 +957,109 @@ async function loadDatabaseFromMysql(pool: Pool): Promise<StoredDatabase> {
   } as Partial<StoredDatabase> & { alamatPenagihan?: AlamatPenagihan[] });
 }
 
-export async function initStorage(): Promise<StoredDatabase> {
-  mysqlConfig = getMysqlConfigFromEnv(process.env);
-  mysqlStartupError = null;
+function createMysqlPool(config: MysqlEnvConfig): Pool {
+  return mysql.createPool({
+    host: config.host,
+    port: config.port,
+    user: config.user,
+    password: config.password,
+    database: config.database,
+    waitForConnections: true,
+    connectionLimit: 5,
+    queueLimit: 0,
+    connectTimeout: 5000,
+    enableKeepAlive: true,
+    charset: 'utf8mb4',
+    ...(config.ssl ? { ssl: { rejectUnauthorized: true } } : {}),
+  });
+}
 
-  if (mysqlConfig) {
+/**
+ * Mencoba menyambung (atau menyambung ulang) ke MySQL lalu menuliskan snapshot
+ * yang sedang dipakai agar perubahan selama fallback tidak hilang.
+ */
+async function connectMysql(
+  seed: StoredDatabase
+): Promise<{ pool: Pool; database: StoredDatabase } | null> {
+  if (!mysqlConfig) return null;
+  if (mysqlPoolPromise) {
+    const pool = await mysqlPoolPromise;
+    return pool ? { pool, database: seed } : null;
+  }
+  if (Date.now() < mysqlNextRetryAt) return null;
+
+  mysqlPoolPromise = (async () => {
     let candidatePool: Pool | null = null;
     try {
-      candidatePool = mysql.createPool({
-        host: mysqlConfig.host,
-        port: mysqlConfig.port,
-        user: mysqlConfig.user,
-        password: mysqlConfig.password,
-        database: mysqlConfig.database,
-        waitForConnections: true,
-        connectionLimit: 5,
-        queueLimit: 0,
-        connectTimeout: 5000,
-        enableKeepAlive: true,
-        charset: 'utf8mb4',
-        ...(mysqlConfig.ssl ? { ssl: { rejectUnauthorized: true } } : {}),
-      });
-
+      candidatePool = createMysqlPool(mysqlConfig as MysqlEnvConfig);
       for (const ddl of MYSQL_DDL_STATEMENTS) {
         await candidatePool.query(ddl);
       }
 
-      const loaded = await loadDatabaseFromMysql(candidatePool);
+      // Snapshot lokal dipakai sebagai sumber data agar perubahan yang dibuat saat
+      // MySQL mati tetap terbawa. Database yang masih kosong dianggap server baru
+      // sehingga data lokal boleh dipakai untuk inisialisasi.
+      const existing = await loadDatabaseFromMysql(candidatePool);
+      const mysqlIsEmpty = existing.users.length === 0 && existing.shipments.length === 0;
+      const chosen = mysqlIsEmpty ? seed : existing;
+
+      await writeDatabaseToMysql(candidatePool, chosen);
+
       mysqlPool = candidatePool;
+      mysqlStartupError = null;
+      mysqlNextRetryAt = 0;
       console.log(
-        `[Storage] Terhubung ke MySQL (${maskHost(mysqlConfig.host)}:${mysqlConfig.port}/${mysqlConfig.database})`
+        `[Storage] Terhubung ke MySQL (${maskHost((mysqlConfig as MysqlEnvConfig).host)}:${
+          (mysqlConfig as MysqlEnvConfig).port
+        }/${(mysqlConfig as MysqlEnvConfig).database})`
       );
-      return loaded;
+      return candidatePool;
     } catch (err) {
       mysqlStartupError = formatMysqlError(err);
       mysqlPool = null;
+      mysqlNextRetryAt = Date.now() + MYSQL_RETRY_COOLDOWN_MS;
       if (candidatePool) {
         await candidatePool.end().catch(() => {});
       }
-      console.warn(
-        `[Storage] Koneksi MySQL gagal (${mysqlStartupError}). Server beralih sementara ke mode file JSON lokal (${activeDbFile}).`
-      );
-      return loadJsonDatabase();
+      console.warn(`[Storage] Koneksi MySQL gagal (${mysqlStartupError}).`);
+      return null;
+    } finally {
+      mysqlPoolPromise = null;
     }
+  })();
+
+  const pool = await mysqlPoolPromise;
+  return pool ? { pool, database: seed } : null;
+}
+
+/** Pastikan pool MySQL siap; menyambung ulang bila sebelumnya gagal. */
+export async function ensureMysqlPool(seed: StoredDatabase): Promise<Pool | null> {
+  if (mysqlPool) return mysqlPool;
+  if (!mysqlConfig) return null;
+  if (mysqlPoolPromise) return mysqlPoolPromise;
+  if (Date.now() < mysqlNextRetryAt) return null;
+  const result = await connectMysql(seed);
+  return result?.pool ?? null;
+}
+
+export async function initStorage(): Promise<StoredDatabase> {
+  mysqlConfig = getMysqlConfigFromEnv(process.env);
+  mysqlStartupError = null;
+  mysqlNextRetryAt = 0;
+
+  const localSnapshot = loadJsonDatabase();
+
+  if (mysqlConfig) {
+    const connected = await connectMysql(localSnapshot);
+    if (connected) return connected.database;
+    console.warn(
+      `[Storage] Server beralih sementara ke mode file JSON lokal (${activeDbFile}).`
+    );
+  } else {
+    console.log(`[Storage] Menggunakan mode file JSON lokal (${activeDbFile})`);
   }
 
-  console.log(`[Storage] Menggunakan mode file JSON lokal (${activeDbFile})`);
-  return loadJsonDatabase();
+  return localSnapshot;
 }
 
 export async function resolveStorageSessionSecret(): Promise<string> {
@@ -1053,11 +1115,23 @@ export async function resolveStorageSessionSecret(): Promise<string> {
 export function persistDatabase(db: StoredDatabase): Promise<void> {
   const snapshotCopy = structuredClone(db);
   const task = writeQueue.then(async () => {
-    if (mysqlPool) {
-      await writeDatabaseToMysql(mysqlPool, snapshotCopy);
-    } else {
-      saveJsonDatabase(snapshotCopy);
+    const pool = mysqlPool ?? (await ensureMysqlPool(snapshotCopy));
+    if (pool) {
+      try {
+        await writeDatabaseToMysql(pool, snapshotCopy);
+      } catch (err) {
+        // MySQL berhenti di tengah jalan: lepas pool agar bisa disambung ulang
+        // otomatis, dan tetap tulis JSON supaya tidak ada perubahan yang hilang.
+        mysqlStartupError = formatMysqlError(err);
+        mysqlPool = null;
+        mysqlNextRetryAt = Date.now() + MYSQL_RETRY_COOLDOWN_MS;
+        await pool.end().catch(() => {});
+        console.warn(
+          `[Storage] Gagal menulis ke MySQL (${mysqlStartupError}). Perubahan disimpan ke file JSON lokal.`
+        );
+      }
     }
+    saveJsonDatabase(snapshotCopy);
   });
   writeQueue = task.catch(() => {
     // keep queue alive even if a write fails
@@ -1088,6 +1162,7 @@ export async function getDatabaseStatus(db: StoredDatabase): Promise<DatabaseSta
   };
 
   if (mysqlConfig && !mysqlPool) {
+    const waitingRetry = Date.now() < mysqlNextRetryAt;
     return {
       driver: 'mysql',
       connected: false,
@@ -1098,7 +1173,11 @@ export async function getDatabaseStatus(db: StoredDatabase): Promise<DatabaseSta
       ssl: mysqlConfig.ssl,
       dataFilePath: path.basename(activeDbFile),
       tables,
-      error: mysqlStartupError || 'Koneksi MySQL gagal; menggunakan fallback JSON lokal.',
+      error: waitingRetry
+        ? `${mysqlStartupError || 'Koneksi MySQL gagal.'} (mode JSON; percobaan sambung ulang otomatis dalam ${Math.ceil(
+            (mysqlNextRetryAt - Date.now()) / 1000
+          )} detik)`
+        : mysqlStartupError || 'Koneksi MySQL gagal; menggunakan fallback JSON lokal.',
     };
   }
 
@@ -1152,10 +1231,9 @@ export async function testMysqlConnection(): Promise<{
   }
 
   if (!mysqlPool) {
-    let testConn: mysql.Connection | null = null;
     const start = Date.now();
     try {
-      testConn = await mysql.createConnection({
+      const testConn = await mysql.createConnection({
         host: mysqlConfig.host,
         port: mysqlConfig.port,
         user: mysqlConfig.user,
@@ -1165,23 +1243,23 @@ export async function testMysqlConnection(): Promise<{
         ...(mysqlConfig.ssl ? { ssl: { rejectUnauthorized: true } } : {}),
       });
       await testConn.query('SELECT 1 AS ping');
+      await testConn.end().catch(() => {});
       const latencyMs = Date.now() - start;
+      mysqlNextRetryAt = 0;
       return {
         ok: true,
         driver: 'mysql',
         latencyMs,
-        message: `Koneksi MySQL ke "${mysqlConfig.database}" berhasil (${latencyMs} ms). Restart server untuk mengaktifkan pool MySQL.`,
+        message: `Koneksi MySQL ke "${mysqlConfig.database}" berhasil (${latencyMs} ms). Pool MySQL diaktifkan otomatis pada penyimpanan berikutnya.`,
       };
     } catch (err) {
+      mysqlStartupError = formatMysqlError(err);
+      mysqlNextRetryAt = Date.now() + MYSQL_RETRY_COOLDOWN_MS;
       return {
         ok: false,
         driver: 'mysql',
-        message: formatMysqlError(err),
+        message: mysqlStartupError,
       };
-    } finally {
-      if (testConn) {
-        await testConn.end().catch(() => {});
-      }
     }
   }
 

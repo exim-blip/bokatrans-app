@@ -155,7 +155,9 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
       }
       await loadDbStatus();
     } catch {
-      setSyncError('Terjadi kesalahan jaringan saat memeriksa koneksi database.');
+      setSyncError(
+        'Server aplikasi tidak merespons permintaan uji koneksi. Pastikan aplikasi Node.js berjalan (cPanel → Setup Node.js App), lalu coba lagi.'
+      );
     } finally {
       setDbLoading(false);
     }

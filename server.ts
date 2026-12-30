@@ -12,6 +12,7 @@ import {
   buildInvoiceServiceOptions,
   buildInvoiceTaxOptions,
   buildSeededFieldOptions,
+  ensureMysqlPool,
   getDatabaseStatus,
   initStorage,
   persistDatabase,
@@ -472,6 +473,7 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
 }
 
 let storageReady = false;
+let mysqlWatcherStarted = false;
 
 const app = express();
 
@@ -1771,6 +1773,7 @@ app.get('/api/database/status', requireAuth, async (req: AuthedRequest, res, nex
       res.status(403).json({ error: 'Hanya Super Admin yang dapat melihat status database.' });
       return;
     }
+    await ensureMysqlPool(db);
     const status = await getDatabaseStatus(db);
     res.json(status);
   } catch (err) {
@@ -1785,6 +1788,9 @@ app.post('/api/database/test', requireAuth, async (req: AuthedRequest, res, next
       return;
     }
     const result = await testMysqlConnection();
+    if (result.ok && result.driver === 'mysql') {
+      await ensureMysqlPool(db);
+    }
     res.status(result.ok ? 200 : 502).json(result);
   } catch (err) {
     next(err);
@@ -1824,7 +1830,47 @@ async function initializeStorage(): Promise<void> {
   SESSION_SECRET = await resolveStorageSessionSecret();
   await syncEnvSuperAdmin();
   storageReady = true;
+  startMysqlReconnectWatcher();
   console.log('[Startup] Database dan autentikasi siap.');
+}
+
+// Bila MySQL sedang mati, server tetap melayani dari JSON dan menyambung ulang
+// sendiri begitu MySQL kembali hidup — tanpa perlu restart aplikasi.
+const MYSQL_WATCHER_INTERVAL_MS = 60_000;
+
+function startMysqlReconnectWatcher(): void {
+  if (mysqlWatcherStarted) return;
+  mysqlWatcherStarted = true;
+  let wasConnected = false;
+  let announcedDown = false;
+  const timer = setInterval(() => {
+    void (async () => {
+      try {
+        const pool = await ensureMysqlPool(db);
+        if (!pool) {
+          wasConnected = false;
+          if (!announcedDown) {
+            announcedDown = true;
+            console.warn(
+              '[Storage] MySQL masih belum tersedia; percobaan sambung ulang otomatis setiap 60 detik.'
+            );
+          }
+          return;
+        }
+        announcedDown = false;
+        if (wasConnected) return;
+        wasConnected = true;
+        // Sinkronkan sekali setiap kali koneksi baru pulih, supaya data yang
+        // dibuat selama fallback JSON ikut tersimpan ke MySQL.
+        await persistDatabase(db);
+        console.log('[Storage] MySQL kembali tersedia; data JSON disinkronkan ke MySQL.');
+      } catch (err) {
+        wasConnected = false;
+        console.warn('[Storage] Penyambungan ulang MySQL gagal:', (err as Error)?.message);
+      }
+    })();
+  }, MYSQL_WATCHER_INTERVAL_MS);
+  timer.unref?.();
 }
 
 async function startServer() {

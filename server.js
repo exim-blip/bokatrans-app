@@ -2284,15 +2284,18 @@ if (activeDataDir !== PRIMARY_DATA_DIR) {
 }
 var mysqlConfig = null;
 var mysqlPool = null;
+var mysqlPoolPromise = null;
 var mysqlStartupError = null;
+var mysqlNextRetryAt = 0;
 var writeQueue = Promise.resolve();
+var MYSQL_RETRY_COOLDOWN_MS = 3e4;
 function formatMysqlError(err) {
   const e = err;
   if (e?.code === "ENOTFOUND") {
     return "Host MySQL tidak ditemukan (ENOTFOUND). Periksa kembali nilai MYSQL_HOST di Environment Variables / Secrets.";
   }
   if (e?.code === "ECONNREFUSED") {
-    return "Koneksi ke server MySQL ditolak (ECONNREFUSED). Periksa MYSQL_HOST dan MYSQL_PORT.";
+    return "Layanan MySQL di server tidak berjalan (ECONNREFUSED). MYSQL_HOST/MYSQL_PORT sudah benar \u2014 nyalakan ulang layanan MySQL dari WHM \u2192 SQL Services, lalu aplikasi akan menyambung otomatis.";
   }
   if (e?.code === "ETIMEDOUT" || e?.code === "CONNECT_TIMEOUT") {
     return "Koneksi ke MySQL timeout. Pastikan host MySQL mengizinkan koneksi dari server aplikasi.";
@@ -3018,50 +3021,87 @@ async function loadDatabaseFromMysql(pool) {
     users
   });
 }
-async function initStorage() {
-  mysqlConfig = getMysqlConfigFromEnv(process.env);
-  mysqlStartupError = null;
-  if (mysqlConfig) {
+function createMysqlPool(config) {
+  return mysql.createPool({
+    host: config.host,
+    port: config.port,
+    user: config.user,
+    password: config.password,
+    database: config.database,
+    waitForConnections: true,
+    connectionLimit: 5,
+    queueLimit: 0,
+    connectTimeout: 5e3,
+    enableKeepAlive: true,
+    charset: "utf8mb4",
+    ...config.ssl ? { ssl: { rejectUnauthorized: true } } : {}
+  });
+}
+async function connectMysql(seed) {
+  if (!mysqlConfig) return null;
+  if (mysqlPoolPromise) {
+    const pool2 = await mysqlPoolPromise;
+    return pool2 ? { pool: pool2, database: seed } : null;
+  }
+  if (Date.now() < mysqlNextRetryAt) return null;
+  mysqlPoolPromise = (async () => {
     let candidatePool = null;
     try {
-      candidatePool = mysql.createPool({
-        host: mysqlConfig.host,
-        port: mysqlConfig.port,
-        user: mysqlConfig.user,
-        password: mysqlConfig.password,
-        database: mysqlConfig.database,
-        waitForConnections: true,
-        connectionLimit: 5,
-        queueLimit: 0,
-        connectTimeout: 5e3,
-        enableKeepAlive: true,
-        charset: "utf8mb4",
-        ...mysqlConfig.ssl ? { ssl: { rejectUnauthorized: true } } : {}
-      });
+      candidatePool = createMysqlPool(mysqlConfig);
       for (const ddl of MYSQL_DDL_STATEMENTS) {
         await candidatePool.query(ddl);
       }
-      const loaded = await loadDatabaseFromMysql(candidatePool);
+      const existing = await loadDatabaseFromMysql(candidatePool);
+      const mysqlIsEmpty = existing.users.length === 0 && existing.shipments.length === 0;
+      const chosen = mysqlIsEmpty ? seed : existing;
+      await writeDatabaseToMysql(candidatePool, chosen);
       mysqlPool = candidatePool;
+      mysqlStartupError = null;
+      mysqlNextRetryAt = 0;
       console.log(
         `[Storage] Terhubung ke MySQL (${maskHost(mysqlConfig.host)}:${mysqlConfig.port}/${mysqlConfig.database})`
       );
-      return loaded;
+      return candidatePool;
     } catch (err) {
       mysqlStartupError = formatMysqlError(err);
       mysqlPool = null;
+      mysqlNextRetryAt = Date.now() + MYSQL_RETRY_COOLDOWN_MS;
       if (candidatePool) {
         await candidatePool.end().catch(() => {
         });
       }
-      console.warn(
-        `[Storage] Koneksi MySQL gagal (${mysqlStartupError}). Server beralih sementara ke mode file JSON lokal (${activeDbFile}).`
-      );
-      return loadJsonDatabase();
+      console.warn(`[Storage] Koneksi MySQL gagal (${mysqlStartupError}).`);
+      return null;
+    } finally {
+      mysqlPoolPromise = null;
     }
+  })();
+  const pool = await mysqlPoolPromise;
+  return pool ? { pool, database: seed } : null;
+}
+async function ensureMysqlPool(seed) {
+  if (mysqlPool) return mysqlPool;
+  if (!mysqlConfig) return null;
+  if (mysqlPoolPromise) return mysqlPoolPromise;
+  if (Date.now() < mysqlNextRetryAt) return null;
+  const result = await connectMysql(seed);
+  return result?.pool ?? null;
+}
+async function initStorage() {
+  mysqlConfig = getMysqlConfigFromEnv(process.env);
+  mysqlStartupError = null;
+  mysqlNextRetryAt = 0;
+  const localSnapshot = loadJsonDatabase();
+  if (mysqlConfig) {
+    const connected = await connectMysql(localSnapshot);
+    if (connected) return connected.database;
+    console.warn(
+      `[Storage] Server beralih sementara ke mode file JSON lokal (${activeDbFile}).`
+    );
+  } else {
+    console.log(`[Storage] Menggunakan mode file JSON lokal (${activeDbFile})`);
   }
-  console.log(`[Storage] Menggunakan mode file JSON lokal (${activeDbFile})`);
-  return loadJsonDatabase();
+  return localSnapshot;
 }
 async function resolveStorageSessionSecret() {
   const envSecret = (process.env.SESSION_SECRET || "").trim();
@@ -3107,11 +3147,22 @@ async function resolveStorageSessionSecret() {
 function persistDatabase(db2) {
   const snapshotCopy = structuredClone(db2);
   const task = writeQueue.then(async () => {
-    if (mysqlPool) {
-      await writeDatabaseToMysql(mysqlPool, snapshotCopy);
-    } else {
-      saveJsonDatabase(snapshotCopy);
+    const pool = mysqlPool ?? await ensureMysqlPool(snapshotCopy);
+    if (pool) {
+      try {
+        await writeDatabaseToMysql(pool, snapshotCopy);
+      } catch (err) {
+        mysqlStartupError = formatMysqlError(err);
+        mysqlPool = null;
+        mysqlNextRetryAt = Date.now() + MYSQL_RETRY_COOLDOWN_MS;
+        await pool.end().catch(() => {
+        });
+        console.warn(
+          `[Storage] Gagal menulis ke MySQL (${mysqlStartupError}). Perubahan disimpan ke file JSON lokal.`
+        );
+      }
     }
+    saveJsonDatabase(snapshotCopy);
   });
   writeQueue = task.catch(() => {
   });
@@ -3138,6 +3189,7 @@ async function getDatabaseStatus(db2) {
     cms_activity_logs: db2.activityLogs.length
   };
   if (mysqlConfig && !mysqlPool) {
+    const waitingRetry = Date.now() < mysqlNextRetryAt;
     return {
       driver: "mysql",
       connected: false,
@@ -3148,7 +3200,9 @@ async function getDatabaseStatus(db2) {
       ssl: mysqlConfig.ssl,
       dataFilePath: path.basename(activeDbFile),
       tables,
-      error: mysqlStartupError || "Koneksi MySQL gagal; menggunakan fallback JSON lokal."
+      error: waitingRetry ? `${mysqlStartupError || "Koneksi MySQL gagal."} (mode JSON; percobaan sambung ulang otomatis dalam ${Math.ceil(
+        (mysqlNextRetryAt - Date.now()) / 1e3
+      )} detik)` : mysqlStartupError || "Koneksi MySQL gagal; menggunakan fallback JSON lokal."
     };
   }
   if (mysqlPool && mysqlConfig) {
@@ -3192,10 +3246,9 @@ async function testMysqlConnection() {
     };
   }
   if (!mysqlPool) {
-    let testConn = null;
     const start2 = Date.now();
     try {
-      testConn = await mysql.createConnection({
+      const testConn = await mysql.createConnection({
         host: mysqlConfig.host,
         port: mysqlConfig.port,
         user: mysqlConfig.user,
@@ -3205,24 +3258,24 @@ async function testMysqlConnection() {
         ...mysqlConfig.ssl ? { ssl: { rejectUnauthorized: true } } : {}
       });
       await testConn.query("SELECT 1 AS ping");
+      await testConn.end().catch(() => {
+      });
       const latencyMs = Date.now() - start2;
+      mysqlNextRetryAt = 0;
       return {
         ok: true,
         driver: "mysql",
         latencyMs,
-        message: `Koneksi MySQL ke "${mysqlConfig.database}" berhasil (${latencyMs} ms). Restart server untuk mengaktifkan pool MySQL.`
+        message: `Koneksi MySQL ke "${mysqlConfig.database}" berhasil (${latencyMs} ms). Pool MySQL diaktifkan otomatis pada penyimpanan berikutnya.`
       };
     } catch (err) {
+      mysqlStartupError = formatMysqlError(err);
+      mysqlNextRetryAt = Date.now() + MYSQL_RETRY_COOLDOWN_MS;
       return {
         ok: false,
         driver: "mysql",
-        message: formatMysqlError(err)
+        message: mysqlStartupError
       };
-    } finally {
-      if (testConn) {
-        await testConn.end().catch(() => {
-        });
-      }
     }
   }
   const start = Date.now();
@@ -3278,6 +3331,21 @@ function maskChatId(chatId) {
   if (chatId.length <= 4) return "****";
   return `${chatId.slice(0, 3)}****${chatId.slice(-3)}`;
 }
+function formatTelegramError(json, status) {
+  const base = json?.description || `Telegram menolak permintaan (HTTP ${status}).`;
+  const migratedTo = json?.parameters?.migrate_to_chat_id;
+  if (migratedTo !== void 0) {
+    return `${base}
+
+Grup tujuan sudah di-upgrade menjadi supergroup, sehingga chat_id lama tidak berlaku lagi. Ganti TELEGRAM_CHAT_ID menjadi ${migratedTo} di Environment Variables cPanel (~/.cl.selector/node-selector.json dan .htaccess), lalu Restart aplikasi.`;
+  }
+  if (/upgraded to a supergroup/i.test(base)) {
+    return `${base}
+
+Grup tujuan sudah di-upgrade menjadi supergroup. Kirim satu pesan di grup, buka https://api.telegram.org/bot<TOKEN>/getUpdates, lalu salin nilai chat.id yang baru (berawalan -100) ke TELEGRAM_CHAT_ID dan Restart aplikasi.`;
+  }
+  return base;
+}
 function splitMessage(text) {
   if (text.length <= MAX_MESSAGE_LENGTH) return [text];
   const chunks = [];
@@ -3317,10 +3385,7 @@ async function sendTelegramMessage(config, text, options = {}) {
       );
       const json = await res.json().catch(() => null);
       if (!res.ok || !json?.ok) {
-        return {
-          ok: false,
-          error: json?.description || `Telegram menolak permintaan (HTTP ${res.status}).`
-        };
+        return { ok: false, error: formatTelegramError(json, res.status) };
       }
     } catch (err) {
       const e = err;
@@ -3651,6 +3716,7 @@ function requireAuth(req, res, next) {
   next();
 }
 var storageReady = false;
+var mysqlWatcherStarted = false;
 var app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
@@ -4710,6 +4776,7 @@ app.get("/api/database/status", requireAuth, async (req, res, next) => {
       res.status(403).json({ error: "Hanya Super Admin yang dapat melihat status database." });
       return;
     }
+    await ensureMysqlPool(db);
     const status = await getDatabaseStatus(db);
     res.json(status);
   } catch (err) {
@@ -4723,6 +4790,9 @@ app.post("/api/database/test", requireAuth, async (req, res, next) => {
       return;
     }
     const result = await testMysqlConnection();
+    if (result.ok && result.driver === "mysql") {
+      await ensureMysqlPool(db);
+    }
     res.status(result.ok ? 200 : 502).json(result);
   } catch (err) {
     next(err);
@@ -4756,7 +4826,41 @@ async function initializeStorage() {
   SESSION_SECRET = await resolveStorageSessionSecret();
   await syncEnvSuperAdmin();
   storageReady = true;
+  startMysqlReconnectWatcher();
   console.log("[Startup] Database dan autentikasi siap.");
+}
+var MYSQL_WATCHER_INTERVAL_MS = 6e4;
+function startMysqlReconnectWatcher() {
+  if (mysqlWatcherStarted) return;
+  mysqlWatcherStarted = true;
+  let wasConnected = false;
+  let announcedDown = false;
+  const timer = setInterval(() => {
+    void (async () => {
+      try {
+        const pool = await ensureMysqlPool(db);
+        if (!pool) {
+          wasConnected = false;
+          if (!announcedDown) {
+            announcedDown = true;
+            console.warn(
+              "[Storage] MySQL masih belum tersedia; percobaan sambung ulang otomatis setiap 60 detik."
+            );
+          }
+          return;
+        }
+        announcedDown = false;
+        if (wasConnected) return;
+        wasConnected = true;
+        await persistDatabase(db);
+        console.log("[Storage] MySQL kembali tersedia; data JSON disinkronkan ke MySQL.");
+      } catch (err) {
+        wasConnected = false;
+        console.warn("[Storage] Penyambungan ulang MySQL gagal:", err?.message);
+      }
+    })();
+  }, MYSQL_WATCHER_INTERVAL_MS);
+  timer.unref?.();
 }
 async function startServer() {
   const rawPort = process.env.PORT;

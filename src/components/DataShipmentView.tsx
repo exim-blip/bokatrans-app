@@ -1857,7 +1857,7 @@ export const DataShipmentView: React.FC<DataShipmentViewProps> = ({
 
   function createEmptyContainer(shipmentId: string): ShipmentContainer {
     return {
-      id: `cnt-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      id: `cnt-${crypto.randomUUID()}`,
       shipmentId,
       noContainer: '',
       ukuran: '40ft',
@@ -1872,7 +1872,7 @@ export const DataShipmentView: React.FC<DataShipmentViewProps> = ({
 
   function createEmptyItem(shipmentId: string, urutan: number): ShipmentItem {
     return {
-      id: `itm-${Date.now()}-${urutan}`,
+      id: `itm-${crypto.randomUUID()}`,
       shipmentId,
       urutan,
       description: '',
