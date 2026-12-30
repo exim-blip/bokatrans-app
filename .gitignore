@@ -22,3 +22,8 @@ vitest.config.mts.timestamp-*.mjs
 data/
 
 dev-server.log
+
+# Hasil backup database (lokal maupun dari skrip di server).
+backups/
+*.sql.gz
+*.part

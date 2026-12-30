@@ -48,7 +48,7 @@ import type {
   UserAccount,
   UserRole,
 } from './src/types.ts';
-import { buildMysqlDumpSql } from './src/utils/mysqlSchema.ts';
+import { buildMysqlDumpSql, type StoredUserForDump } from './src/utils/mysqlSchema.ts';
 import { resolveInvoiceRecordKind } from './src/utils/formatters.ts';
 import { ACCOUNTING_MODULE_KEYS } from './src/utils/accounting.ts';
 import { buildAccountingConfig } from './server/storage.ts';
@@ -69,6 +69,11 @@ import {
   maskChatId,
   sendTelegramMessage,
 } from './server/telegram.ts';
+import {
+  getDatabaseBackupStatus,
+  runDatabaseBackup,
+  startDatabaseBackupScheduler,
+} from './server/backup.ts';
 
 dotenv.config();
 
@@ -1782,6 +1787,36 @@ app.get('/api/database/status', requireAuth, async (req: AuthedRequest, res, nex
   }
 });
 
+// Backup database harian: status, riwayat file, dan pemicu manual (SUPER ADMIN).
+app.get('/api/database/backup', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    if (req.authUser!.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat melihat status backup.' });
+      return;
+    }
+    res.json(await getDatabaseBackupStatus());
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.post('/api/database/backup', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    if (req.authUser!.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat menjalankan backup.' });
+      return;
+    }
+    const result = await runDatabaseBackup({
+      reason: 'manual',
+      snapshot: buildSyncSnapshotPayload(),
+      users: db.users as StoredUserForDump[],
+    });
+    res.status(result.ok ? 200 : 500).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
 app.post('/api/database/test', requireAuth, async (req: AuthedRequest, res, next) => {
   try {
     if (req.authUser!.role !== 'super_admin') {
@@ -1833,6 +1868,10 @@ async function initializeStorage(): Promise<void> {
   await syncEnvSuperAdmin();
   storageReady = true;
   startMysqlReconnectWatcher();
+  startDatabaseBackupScheduler(() => ({
+    snapshot: buildSyncSnapshotPayload(),
+    users: db.users as StoredUserForDump[],
+  }));
   console.log('[Startup] Database dan autentikasi siap.');
 }
 

@@ -1,7 +1,7 @@
 // server.ts
 import crypto2 from "node:crypto";
 import fs2 from "node:fs";
-import path2 from "node:path";
+import path3 from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import express from "express";
@@ -3491,6 +3491,378 @@ async function sendTelegramMessage(config, text, options = {}) {
   return { ok: true };
 }
 
+// server/backup.ts
+import { spawn } from "node:child_process";
+import fsp from "node:fs/promises";
+import path2 from "node:path";
+import zlib from "node:zlib";
+var DEFAULT_HOUR = 19;
+var DEFAULT_MINUTE = 0;
+var DEFAULT_KEEP_DAYS = 7;
+var DEFAULT_PREFIX = "bokatrans";
+var CHECK_INTERVAL_MS = 6e4;
+var RETRY_INTERVAL_MS = 30 * 6e4;
+var DUMP_TIMEOUT_MS = 5 * 6e4;
+var BACKUP_FILE_PATTERN_SAFE = /[^A-Za-z0-9._-]/g;
+var LOG_FILE_NAME = "backup.log";
+var LOG_MAX_BYTES = 512 * 1024;
+async function appendLog(directory, message) {
+  console.log(`[Backup] ${message}`);
+  try {
+    await fsp.mkdir(directory, { recursive: true });
+    const logPath = path2.join(directory, LOG_FILE_NAME);
+    try {
+      const stat = await fsp.stat(logPath);
+      if (stat.size > LOG_MAX_BYTES) {
+        const kept = await fsp.readFile(logPath, "utf8");
+        await fsp.writeFile(logPath, kept.slice(-Math.floor(LOG_MAX_BYTES / 2)), "utf8");
+      }
+    } catch {
+    }
+    await fsp.appendFile(logPath, `[${(/* @__PURE__ */ new Date()).toISOString()}] ${message}
+`, "utf8");
+  } catch {
+  }
+}
+function parseNumber(raw, fallback, min, max) {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) return fallback;
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed)) return fallback;
+  const rounded = Math.floor(parsed);
+  if (rounded < min || rounded > max) return fallback;
+  return rounded;
+}
+function resolveFilePrefix() {
+  const database = (process.env.MYSQL_DATABASE || "").trim();
+  const prefix = database || DEFAULT_PREFIX;
+  return prefix.replace(BACKUP_FILE_PATTERN_SAFE, "_");
+}
+function getDatabaseBackupSettings() {
+  const env = process.env;
+  const configuredDir = (env.DB_BACKUP_DIR || "").trim();
+  return {
+    // Default aktif: backup harian adalah pengaman utama data produksi.
+    enabled: (env.DB_BACKUP_ENABLED || "true").trim().toLowerCase() !== "false",
+    hour: parseNumber(env.DB_BACKUP_HOUR, DEFAULT_HOUR, 0, 23),
+    minute: parseNumber(env.DB_BACKUP_MINUTE, DEFAULT_MINUTE, 0, 59),
+    keepDays: parseNumber(env.DB_BACKUP_KEEP_DAYS, DEFAULT_KEEP_DAYS, 0, 3650),
+    directory: configuredDir || path2.join(process.cwd(), "backups", "database"),
+    filePrefix: resolveFilePrefix()
+  };
+}
+function localDateKey(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}${m}${d}`;
+}
+function fileStamp(date) {
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  const ss = String(date.getSeconds()).padStart(2, "0");
+  return `${localDateKey(date)}-${hh}${mm}${ss}`;
+}
+function backupFilePattern(prefix) {
+  return new RegExp(`^${prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}_(\\d{8})-\\d{6}\\.sql\\.gz$`);
+}
+function describe(entry, now) {
+  return {
+    name: entry.name,
+    sizeBytes: entry.sizeBytes,
+    createdAt: new Date(entry.mtimeMs).toISOString(),
+    ageDays: Math.floor((now - entry.mtimeMs) / 864e5)
+  };
+}
+async function readBackupEntries(directory, prefix) {
+  let names;
+  try {
+    names = await fsp.readdir(directory);
+  } catch {
+    return [];
+  }
+  const pattern = backupFilePattern(prefix);
+  const entries = [];
+  for (const name of names) {
+    if (!pattern.test(name)) continue;
+    try {
+      const stat = await fsp.stat(path2.join(directory, name));
+      if (!stat.isFile()) continue;
+      entries.push({ name, sizeBytes: stat.size, mtimeMs: stat.mtimeMs });
+    } catch {
+    }
+  }
+  entries.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return entries;
+}
+async function pruneDatabaseBackups(directory, keepDays, now = Date.now()) {
+  const settings = getDatabaseBackupSettings();
+  const entries = await readBackupEntries(directory, settings.filePrefix);
+  const pruned = [];
+  const limitMs = keepDays * 864e5;
+  for (const entry of entries) {
+    if (now - entry.mtimeMs <= limitMs) continue;
+    try {
+      await fsp.rm(path2.join(directory, entry.name), { force: true });
+      pruned.push(entry.name);
+    } catch {
+    }
+  }
+  return pruned;
+}
+async function listDatabaseBackups(directory = getDatabaseBackupSettings().directory) {
+  const now = Date.now();
+  const settings = getDatabaseBackupSettings();
+  return (await readBackupEntries(directory, settings.filePrefix)).map((entry) => describe(entry, now));
+}
+async function runMysqldump(config) {
+  const args = [
+    `--host=${config.host}`,
+    `--port=${config.port}`,
+    `--user=${config.user}`,
+    "--single-transaction",
+    "--quick",
+    "--skip-lock-tables",
+    "--routines",
+    "--events",
+    "--triggers",
+    "--default-character-set=utf8mb4",
+    "--databases",
+    config.database
+  ];
+  return await new Promise((resolve) => {
+    let child;
+    try {
+      child = spawn("mysqldump", args, {
+        env: { ...process.env, MYSQL_PWD: config.password },
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+    } catch (err) {
+      resolve({ ok: false, error: err?.message || String(err) });
+      return;
+    }
+    const stdout = [];
+    let stderr = "";
+    let settled = false;
+    let timedOut = false;
+    const finish = (outcome) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(outcome);
+    };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill("SIGKILL");
+      } catch {
+      }
+    }, DUMP_TIMEOUT_MS);
+    timer.unref?.();
+    child.stdout?.on("data", (chunk) => stdout.push(chunk));
+    child.stderr?.on("data", (chunk) => {
+      if (stderr.length < 4e3) stderr += chunk.toString("utf8");
+    });
+    child.on("error", (err) => {
+      finish({ ok: false, error: `mysqldump tidak bisa dijalankan: ${err.message}` });
+    });
+    child.on("close", (code) => {
+      const data = Buffer.concat(stdout);
+      if (timedOut) {
+        finish({ ok: false, error: `mysqldump melebihi batas ${Math.round(DUMP_TIMEOUT_MS / 1e3)} detik.` });
+        return;
+      }
+      if (code !== 0) {
+        const detail = stderr.replace(/\s+/g, " ").trim().slice(0, 300);
+        finish({ ok: false, error: `mysqldump gagal (exit ${code}): ${detail || "tanpa pesan galat"}` });
+        return;
+      }
+      if (data.length === 0) {
+        finish({ ok: false, error: "mysqldump menghasilkan keluaran kosong." });
+        return;
+      }
+      finish({ ok: true, data });
+    });
+  });
+}
+async function runDatabaseBackup(options = {}) {
+  const reason = options.reason ?? "terjadwal";
+  const settings = getDatabaseBackupSettings();
+  const startedAt = /* @__PURE__ */ new Date();
+  const result = {
+    ok: false,
+    startedAt: startedAt.toISOString(),
+    finishedAt: startedAt.toISOString(),
+    reason,
+    pruned: []
+  };
+  try {
+    await fsp.mkdir(settings.directory, { recursive: true });
+    const warnings = [];
+    let sqlBuffer = null;
+    let source;
+    const mysqlConfig2 = getMysqlConfigFromEnv(process.env);
+    if (mysqlConfig2) {
+      const dumped = await runMysqldump(mysqlConfig2);
+      if (dumped.ok) {
+        sqlBuffer = dumped.data;
+        source = "mysqldump";
+      } else {
+        warnings.push(dumped.error);
+        await appendLog(settings.directory, `mysqldump gagal, memakai snapshot aplikasi: ${dumped.error}`);
+      }
+    } else {
+      warnings.push("Kredensial MySQL (MYSQL_HOST/MYSQL_DATABASE/MYSQL_USER) tidak lengkap.");
+    }
+    if (!sqlBuffer && options.snapshot) {
+      const sql2 = buildMysqlDumpSql({
+        snapshot: options.snapshot,
+        users: options.users ?? [],
+        includeSchema: true
+      });
+      sqlBuffer = Buffer.from(sql2, "utf8");
+      source = "snapshot";
+      warnings.push(
+        "Backup dibuat dari snapshot aplikasi (13 tabel). Tabel cms_accounting_accounts, cms_accounting_entries, cms_alamat_penagihan, dan cms_app_meta tidak ikut tersalin."
+      );
+    }
+    if (!sqlBuffer) {
+      throw new Error(
+        warnings.length ? warnings.join(" | ") : "Tidak ada sumber data untuk membuat backup."
+      );
+    }
+    const sql = sqlBuffer.toString("utf8");
+    const tableCount = (sql.match(/CREATE TABLE/gi) || []).length;
+    if (tableCount < 1) {
+      throw new Error("Hasil dump tidak memuat satu pun CREATE TABLE; backup dibatalkan.");
+    }
+    const compressed = zlib.gzipSync(sqlBuffer, { level: 9 });
+    const fileName = `${settings.filePrefix}_${fileStamp(startedAt)}.sql.gz`;
+    const target = path2.join(settings.directory, fileName);
+    const temp = `${target}.part`;
+    await fsp.writeFile(temp, compressed);
+    await fsp.rename(temp, target);
+    const stat = await fsp.stat(target);
+    result.ok = true;
+    result.source = source;
+    result.fileName = fileName;
+    result.sizeBytes = stat.size;
+    result.tableCount = tableCount;
+    if (warnings.length) result.warnings = warnings;
+    result.pruned = await pruneDatabaseBackups(settings.directory, settings.keepDays);
+    await appendLog(
+      settings.directory,
+      `Backup ${reason} selesai: ${fileName} (${Math.round(stat.size / 1024)} KB, ${tableCount} tabel, sumber ${source})` + (result.pruned.length ? `; ${result.pruned.length} backup lama dihapus: ${result.pruned.join(", ")}` : ".")
+    );
+  } catch (err) {
+    result.error = err?.message || String(err);
+    await appendLog(settings.directory, `Backup ${reason} GAGAL: ${result.error}`);
+  }
+  result.finishedAt = (/* @__PURE__ */ new Date()).toISOString();
+  return result;
+}
+function computeNextRunAt(settings, from) {
+  const next = new Date(from);
+  next.setHours(settings.hour, settings.minute, 0, 0);
+  if (next.getTime() <= from.getTime()) {
+    next.setDate(next.getDate() + 1);
+  }
+  return next;
+}
+var lastRun = null;
+var lastScheduledDate = null;
+var schedulerActive = false;
+var lastAttemptMs = 0;
+function startDatabaseBackupScheduler(getSnapshot) {
+  const settings = getDatabaseBackupSettings();
+  if (!settings.enabled) {
+    console.log("[Backup] Backup database harian dinonaktifkan lewat DB_BACKUP_ENABLED=false.");
+    return { stop: () => {
+    }, tick: async () => {
+    } };
+  }
+  let running = false;
+  let stopped = false;
+  void appendLog(
+    settings.directory,
+    `Penjadwal aktif: setiap hari ${String(settings.hour).padStart(2, "0")}:${String(settings.minute).padStart(2, "0")} waktu server, retensi ${settings.keepDays} hari, folder ${settings.directory}, prefiks ${settings.filePrefix}`
+  );
+  const tick = async () => {
+    if (running || stopped) return;
+    const now = /* @__PURE__ */ new Date();
+    const todayKey = localDateKey(now);
+    const scheduledToday = now.getHours() > settings.hour || now.getHours() === settings.hour && now.getMinutes() >= settings.minute;
+    if (!scheduledToday) {
+      console.log(
+        `[Backup] Belum waktunya: sekarang ${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}, jadwal ${String(settings.hour).padStart(2, "0")}:${String(settings.minute).padStart(2, "0")}.`
+      );
+      return;
+    }
+    const existing = await readBackupEntries(settings.directory, settings.filePrefix);
+    if (existing.some((entry) => entry.name.startsWith(`${settings.filePrefix}_${todayKey}-`))) return;
+    if (lastAttemptMs && Date.now() - lastAttemptMs < RETRY_INTERVAL_MS) return;
+    running = true;
+    lastAttemptMs = Date.now();
+    try {
+      const payload = getSnapshot?.();
+      if (!payload) {
+        await appendLog(settings.directory, "Snapshot aplikasi belum tersedia; backup ditunda.");
+        return;
+      }
+      const result = await runDatabaseBackup({
+        reason: "terjadwal",
+        snapshot: payload.snapshot,
+        users: payload.users
+      });
+      lastRun = result;
+      if (result.ok) {
+        lastScheduledDate = todayKey;
+      }
+    } catch (err) {
+      await appendLog(settings.directory, `Backup terjadwal gagal: ${err?.message || err}`);
+    } finally {
+      running = false;
+    }
+  };
+  const timer = setInterval(() => {
+    void tick();
+  }, CHECK_INTERVAL_MS);
+  timer.unref?.();
+  const kickoff = setTimeout(() => {
+    void tick();
+  }, 15e3);
+  kickoff.unref?.();
+  schedulerActive = true;
+  void appendLog(
+    settings.directory,
+    `Backup database harian aktif setiap ${String(settings.hour).padStart(2, "0")}:${String(settings.minute).padStart(2, "0")} waktu server, retensi ${settings.keepDays} hari.`
+  );
+  return {
+    stop: () => {
+      stopped = true;
+      schedulerActive = false;
+      clearInterval(timer);
+      clearTimeout(kickoff);
+    },
+    tick
+  };
+}
+async function getDatabaseBackupStatus() {
+  const settings = getDatabaseBackupSettings();
+  const now = /* @__PURE__ */ new Date();
+  const backups = await listDatabaseBackups(settings.directory);
+  return {
+    ...settings,
+    scheduleLabel: `Setiap hari ${String(settings.hour).padStart(2, "0")}:${String(settings.minute).padStart(2, "0")} (waktu server)`,
+    nextRunAt: computeNextRunAt(settings, now).toISOString(),
+    backups,
+    totalSizeBytes: backups.reduce((sum, file) => sum + file.sizeBytes, 0),
+    lastRun,
+    lastScheduledDate,
+    schedulerActive
+  };
+}
+
 // server.ts
 dotenv.config();
 var SESSION_TTL_MS = 1e3 * 60 * 60 * 12;
@@ -3689,7 +4061,7 @@ ${item.message}`);
   config.lastRunAt = (/* @__PURE__ */ new Date()).toISOString();
   config.lastRunSummary = `Terkirim ${sent} dari ${pending.length} notifikasi.`;
   config.lastError = failures.length ? failures.slice(0, 3).join(" | ") : void 0;
-  appendLog(
+  appendLog2(
     actor,
     "Notifikasi Telegram",
     "SYNC",
@@ -3728,7 +4100,7 @@ function dispatchNotifOnSave(actor, shipmentIds) {
 async function saveDatabase() {
   await persistDatabase(db);
 }
-function appendLog(user, module, action, details) {
+function appendLog2(user, module, action, details) {
   const now = /* @__PURE__ */ new Date();
   const dateStr = now.toISOString().slice(0, 10);
   const timeStr = now.toTimeString().slice(0, 8);
@@ -3904,7 +4276,7 @@ app.post("/api/auth/bootstrap", async (req, res, next) => {
         });
       }
     }
-    appendLog(superAdmin, "Autentikasi", "CREATE", "Aktivasi awal akun Super Admin sistem");
+    appendLog2(superAdmin, "Autentikasi", "CREATE", "Aktivasi awal akun Super Admin sistem");
     await saveDatabase();
     const token = issueSessionToken(superAdmin.id);
     res.json({
@@ -3930,7 +4302,7 @@ app.post("/api/auth/login", loginLimiter, async (req, res, next) => {
       return;
     }
     const token = issueSessionToken(user.id);
-    appendLog(user, "Autentikasi", "LOGIN", `Login berhasil sebagai ${user.role}`);
+    appendLog2(user, "Autentikasi", "LOGIN", `Login berhasil sebagai ${user.role}`);
     await saveDatabase();
     res.json({
       token,
@@ -4020,7 +4392,7 @@ app.post("/api/users", requireAuth, async (req, res) => {
   };
   db.users.push(newUser);
   const prevLogs = [...db.activityLogs];
-  appendLog(actor, "Manajemen User", "CREATE", `Menambah user ${newUser.name} (${newUser.username}) sebagai ${newUser.role}`);
+  appendLog2(actor, "Manajemen User", "CREATE", `Menambah user ${newUser.name} (${newUser.username}) sebagai ${newUser.role}`);
   try {
     await saveDatabase();
   } catch (err) {
@@ -4078,7 +4450,7 @@ app.put("/api/users/:id", requireAuth, async (req, res, next) => {
       body.permissions ?? target.permissions
     );
     target.permissions = deriveModulePermissions(target.crudPermissions, target.role);
-    appendLog(actor, "Manajemen User", "UPDATE", `Memperbarui akses CRUD/profil user ${target.name} (${target.username})`);
+    appendLog2(actor, "Manajemen User", "UPDATE", `Memperbarui akses CRUD/profil user ${target.name} (${target.username})`);
     await saveDatabase();
     res.json({ user: sanitizeUser(target), users: db.users.map(sanitizeUser) });
   } catch (err) {
@@ -4102,7 +4474,7 @@ app.delete("/api/users/:id", requireAuth, async (req, res, next) => {
       return;
     }
     db.users = db.users.filter((u) => u.id !== req.params.id);
-    appendLog(actor, "Manajemen User", "DELETE", `Menghapus user ${target.name} (${target.username})`);
+    appendLog2(actor, "Manajemen User", "DELETE", `Menghapus user ${target.name} (${target.username})`);
     await saveDatabase();
     res.json({ users: db.users.map(sanitizeUser) });
   } catch (err) {
@@ -4127,7 +4499,7 @@ app.put("/api/settings", requireAuth, async (req, res, next) => {
       invoiceServiceOptions: nextSettings.invoiceServiceOptions ? buildInvoiceServiceOptions(nextSettings.invoiceServiceOptions) : db.settings.invoiceServiceOptions,
       notifConfig: nextSettings.notifConfig ? buildNotifConfig(nextSettings.notifConfig) : db.settings.notifConfig
     };
-    appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui konfigurasi judul/logo/kop surat CMS");
+    appendLog2(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui konfigurasi judul/logo/kop surat CMS");
     await saveDatabase();
     res.json({ settings: db.settings, activityLogs: db.activityLogs });
   } catch (err) {
@@ -4182,7 +4554,7 @@ app.put("/api/settings/shipment-tracking-links", requireAuth, async (req, res, n
       normalizedLinks.push({ id, name, url: parsedUrl.toString() });
     }
     db.settings.shipmentTrackingLinks = normalizedLinks;
-    appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui daftar tautan tracking shipment");
+    appendLog2(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui daftar tautan tracking shipment");
     await saveDatabase();
     res.json({ settings: db.settings, activityLogs: db.activityLogs });
   } catch (err) {
@@ -4244,7 +4616,7 @@ app.put("/api/settings/header-quick-links", requireAuth, async (req, res, next) 
       normalizedLinks.push({ id, name, url: parsedUrl.toString(), category });
     }
     db.settings.headerQuickLinks = normalizedLinks;
-    appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui tautan Storage dan Depo");
+    appendLog2(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui tautan Storage dan Depo");
     await saveDatabase();
     res.json({ settings: db.settings, activityLogs: db.activityLogs });
   } catch (err) {
@@ -4348,7 +4720,7 @@ app.put("/api/settings/notif", requireAuth, async (req, res, next) => {
       events: nextEvents,
       sentLog: current.sentLog
     });
-    appendLog(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui pengaturan notifikasi Telegram");
+    appendLog2(actor, "Pengaturan CMS", "SETTINGS", "Memperbarui pengaturan notifikasi Telegram");
     await saveDatabase();
     res.json({ notifConfig: db.settings.notifConfig, notifStatus: buildNotifStatus() });
   } catch (err) {
@@ -4385,7 +4757,7 @@ Waktu: ${(/* @__PURE__ */ new Date()).toLocaleString("id-ID")}`
       res.status(502).json({ error: result.error || "Gagal mengirim pesan uji ke Telegram." });
       return;
     }
-    appendLog(actor, "Notifikasi Telegram", "SYNC", "Mengirim pesan uji ke grup Telegram");
+    appendLog2(actor, "Notifikasi Telegram", "SYNC", "Mengirim pesan uji ke grup Telegram");
     db.settings.notifConfig = buildNotifConfig({
       ...db.settings.notifConfig,
       lastError: void 0
@@ -4432,7 +4804,7 @@ app.put("/api/shipments/columns", requireAuth, async (req, res, next) => {
       return;
     }
     db.settings.customShipmentColumns = customShipmentColumns;
-    appendLog(actor, "Data Shipment", "SETTINGS", `Mengubah struktur kolom kustom (${customShipmentColumns.length} kolom)`);
+    appendLog2(actor, "Data Shipment", "SETTINGS", `Mengubah struktur kolom kustom (${customShipmentColumns.length} kolom)`);
     await saveDatabase();
     res.json({ settings: db.settings, activityLogs: db.activityLogs });
   } catch (err) {
@@ -4454,7 +4826,7 @@ app.put("/api/shipments/field-options", requireAuth, async (req, res, next) => {
       return;
     }
     db.settings.shipmentFieldOptions = buildSeededFieldOptions(db.shipments, shipmentFieldOptions);
-    appendLog(
+    appendLog2(
       actor,
       "Data Shipment",
       "SETTINGS",
@@ -4481,7 +4853,7 @@ app.put("/api/invoices/tax-options", requireAuth, async (req, res, next) => {
       return;
     }
     db.settings.invoiceTaxOptions = buildInvoiceTaxOptions(invoiceTaxOptions);
-    appendLog(
+    appendLog2(
       actor,
       "Finance Invoice",
       "SETTINGS",
@@ -4506,7 +4878,7 @@ app.put("/api/invoices/note-options", requireAuth, async (req, res, next) => {
       return;
     }
     db.settings.invoiceNoteOptions = buildInvoiceNoteOptions(invoiceNoteOptions);
-    appendLog(
+    appendLog2(
       actor,
       "Finance Invoice",
       "SETTINGS",
@@ -4533,7 +4905,7 @@ app.put("/api/invoices/service-options", requireAuth, async (req, res, next) => 
       return;
     }
     db.settings.invoiceServiceOptions = buildInvoiceServiceOptions(invoiceServiceOptions);
-    appendLog(
+    appendLog2(
       actor,
       "Finance Invoice",
       "SETTINGS",
@@ -4559,7 +4931,7 @@ app.put("/api/plan-shipments", requireAuth, async (req, res, next) => {
       return;
     }
     db.planShipments = items;
-    appendLog(actor, "Plan Shipment", action || "UPDATE", details || "Memperbarui daftar Plan Shipment");
+    appendLog2(actor, "Plan Shipment", action || "UPDATE", details || "Memperbarui daftar Plan Shipment");
     await saveDatabase();
     res.json({ planShipments: db.planShipments, activityLogs: db.activityLogs });
   } catch (err) {
@@ -4582,7 +4954,7 @@ app.put("/api/shipments", requireAuth, async (req, res, next) => {
     db.shipments = items;
     if (Array.isArray(planShipments)) db.planShipments = planShipments;
     if (Array.isArray(kepabeanan)) db.kepabeanan = kepabeanan;
-    appendLog(actor, "Data Shipment", action || "UPDATE", details || "Memperbarui database Shipment");
+    appendLog2(actor, "Data Shipment", action || "UPDATE", details || "Memperbarui database Shipment");
     await saveDatabase();
     res.json({
       shipments: db.shipments,
@@ -4610,7 +4982,7 @@ app.put("/api/kepabeanan", requireAuth, async (req, res, next) => {
     }
     db.kepabeanan = items;
     if (Array.isArray(shipments)) db.shipments = shipments;
-    appendLog(actor, "Kepabeanan (PIB)", action || "UPDATE", details || "Memperbarui data Kepabeanan PIB");
+    appendLog2(actor, "Kepabeanan (PIB)", action || "UPDATE", details || "Memperbarui data Kepabeanan PIB");
     await saveDatabase();
     res.json({
       kepabeanan: db.kepabeanan,
@@ -4650,7 +5022,7 @@ app.put("/api/kepabeanan/respon-options", requireAuth, async (req, res, next) =>
       return;
     }
     db.settings.kepabeananResponOptions = normalizedOptions;
-    appendLog(
+    appendLog2(
       actor,
       "Kepabeanan (PIB)",
       "SETTINGS",
@@ -4681,7 +5053,7 @@ app.put("/api/surat-jalan", requireAuth, async (req, res, next) => {
       return;
     }
     db.suratJalanList = items;
-    appendLog(actor, "Surat Jalan", action || "UPDATE", details || "Memperbarui data Surat Jalan");
+    appendLog2(actor, "Surat Jalan", action || "UPDATE", details || "Memperbarui data Surat Jalan");
     await saveDatabase();
     res.json({ suratJalanList: db.suratJalanList, activityLogs: db.activityLogs });
   } catch (err) {
@@ -4722,7 +5094,7 @@ app.put("/api/invoices", requireAuth, async (req, res, next) => {
     }
     db.invoices = items;
     if (Array.isArray(shipments)) db.shipments = shipments;
-    appendLog(actor, "Finance Invoice", action || "UPDATE", details || "Memperbarui daftar Invoice Jasa Import");
+    appendLog2(actor, "Finance Invoice", action || "UPDATE", details || "Memperbarui daftar Invoice Jasa Import");
     await saveDatabase();
     res.json({
       invoices: db.invoices,
@@ -4747,7 +5119,7 @@ app.put("/api/alamat-gudang", requireAuth, async (req, res, next) => {
       return;
     }
     db.alamatGudang = items;
-    appendLog(actor, "Alamat Gudang", action || "UPDATE", details || "Memperbarui daftar Alamat Gudang");
+    appendLog2(actor, "Alamat Gudang", action || "UPDATE", details || "Memperbarui daftar Alamat Gudang");
     await saveDatabase();
     res.json({ alamatGudang: db.alamatGudang, activityLogs: db.activityLogs });
   } catch (err) {
@@ -4794,7 +5166,7 @@ app.put("/api/accounting/config", requireAuth, async (req, res, next) => {
     }
     next2.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
     db.accounting = next2;
-    appendLog(
+    appendLog2(
       actor,
       "Accounting",
       body.action || "UPDATE",
@@ -4846,7 +5218,7 @@ app.put("/api/accounting/access", requireAuth, async (req, res, next) => {
       target.permissions = deriveModulePermissions(target.crudPermissions, target.role);
       changedNames.push(target.name);
     }
-    appendLog(
+    appendLog2(
       actor,
       "Accounting",
       "SETTINGS",
@@ -4871,6 +5243,33 @@ app.get("/api/database/status", requireAuth, async (req, res, next) => {
     if (mysql2) db = mysql2.database;
     const status = await getDatabaseStatus(db);
     res.json(status);
+  } catch (err) {
+    next(err);
+  }
+});
+app.get("/api/database/backup", requireAuth, async (req, res, next) => {
+  try {
+    if (req.authUser.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat melihat status backup." });
+      return;
+    }
+    res.json(await getDatabaseBackupStatus());
+  } catch (err) {
+    next(err);
+  }
+});
+app.post("/api/database/backup", requireAuth, async (req, res, next) => {
+  try {
+    if (req.authUser.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat menjalankan backup." });
+      return;
+    }
+    const result = await runDatabaseBackup({
+      reason: "manual",
+      snapshot: buildSyncSnapshotPayload(),
+      users: db.users
+    });
+    res.status(result.ok ? 200 : 500).json(result);
   } catch (err) {
     next(err);
   }
@@ -4920,6 +5319,10 @@ async function initializeStorage() {
   await syncEnvSuperAdmin();
   storageReady = true;
   startMysqlReconnectWatcher();
+  startDatabaseBackupScheduler(() => ({
+    snapshot: buildSyncSnapshotPayload(),
+    users: db.users
+  }));
   console.log("[Startup] Database dan autentikasi siap.");
 }
 var MYSQL_WATCHER_INTERVAL_MS = 6e4;
@@ -4983,16 +5386,16 @@ async function startServer() {
     });
     viteMiddleware = vite.middlewares;
   } else {
-    const currentFileDir = path2.dirname(fileURLToPath(import.meta.url));
+    const currentFileDir = path3.dirname(fileURLToPath(import.meta.url));
     const distCandidates = [
-      path2.resolve(currentFileDir, "dist"),
-      path2.resolve(process.cwd(), "dist")
+      path3.resolve(currentFileDir, "dist"),
+      path3.resolve(process.cwd(), "dist")
     ];
     const distDir = distCandidates.find((dir) => fs2.existsSync(dir)) || distCandidates[1];
     app.use(
       express.static(distDir, {
         setHeaders: (res, filePath) => {
-          if (path2.basename(filePath) === "index.html") {
+          if (path3.basename(filePath) === "index.html") {
             res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
           }
         }
@@ -5003,12 +5406,12 @@ async function startServer() {
         res.status(404).json({ error: "Endpoint API tidak ditemukan." });
         return;
       }
-      if (path2.extname(req.path)) {
+      if (path3.extname(req.path)) {
         res.status(404).type("text/plain").send("Asset tidak ditemukan. Muat ulang aplikasi untuk mengambil versi terbaru.");
         return;
       }
       res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
-      res.sendFile(path2.join(distDir, "index.html"));
+      res.sendFile(path3.join(distDir, "index.html"));
     });
     const server = typeof port === "string" ? app.listen(port, () => {
       console.log(`BOKATRANS Operational CMS running on socket ${port}`);

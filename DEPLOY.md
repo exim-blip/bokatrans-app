@@ -239,6 +239,46 @@ touch tmp/restart.txt
 Aplikasi akan restart dengan versi tersebut. Tidak perlu `npm install` kecuali
 `package.json` di cadangan itu berbeda dari yang sekarang.
 
+## 9b. Cadangan database harian
+
+Data MySQL punya pengaman sendiri, terpisah dari cadangan versi aplikasi di atas.
+
+- **Jadwal:** setiap hari pukul **19:00 waktu server (WIB)**.
+- **Isi:** seluruh database `cp0fnix8790_bokatrans` (16 tabel) lewat `mysqldump`.
+- **Retensi:** file yang berumur lebih dari **7 hari** dihapus otomatis setiap kali backup berjalan.
+- **Lokasi:** `~/bokatrans-backups/database/<nama-database>_YYYYMMDD-HHMMSS.sql.gz`
+
+Yang menjalankannya adalah **penjadwal di dalam proses aplikasi**
+(`server/backup.ts`, dipanggil dari `initializeStorage()`), **bukan** Cron Job cPanel.
+Alasannya: `crond` terbukti tidak berjalan di akun hosting ini — probe cron
+`* * * * *` selama 150 detik tidak pernah dieksekusi, meskipun `crontab` berhasil
+menulis jadwalnya. Passenger selalu menjaga proses Node tetap hidup, sehingga
+penjadwal in-app lebih dapat diandalkan.
+
+Konfigurasi lewat environment (`.htaccess` `SetEnv` atau `.env`):
+
+```apache
+SetEnv DB_BACKUP_ENABLED true
+SetEnv DB_BACKUP_HOUR 19
+SetEnv DB_BACKUP_MINUTE 0
+SetEnv DB_BACKUP_KEEP_DAYS 7
+SetEnv DB_BACKUP_DIR /home/cp0fnix8790/bokatrans-backups/database
+```
+
+Endpoint Super Admin:
+
+```text
+GET  /api/database/backup    status, daftar file, jadwal berikutnya
+POST /api/database/backup    jalankan backup sekarang
+```
+
+Panduan lengkap (termasuk restore dan pemeriksaan): [scripts/backup/README.md](scripts/backup/README.md).
+
+> **Setelah restore database**, snapshot `data/cms-db.json` juga perlu
+> disesuaikan. Aplikasi menulis sebagian data (akun/entri akuntansi, alamat
+> gudang, surat jalan) dari JSON, bukan langsung dari MySQL. Lihat bagian
+> "Memulihkan database" di README backup.
+
 ## 10. ⚠️ Penting: jaga git tetap sinkron dengan server
 
 Deploy ini **mengganti `server.js` dan `dist/` di hosting dengan hasil build dari git**.
