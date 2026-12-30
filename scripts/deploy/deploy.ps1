@@ -76,6 +76,12 @@ $sshBase = @(
   '-o', 'StrictHostKeyChecking=accept-new',
   '-o', 'ConnectTimeout=20'
 )
+# scp memakai -P (huruf besar) untuk port; -p justru berarti "pertahankan atribut".
+$scpBase = @(
+  '-i', $KeyPath, '-P', "$Port",
+  '-o', 'StrictHostKeyChecking=accept-new',
+  '-o', 'ConnectTimeout=20'
+)
 
 Write-Host "==> Menyiapkan folder di ${remote}:${AppDir}"
 & ssh @sshBase $remote "mkdir -p '$AppDir' '$AppDir/tmp' '$AppDir/data'"
@@ -83,7 +89,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Gagal terhubung ke server (cek ServerHost/User
 
 Write-Host '==> Mengirim paket rilis'
 # scp dipakai (bukan "cat >") supaya isi arsip biner tidak rusak oleh konversi teks.
-& scp @sshBase $archive "${remote}:${AppDir}/release.tar.gz"
+& scp @scpBase $archive "${remote}:${AppDir}/release.tar.gz"
 if ($LASTEXITCODE -ne 0) { throw "Gagal mengirim paket rilis (exit $LASTEXITCODE)" }
 
 Write-Host '==> Mengekstrak & me-restart aplikasi'

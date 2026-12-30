@@ -57,11 +57,17 @@ export interface StoredDatabase extends CmsDatabaseSnapshot {
 
 /**
  * Menggabungkan snapshot JSON (yang dipakai selama MySQL mati) dengan snapshot
- * MySQL, memakai "yang terbaru menang" per id. Tanpa ini, snapshot JSON yang
- * lebih tua bisa menimpa record yang baru dibuat langsung di MySQL.
+ * MySQL. Selama MySQL mati, JSON selalu lebih baru daripada isi MySQL, jadi
+ * versi JSON diutamakan saat id-nya sama; record yang hanya ada di salah satu
+ * sisi tetap dipertahankan.
  */
 export function mergeDatabases(jsonDb: StoredDatabase, mysqlDb: StoredDatabase): StoredDatabase {
-  const mergeList = <T>(jsonList: T[] | undefined, mysqlList: T[] | undefined, getId: (item: T) => string): T[] => {
+  const mergeList = <T>(
+    jsonList: T[] | undefined,
+    mysqlList: T[] | undefined,
+    getId: (item: T) => string,
+    preferJson = true
+  ): T[] => {
     const result = new Map<string, T>();
     const order: string[] = [];
     const add = (item: T) => {
@@ -70,7 +76,14 @@ export function mergeDatabases(jsonDb: StoredDatabase, mysqlDb: StoredDatabase):
       result.set(key, item);
     };
     (jsonList || []).forEach(add);
-    (mysqlList || []).forEach(add);
+    (mysqlList || []).forEach((item) => {
+      const key = getId(item);
+      if (!result.has(key)) {
+        add(item);
+        return;
+      }
+      if (!preferJson) result.set(key, item);
+    });
     return order.map((key) => result.get(key) as T);
   };
 
@@ -95,7 +108,8 @@ export function mergeDatabases(jsonDb: StoredDatabase, mysqlDb: StoredDatabase):
         add(item);
         return;
       }
-      if (updatedAt(item.updatedAt) >= updatedAt(current.updatedAt)) {
+      // Seri waktu dianggap dimenangkan JSON karena JSON yang lebih baru.
+      if (updatedAt(item.updatedAt) > updatedAt(current.updatedAt)) {
         result.set(item.id, item);
       }
     });
@@ -103,11 +117,11 @@ export function mergeDatabases(jsonDb: StoredDatabase, mysqlDb: StoredDatabase):
   };
 
   const byId = <T extends { id: string }>(item: T) => item.id;
+  const logs = mergeList(jsonDb.activityLogs, mysqlDb.activityLogs, byId);
+  logs.sort((a, b) => updatedAt(b.timestamp) - updatedAt(a.timestamp));
 
   return {
     ...mysqlDb,
-    // Record yang baru dibuat langsung di MySQL tetap ada karena versi MySQL
-    // ditambahkan terakhir; record lama dari JSON tetap dipertahankan.
     users: mergeList(jsonDb.users, mysqlDb.users, byId),
     shipments: mergeTimestamped(jsonDb.shipments, mysqlDb.shipments),
     planShipments: mergeTimestamped(jsonDb.planShipments, mysqlDb.planShipments),
@@ -115,7 +129,7 @@ export function mergeDatabases(jsonDb: StoredDatabase, mysqlDb: StoredDatabase):
     suratJalanList: mergeTimestamped(jsonDb.suratJalanList, mysqlDb.suratJalanList),
     invoices: mergeTimestamped(jsonDb.invoices, mysqlDb.invoices),
     alamatGudang: mergeList(jsonDb.alamatGudang, mysqlDb.alamatGudang, byId),
-    activityLogs: mergeList(jsonDb.activityLogs, mysqlDb.activityLogs, byId).slice(0, 250),
+    activityLogs: logs.slice(0, 250),
   };
 }
 

@@ -2248,7 +2248,7 @@ function createInitialSnapshot() {
 
 // server/storage.ts
 function mergeDatabases(jsonDb, mysqlDb) {
-  const mergeList = (jsonList, mysqlList, getId) => {
+  const mergeList = (jsonList, mysqlList, getId, preferJson = true) => {
     const result = /* @__PURE__ */ new Map();
     const order = [];
     const add = (item) => {
@@ -2257,7 +2257,14 @@ function mergeDatabases(jsonDb, mysqlDb) {
       result.set(key, item);
     };
     (jsonList || []).forEach(add);
-    (mysqlList || []).forEach(add);
+    (mysqlList || []).forEach((item) => {
+      const key = getId(item);
+      if (!result.has(key)) {
+        add(item);
+        return;
+      }
+      if (!preferJson) result.set(key, item);
+    });
     return order.map((key) => result.get(key));
   };
   const updatedAt = (value) => {
@@ -2278,17 +2285,17 @@ function mergeDatabases(jsonDb, mysqlDb) {
         add(item);
         return;
       }
-      if (updatedAt(item.updatedAt) >= updatedAt(current.updatedAt)) {
+      if (updatedAt(item.updatedAt) > updatedAt(current.updatedAt)) {
         result.set(item.id, item);
       }
     });
     return order.map((key) => result.get(key));
   };
   const byId = (item) => item.id;
+  const logs = mergeList(jsonDb.activityLogs, mysqlDb.activityLogs, byId);
+  logs.sort((a, b) => updatedAt(b.timestamp) - updatedAt(a.timestamp));
   return {
     ...mysqlDb,
-    // Record yang baru dibuat langsung di MySQL tetap ada karena versi MySQL
-    // ditambahkan terakhir; record lama dari JSON tetap dipertahankan.
     users: mergeList(jsonDb.users, mysqlDb.users, byId),
     shipments: mergeTimestamped(jsonDb.shipments, mysqlDb.shipments),
     planShipments: mergeTimestamped(jsonDb.planShipments, mysqlDb.planShipments),
@@ -2296,7 +2303,7 @@ function mergeDatabases(jsonDb, mysqlDb) {
     suratJalanList: mergeTimestamped(jsonDb.suratJalanList, mysqlDb.suratJalanList),
     invoices: mergeTimestamped(jsonDb.invoices, mysqlDb.invoices),
     alamatGudang: mergeList(jsonDb.alamatGudang, mysqlDb.alamatGudang, byId),
-    activityLogs: mergeList(jsonDb.activityLogs, mysqlDb.activityLogs, byId).slice(0, 250)
+    activityLogs: logs.slice(0, 250)
   };
 }
 var PRIMARY_DATA_DIR = path.resolve(process.cwd(), "data");

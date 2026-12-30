@@ -98,7 +98,20 @@ test('mergeDatabases menggabungkan log aktivitas dan memotong ke 250 terbaru', (
   assert.ok(merged.activityLogs.some((log) => log.id === 'log-mysql-baru'));
 });
 
-test('mergeDatabases tidak menduplikasi id yang sama di kedua sisi', () => {
+test('mergeDatabases memakai versi JSON bila updatedAt sama (JSON lebih baru)', () => {
+  const fromJson = makeDb({
+    shipments: [makeShipment('shp-1', '2026-12-30T06:00:00Z', 'CNEE DARI JSON')],
+  });
+  const fromMysql = makeDb({
+    shipments: [makeShipment('shp-1', '2026-12-30T06:00:00Z', 'CNEE DARI MYSQL')],
+  });
+
+  const merged = mergeDatabases(fromJson, fromMysql);
+
+  assert.equal(merged.shipments[0].cnee, 'CNEE DARI JSON');
+});
+
+test('mergeDatabases tidak menduplikasi id yang sama di kedua sisi dan mengutamakan JSON', () => {
   const shared = makeLog('log-shared', '2026-12-30T00:00:00Z');
   const merged = mergeDatabases(
     makeDb({ activityLogs: [shared] }),
@@ -106,5 +119,45 @@ test('mergeDatabases tidak menduplikasi id yang sama di kedua sisi', () => {
   );
 
   assert.equal(merged.activityLogs.length, 1);
-  assert.equal(merged.activityLogs[0].details, 'versi MySQL');
+  assert.equal(merged.activityLogs[0].details, shared.details);
+});
+
+test('mergeDatabases mengutamakan versi JSON untuk user dan alamat gudang', () => {
+  const jsonUser = { id: 'usr-1', username: 'superadmin', name: 'NAMA DARI JSON' };
+  const mysqlUser = { id: 'usr-1', username: 'superadmin', name: 'NAMA DARI MYSQL' };
+  const jsonGudang = { id: 'gd-1', noUrut: 1, namaGudang: 'GUDANG JSON' };
+  const mysqlGudang = { id: 'gd-1', noUrut: 1, namaGudang: 'GUDANG MYSQL' };
+
+  const merged = mergeDatabases(
+    makeDb({
+      users: [jsonUser] as unknown as StoredDatabase['users'],
+      alamatGudang: [jsonGudang] as unknown as StoredDatabase['alamatGudang'],
+    }),
+    makeDb({
+      users: [mysqlUser] as unknown as StoredDatabase['users'],
+      alamatGudang: [mysqlGudang] as unknown as StoredDatabase['alamatGudang'],
+    })
+  );
+
+  assert.equal(merged.users.length, 1);
+  assert.equal(merged.users[0].name, 'NAMA DARI JSON');
+  assert.equal(merged.alamatGudang.length, 1);
+  assert.equal(merged.alamatGudang[0].namaGudang, 'GUDANG JSON');
+});
+
+test('mergeDatabases menyusun log terbaru di depan sebelum dipotong', () => {
+  const merged = mergeDatabases(
+    makeDb({ activityLogs: [makeLog('log-json-baru', '2026-12-30T05:55:00Z')] }),
+    makeDb({
+      activityLogs: [
+        makeLog('log-mysql-lama', '2026-12-30T00:15:00Z'),
+        makeLog('log-mysql-lama-2', '2026-12-11T17:00:00Z'),
+      ],
+    })
+  );
+
+  assert.deepEqual(
+    merged.activityLogs.map((log) => log.id),
+    ['log-json-baru', 'log-mysql-lama', 'log-mysql-lama-2']
+  );
 });
