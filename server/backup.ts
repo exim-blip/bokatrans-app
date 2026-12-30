@@ -231,6 +231,39 @@ export async function listDatabaseBackups(
 }
 
 /**
+ * Mengubah nama file dari klien menjadi jalur absolut yang aman dibaca.
+ *
+ * Hanya nama yang cocok dengan pola backup yang diterima, sehingga parameter
+ * dari peramban tidak bisa dipakai untuk membaca berkas lain di server
+ * (path traversal).
+ */
+export async function resolveBackupFilePath(fileName: string): Promise<string | null> {
+  const settings = getDatabaseBackupSettings();
+  const candidate = (fileName || '').trim();
+  if (!candidate || !backupFilePattern(settings.filePrefix).test(candidate)) return null;
+  const target = path.join(settings.directory, candidate);
+  try {
+    const stat = await fsp.stat(target);
+    return stat.isFile() ? target : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Menghapus satu file backup. `false` berarti nama tidak sah atau file tidak ada. */
+export async function deleteDatabaseBackup(fileName: string): Promise<boolean> {
+  const target = await resolveBackupFilePath(fileName);
+  if (!target) return false;
+  try {
+    await fsp.rm(target, { force: true });
+    await appendLog(getDatabaseBackupSettings().directory, `File backup dihapus: ${path.basename(target)}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Menjalankan `mysqldump` untuk seluruh database.
  *
  * `mysqldump` dipakai lebih dulu karena menangkap semua tabel yang ada di

@@ -1,5 +1,6 @@
 ﻿import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Archive,
   Check,
   Copy,
   Database,
@@ -10,6 +11,7 @@ import {
   Save,
   Server,
   Settings,
+  Trash2,
 } from 'lucide-react';
 import type { CmsDatabaseSnapshot, CmsSettings } from '../types.ts';
 import { buildStandaloneHtmlBundle } from '../utils/htmlExporter.ts';
@@ -27,6 +29,38 @@ interface DatabaseStatusResponse {
   dataFilePath?: string;
   tables: Record<string, number>;
   error?: string;
+}
+
+interface DatabaseBackupFileInfo {
+  name: string;
+  sizeBytes: number;
+  createdAt: string;
+  ageDays: number;
+}
+
+interface DatabaseBackupStatusResponse {
+  enabled: boolean;
+  hour: number;
+  minute: number;
+  keepDays: number;
+  directory: string;
+  filePrefix: string;
+  scheduleLabel: string;
+  nextRunAt: string;
+  backups: DatabaseBackupFileInfo[];
+  totalSizeBytes: number;
+  lastRun: {
+    ok: boolean;
+    startedAt: string;
+    reason: string;
+    source?: string;
+    fileName?: string;
+    sizeBytes?: number;
+    tableCount?: number;
+    pruned: string[];
+    error?: string;
+  } | null;
+  schedulerActive: boolean;
 }
 
 interface CmsSettingsViewProps {
@@ -53,6 +87,101 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
   const [dbStatus, setDbStatus] = useState<DatabaseStatusResponse | null>(null);
   const [dbLoading, setDbLoading] = useState(false);
   const [includeUsersInSql, setIncludeUsersInSql] = useState(true);
+  const [backupStatus, setBackupStatus] = useState<DatabaseBackupStatusResponse | null>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [backupMessage, setBackupMessage] = useState('');
+  const [backupError, setBackupError] = useState('');
+
+  const loadBackupStatus = useCallback(async () => {
+    if (!authToken) return;
+    try {
+      const res = await fetch('/api/database/backup', {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (res.ok) {
+        setBackupStatus((await res.json()) as DatabaseBackupStatusResponse);
+      }
+    } catch {
+      // Status backup bersifat informatif; kegagalan muat tidak perlu mengganggu.
+    }
+  }, [authToken]);
+
+  async function handleRunBackupNow() {
+    setBackupBusy(true);
+    setBackupMessage('');
+    setBackupError('');
+    try {
+      const res = await fetch('/api/database/backup', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        fileName?: string;
+        sizeBytes?: number;
+        tableCount?: number;
+        error?: string;
+      };
+      if (!res.ok || data.ok === false) {
+        setBackupError(data.error || 'Backup database gagal dijalankan.');
+      } else {
+        setBackupMessage(
+          `Backup berhasil: ${data.fileName} (${Math.max(1, Math.round((data.sizeBytes ?? 0) / 1024))} KB, ${
+            data.tableCount ?? 0
+          } tabel).`
+        );
+      }
+      await loadBackupStatus();
+    } catch {
+      setBackupError('Server tidak merespons permintaan backup.');
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function handleDownloadBackup(fileName: string) {
+    setBackupError('');
+    try {
+      const res = await fetch(`/api/database/backup/download?file=${encodeURIComponent(fileName)}`, {
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (!res.ok) {
+        setBackupError(`Gagal mengunduh ${fileName}.`);
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      setBackupError(`Gagal mengunduh ${fileName}.`);
+    }
+  }
+
+  async function handleDeleteBackup(fileName: string) {
+    if (!window.confirm(`Hapus file backup ${fileName}? Tindakan ini tidak bisa dibatalkan.`)) return;
+    setBackupError('');
+    setBackupMessage('');
+    try {
+      const res = await fetch(`/api/database/backup?file=${encodeURIComponent(fileName)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${authToken}` },
+      });
+      if (!res.ok) {
+        setBackupError(`Gagal menghapus ${fileName}.`);
+        return;
+      }
+      const data = (await res.json()) as { status?: DatabaseBackupStatusResponse };
+      if (data.status) setBackupStatus(data.status);
+      else await loadBackupStatus();
+      setBackupMessage(`File ${fileName} dihapus.`);
+    } catch {
+      setBackupError(`Gagal menghapus ${fileName}.`);
+    }
+  }
 
   const loadDbStatus = useCallback(async () => {
     if (!authToken) return;
@@ -75,8 +204,9 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
   useEffect(() => {
     if (activeTab === 'cpanel_mysql') {
       loadDbStatus();
+      loadBackupStatus();
     }
-  }, [activeTab, loadDbStatus]);
+  }, [activeTab, loadDbStatus, loadBackupStatus]);
 
   useEffect(() => {
     setForm({ ...settings });
@@ -646,6 +776,189 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
                 <span>{copiedSql ? 'Schema SQL Tersalin' : 'Salin Schema SQL'}</span>
               </button>
             </div>
+          </div>
+
+          {/* Backup Database: harian otomatis + pemicu manual + unduh file */}
+          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+              <div className="flex items-center gap-2.5">
+                <Archive className="w-5 h-5 text-blue-700" />
+                <div>
+                  <h2 className="font-display text-base font-bold text-slate-900">
+                    Cadangan Database (Backup)
+                  </h2>
+                  <p className="text-slate-500">
+                    Backup otomatis dijalankan dari dalam aplikasi, lalu file lama dibersihkan sesuai
+                    masa retensi. File tersimpan di server dan bisa diunduh kapan saja.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  disabled={backupBusy}
+                  onClick={handleRunBackupNow}
+                  className="px-4 py-2 bg-blue-700 hover:bg-blue-800 disabled:opacity-60 text-white rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Database className={`w-3.5 h-3.5 ${backupBusy ? 'animate-pulse' : ''}`} />
+                  <span>{backupBusy ? 'Membuat backup...' : 'Backup Database'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={loadBackupStatus}
+                  className="px-4 py-2 border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Segarkan</span>
+                </button>
+              </div>
+            </div>
+
+            {backupMessage && (
+              <div className="px-4 py-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900">
+                {backupMessage}
+              </div>
+            )}
+            {backupError && (
+              <div className="px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-red-900">
+                {backupError}
+              </div>
+            )}
+
+            {backupStatus ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50">
+                    <div className="text-[11px] font-semibold text-slate-500 uppercase">Jadwal Otomatis</div>
+                    <div className="mt-1 font-semibold text-slate-900">
+                      {backupStatus.enabled ? backupStatus.scheduleLabel : 'Dinonaktifkan'}
+                    </div>
+                  </div>
+                  <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50">
+                    <div className="text-[11px] font-semibold text-slate-500 uppercase">Backup Berikutnya</div>
+                    <div className="mt-1 font-semibold text-slate-900">
+                      {backupStatus.enabled
+                        ? new Date(backupStatus.nextRunAt).toLocaleString('id-ID')
+                        : '—'}
+                    </div>
+                  </div>
+                  <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50">
+                    <div className="text-[11px] font-semibold text-slate-500 uppercase">Retensi</div>
+                    <div className="mt-1 font-semibold text-slate-900">
+                      {backupStatus.keepDays} hari
+                      {backupStatus.schedulerActive ? '' : ' · penjadwal tidak aktif'}
+                    </div>
+                  </div>
+                  <div className="border border-slate-200 rounded-lg p-3.5 bg-slate-50">
+                    <div className="text-[11px] font-semibold text-slate-500 uppercase">Tersimpan</div>
+                    <div className="mt-1 font-semibold text-slate-900">
+                      {backupStatus.backups.length} file ·{' '}
+                      {(backupStatus.totalSizeBytes / 1024 / 1024).toFixed(2)} MB
+                    </div>
+                  </div>
+                </div>
+
+                <div className="font-mono text-[11px] text-slate-500 break-all">
+                  Folder: {backupStatus.directory}
+                </div>
+
+                {backupStatus.lastRun && (
+                  <div
+                    className={`px-4 py-3 rounded-lg border ${
+                      backupStatus.lastRun.ok
+                        ? 'bg-slate-50 border-slate-200 text-slate-700'
+                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                    }`}
+                  >
+                    <strong>Percobaan terakhir ({backupStatus.lastRun.reason}):</strong>{' '}
+                    {backupStatus.lastRun.ok
+                      ? `${backupStatus.lastRun.fileName} · ${backupStatus.lastRun.tableCount} tabel · sumber ${
+                          backupStatus.lastRun.source
+                        }`
+                      : backupStatus.lastRun.error || 'gagal'}
+                    <span className="text-slate-500">
+                      {' '}
+                      · {new Date(backupStatus.lastRun.startedAt).toLocaleString('id-ID')}
+                    </span>
+                    {backupStatus.lastRun.pruned.length > 0 && (
+                      <span className="text-slate-500">
+                        {' '}
+                        · {backupStatus.lastRun.pruned.length} file lama dihapus
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {backupStatus.backups.length === 0 ? (
+                  <div className="text-slate-500 py-2">
+                    Belum ada file backup. Klik <strong>Backup Database</strong> untuk membuat yang pertama.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border border-slate-200 rounded-lg overflow-hidden">
+                      <thead className="bg-slate-50 text-slate-600">
+                        <tr>
+                          <th className="px-3 py-2 font-semibold">Nama File</th>
+                          <th className="px-3 py-2 font-semibold whitespace-nowrap">Ukuran</th>
+                          <th className="px-3 py-2 font-semibold whitespace-nowrap">Dibuat</th>
+                          <th className="px-3 py-2 font-semibold whitespace-nowrap">Umur</th>
+                          <th className="px-3 py-2 font-semibold text-right whitespace-nowrap">Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {backupStatus.backups.map((file) => (
+                          <tr key={file.name} className="border-t border-slate-200">
+                            <td className="px-3 py-2 font-mono text-[11px] text-slate-800 break-all">
+                              {file.name}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap text-slate-700">
+                              {Math.max(1, Math.round(file.sizeBytes / 1024))} KB
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap text-slate-700">
+                              {new Date(file.createdAt).toLocaleString('id-ID')}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap text-slate-700">
+                              {file.ageDays} hari
+                            </td>
+                            <td className="px-3 py-2">
+                              <div className="flex items-center justify-end gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => handleDownloadBackup(file.name)}
+                                  title="Unduh file backup"
+                                  className="px-2.5 py-1.5 border border-slate-300 hover:bg-slate-50 text-slate-800 rounded-md font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>Unduh</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteBackup(file.name)}
+                                  title="Hapus file backup"
+                                  className="px-2.5 py-1.5 border border-red-200 hover:bg-red-50 text-red-700 rounded-md font-semibold inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                  <span>Hapus</span>
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+
+                <p className="text-slate-500 leading-relaxed">
+                  Untuk memulihkan data, gunakan{' '}
+                  <span className="font-mono font-semibold">scripts/backup/restore-db.sh</span> lewat SSH.
+                  Memulihkan database akan menimpa seluruh data yang sedang aktif, jadi pastikan sudah
+                  memilih file backup yang benar.
+                </p>
+              </div>
+            ) : (
+              <div className="text-slate-500 py-2">Memuat status backup...</div>
+            )}
           </div>
 
           {/* Step-by-step cPanel Deploy Guide */}

@@ -67,9 +67,30 @@ SetEnv DB_BACKUP_DIR /home/cp0fnix8790/bokatrans-backups/database
 Status dan pemicu manual tersedia untuk Super Admin:
 
 ```bash
-GET  /api/database/backup   # status, daftar file, jadwal berikutnya
-POST /api/database/backup   # jalankan backup sekarang
+GET    /api/database/backup              # status, daftar file, jadwal berikutnya
+POST   /api/database/backup              # jalankan backup sekarang
+GET    /api/database/backup/download?file=<nama>   # unduh satu file backup
+DELETE /api/database/backup?file=<nama>  # hapus satu file backup
 ```
+
+Keempat endpoint memakai parameter `file` berupa **nama file saja** (bukan
+jalur) dan divalidasi terhadap pola `<prefix>_YYYYMMDD-HHMMSS.sql.gz`, sehingga
+tidak bisa dipakai membaca atau menghapus berkas lain di server.
+
+### Panel di antarmuka aplikasi
+
+Super Admin dapat menjalankan dan mengunduh backup tanpa SSH, lewat
+**Pengaturan CMS → tab cPanel & MySQL → panel "Cadangan Database (Backup)"**:
+
+- Tombol **Backup Database** — membuat file `.sql.gz` sekarang juga.
+- **Jadwal otomatis**, **backup berikutnya**, **retensi**, dan **total ukuran**.
+- Tabel file backup: nama, ukuran, waktu dibuat, umur, tombol **Unduh** dan **Hapus**.
+- Hasil percobaan terakhir (berhasil/gagal, jumlah tabel, sumber dump, file lama
+  yang dibersihkan).
+
+Backup manual dari panel ini memakai perlakuan yang sama dengan backup
+terjadwal: file ditulis ke folder yang sama, ikut hitungan retensi, dan membuat
+jadwal harian hari itu terlewat karena backup hari tersebut sudah ada.
 
 ---
 

@@ -70,7 +70,9 @@ import {
   sendTelegramMessage,
 } from './server/telegram.ts';
 import {
+  deleteDatabaseBackup,
   getDatabaseBackupStatus,
+  resolveBackupFilePath,
   runDatabaseBackup,
   startDatabaseBackupScheduler,
 } from './server/backup.ts';
@@ -1812,6 +1814,46 @@ app.post('/api/database/backup', requireAuth, async (req: AuthedRequest, res, ne
       users: db.users as StoredUserForDump[],
     });
     res.status(result.ok ? 200 : 500).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Unduh satu file backup dari server (SUPER ADMIN). Nama file divalidasi ketat
+// terhadap pola backup sehingga tidak bisa dipakai membaca berkas lain.
+app.get('/api/database/backup/download', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    if (req.authUser!.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat mengunduh backup.' });
+      return;
+    }
+    const target = await resolveBackupFilePath(String(req.query.file ?? ''));
+    if (!target) {
+      res.status(404).json({ error: 'File backup tidak ditemukan.' });
+      return;
+    }
+    res.setHeader('Content-Type', 'application/gzip');
+    res.setHeader('Content-Disposition', `attachment; filename="${path.basename(target)}"`);
+    res.sendFile(target);
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Hapus satu file backup dari server (SUPER ADMIN).
+app.delete('/api/database/backup', requireAuth, async (req: AuthedRequest, res, next) => {
+  try {
+    if (req.authUser!.role !== 'super_admin') {
+      res.status(403).json({ error: 'Hanya Super Admin yang dapat menghapus backup.' });
+      return;
+    }
+    const fileName = String(req.query.file ?? '');
+    const removed = await deleteDatabaseBackup(fileName);
+    if (!removed) {
+      res.status(404).json({ error: 'File backup tidak ditemukan.' });
+      return;
+    }
+    res.json({ ok: true, removed: fileName, status: await getDatabaseBackupStatus() });
   } catch (err) {
     next(err);
   }

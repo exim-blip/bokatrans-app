@@ -3615,6 +3615,29 @@ async function listDatabaseBackups(directory = getDatabaseBackupSettings().direc
   const settings = getDatabaseBackupSettings();
   return (await readBackupEntries(directory, settings.filePrefix)).map((entry) => describe(entry, now));
 }
+async function resolveBackupFilePath(fileName) {
+  const settings = getDatabaseBackupSettings();
+  const candidate = (fileName || "").trim();
+  if (!candidate || !backupFilePattern(settings.filePrefix).test(candidate)) return null;
+  const target = path2.join(settings.directory, candidate);
+  try {
+    const stat = await fsp.stat(target);
+    return stat.isFile() ? target : null;
+  } catch {
+    return null;
+  }
+}
+async function deleteDatabaseBackup(fileName) {
+  const target = await resolveBackupFilePath(fileName);
+  if (!target) return false;
+  try {
+    await fsp.rm(target, { force: true });
+    await appendLog(getDatabaseBackupSettings().directory, `File backup dihapus: ${path2.basename(target)}`);
+    return true;
+  } catch {
+    return false;
+  }
+}
 async function runMysqldump(config) {
   const args = [
     `--host=${config.host}`,
@@ -5270,6 +5293,41 @@ app.post("/api/database/backup", requireAuth, async (req, res, next) => {
       users: db.users
     });
     res.status(result.ok ? 200 : 500).json(result);
+  } catch (err) {
+    next(err);
+  }
+});
+app.get("/api/database/backup/download", requireAuth, async (req, res, next) => {
+  try {
+    if (req.authUser.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat mengunduh backup." });
+      return;
+    }
+    const target = await resolveBackupFilePath(String(req.query.file ?? ""));
+    if (!target) {
+      res.status(404).json({ error: "File backup tidak ditemukan." });
+      return;
+    }
+    res.setHeader("Content-Type", "application/gzip");
+    res.setHeader("Content-Disposition", `attachment; filename="${path3.basename(target)}"`);
+    res.sendFile(target);
+  } catch (err) {
+    next(err);
+  }
+});
+app.delete("/api/database/backup", requireAuth, async (req, res, next) => {
+  try {
+    if (req.authUser.role !== "super_admin") {
+      res.status(403).json({ error: "Hanya Super Admin yang dapat menghapus backup." });
+      return;
+    }
+    const fileName = String(req.query.file ?? "");
+    const removed = await deleteDatabaseBackup(fileName);
+    if (!removed) {
+      res.status(404).json({ error: "File backup tidak ditemukan." });
+      return;
+    }
+    res.json({ ok: true, removed: fileName, status: await getDatabaseBackupStatus() });
   } catch (err) {
     next(err);
   }
