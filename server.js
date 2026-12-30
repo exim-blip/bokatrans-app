@@ -2247,6 +2247,58 @@ function createInitialSnapshot() {
 }
 
 // server/storage.ts
+function mergeDatabases(jsonDb, mysqlDb) {
+  const mergeList = (jsonList, mysqlList, getId) => {
+    const result = /* @__PURE__ */ new Map();
+    const order = [];
+    const add = (item) => {
+      const key = getId(item);
+      if (!result.has(key)) order.push(key);
+      result.set(key, item);
+    };
+    (jsonList || []).forEach(add);
+    (mysqlList || []).forEach(add);
+    return order.map((key) => result.get(key));
+  };
+  const updatedAt = (value) => {
+    const time = Date.parse(String(value || ""));
+    return Number.isNaN(time) ? 0 : time;
+  };
+  const mergeTimestamped = (jsonList, mysqlList) => {
+    const result = /* @__PURE__ */ new Map();
+    const order = [];
+    const add = (item) => {
+      if (!result.has(item.id)) order.push(item.id);
+      result.set(item.id, item);
+    };
+    (jsonList || []).forEach(add);
+    (mysqlList || []).forEach((item) => {
+      const current = result.get(item.id);
+      if (!current) {
+        add(item);
+        return;
+      }
+      if (updatedAt(item.updatedAt) >= updatedAt(current.updatedAt)) {
+        result.set(item.id, item);
+      }
+    });
+    return order.map((key) => result.get(key));
+  };
+  const byId = (item) => item.id;
+  return {
+    ...mysqlDb,
+    // Record yang baru dibuat langsung di MySQL tetap ada karena versi MySQL
+    // ditambahkan terakhir; record lama dari JSON tetap dipertahankan.
+    users: mergeList(jsonDb.users, mysqlDb.users, byId),
+    shipments: mergeTimestamped(jsonDb.shipments, mysqlDb.shipments),
+    planShipments: mergeTimestamped(jsonDb.planShipments, mysqlDb.planShipments),
+    kepabeanan: mergeTimestamped(jsonDb.kepabeanan, mysqlDb.kepabeanan),
+    suratJalanList: mergeTimestamped(jsonDb.suratJalanList, mysqlDb.suratJalanList),
+    invoices: mergeTimestamped(jsonDb.invoices, mysqlDb.invoices),
+    alamatGudang: mergeList(jsonDb.alamatGudang, mysqlDb.alamatGudang, byId),
+    activityLogs: mergeList(jsonDb.activityLogs, mysqlDb.activityLogs, byId).slice(0, 250)
+  };
+}
 var PRIMARY_DATA_DIR = path.resolve(process.cwd(), "data");
 var PRIMARY_DB_FILE = path.join(PRIMARY_DATA_DIR, "cms-db.json");
 var FALLBACK_DATA_DIR = path.join(os.tmpdir(), "bokatrans-cms-data");
@@ -3053,7 +3105,7 @@ async function connectMysql(seed) {
       }
       const existing = await loadDatabaseFromMysql(candidatePool);
       const mysqlIsEmpty = existing.users.length === 0 && existing.shipments.length === 0;
-      const chosen = mysqlIsEmpty ? seed : existing;
+      const chosen = mysqlIsEmpty ? seed : mergeDatabases(seed, existing);
       await writeDatabaseToMysql(candidatePool, chosen);
       mysqlPool = candidatePool;
       mysqlStartupError = null;

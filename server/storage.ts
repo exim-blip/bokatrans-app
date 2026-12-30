@@ -55,6 +55,70 @@ export interface StoredDatabase extends CmsDatabaseSnapshot {
   users: StoredUser[];
 }
 
+/**
+ * Menggabungkan snapshot JSON (yang dipakai selama MySQL mati) dengan snapshot
+ * MySQL, memakai "yang terbaru menang" per id. Tanpa ini, snapshot JSON yang
+ * lebih tua bisa menimpa record yang baru dibuat langsung di MySQL.
+ */
+export function mergeDatabases(jsonDb: StoredDatabase, mysqlDb: StoredDatabase): StoredDatabase {
+  const mergeList = <T>(jsonList: T[] | undefined, mysqlList: T[] | undefined, getId: (item: T) => string): T[] => {
+    const result = new Map<string, T>();
+    const order: string[] = [];
+    const add = (item: T) => {
+      const key = getId(item);
+      if (!result.has(key)) order.push(key);
+      result.set(key, item);
+    };
+    (jsonList || []).forEach(add);
+    (mysqlList || []).forEach(add);
+    return order.map((key) => result.get(key) as T);
+  };
+
+  const updatedAt = (value: unknown): number => {
+    const time = Date.parse(String(value || ''));
+    return Number.isNaN(time) ? 0 : time;
+  };
+  const mergeTimestamped = <T extends { id: string; updatedAt?: string }>(
+    jsonList: T[] | undefined,
+    mysqlList: T[] | undefined
+  ): T[] => {
+    const result = new Map<string, T>();
+    const order: string[] = [];
+    const add = (item: T) => {
+      if (!result.has(item.id)) order.push(item.id);
+      result.set(item.id, item);
+    };
+    (jsonList || []).forEach(add);
+    (mysqlList || []).forEach((item) => {
+      const current = result.get(item.id);
+      if (!current) {
+        add(item);
+        return;
+      }
+      if (updatedAt(item.updatedAt) >= updatedAt(current.updatedAt)) {
+        result.set(item.id, item);
+      }
+    });
+    return order.map((key) => result.get(key) as T);
+  };
+
+  const byId = <T extends { id: string }>(item: T) => item.id;
+
+  return {
+    ...mysqlDb,
+    // Record yang baru dibuat langsung di MySQL tetap ada karena versi MySQL
+    // ditambahkan terakhir; record lama dari JSON tetap dipertahankan.
+    users: mergeList(jsonDb.users, mysqlDb.users, byId),
+    shipments: mergeTimestamped(jsonDb.shipments, mysqlDb.shipments),
+    planShipments: mergeTimestamped(jsonDb.planShipments, mysqlDb.planShipments),
+    kepabeanan: mergeTimestamped(jsonDb.kepabeanan, mysqlDb.kepabeanan),
+    suratJalanList: mergeTimestamped(jsonDb.suratJalanList, mysqlDb.suratJalanList),
+    invoices: mergeTimestamped(jsonDb.invoices, mysqlDb.invoices),
+    alamatGudang: mergeList(jsonDb.alamatGudang, mysqlDb.alamatGudang, byId),
+    activityLogs: mergeList(jsonDb.activityLogs, mysqlDb.activityLogs, byId).slice(0, 250),
+  };
+}
+
 export interface DatabaseStatusInfo {
   driver: 'mysql' | 'json';
   connected: boolean;
@@ -997,11 +1061,11 @@ async function connectMysql(
       }
 
       // Snapshot lokal dipakai sebagai sumber data agar perubahan yang dibuat saat
-      // MySQL mati tetap terbawa. Database yang masih kosong dianggap server baru
-      // sehingga data lokal boleh dipakai untuk inisialisasi.
+      // MySQL mati tetap terbawa, lalu digabung dengan isi MySQL memakai aturan
+      // "yang terbaru menang" supaya record baru di kedua sisi sama-sama aman.
       const existing = await loadDatabaseFromMysql(candidatePool);
       const mysqlIsEmpty = existing.users.length === 0 && existing.shipments.length === 0;
-      const chosen = mysqlIsEmpty ? seed : existing;
+      const chosen = mysqlIsEmpty ? seed : mergeDatabases(seed, existing);
 
       await writeDatabaseToMysql(candidatePool, chosen);
 
