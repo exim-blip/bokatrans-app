@@ -263,6 +263,15 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
     [shipments, selectedYear]
   );
 
+  /**
+   * Basis hitung "Total Shipment Per Bulan" & "Total Container Per Bulan":
+   * shipment baru masuk kategori jika sudah memiliki tanggal delivery.
+   */
+  const deliveredShipmentsInYear = useMemo(
+    () => shipmentsInYear.filter((s) => Boolean(s.deliveryDate)),
+    [shipmentsInYear]
+  );
+
   const filteredTrackingShipments = useMemo(() => {
     if (selectedMonth === 'ALL') return shipmentsInYear;
     return shipmentsInYear.filter((s) => {
@@ -368,11 +377,11 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
 
   const totalTrackingActive = Object.values(trackingCounts).reduce((a, b) => a + b, 0);
 
-  // Monthly breakdown for Shipments & Containers (Jan-Dec)
+  // Monthly breakdown for Shipments & Containers (Jan-Dec), hanya shipment dengan tanggal delivery
   const monthlyStats = useMemo(() => {
     return INDONESIAN_MONTHS.map((month) => {
-      const inMonth = shipmentsInYear.filter((s) => {
-        const m = s.bulan || getMonthNameFromDate(s.eta || s.acceptDocDate || s.createdAt);
+      const inMonth = deliveredShipmentsInYear.filter((s) => {
+        const m = getMonthNameFromDate(s.deliveryDate) || s.bulan;
         return m === month;
       });
       let c20 = 0;
@@ -397,9 +406,9 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
         totalBoxes,
       };
     });
-  }, [shipmentsInYear]);
+  }, [deliveredShipmentsInYear]);
 
-  const totalShipmentsYtd = shipmentsInYear.length;
+  const totalShipmentsYtd = deliveredShipmentsInYear.length;
   const activeMonthsCount = monthlyStats.filter((m) => m.shipmentCount > 0).length || 1;
   const avgShipmentsPerMonth = (totalShipmentsYtd / activeMonthsCount).toFixed(1);
   const peakMonthObj = monthlyStats.reduce(
@@ -668,7 +677,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                   Total Shipment Per Bulan ({selectedYear})
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Distribusi volume order pengiriman bulanan
+                  Distribusi volume order pengiriman bulanan (shipment dengan tanggal delivery)
                 </p>
               </div>
               <div className="dash-icon dash-icon-bg dash-icon-fg w-9 h-9 shrink-0" data-tone="blue">
@@ -831,7 +840,7 @@ export const DashboardOperational: React.FC<DashboardOperationalProps> = ({
                   Total Container Per Bulan ({selectedYear})
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Rincian kapasitas kontainer 20ft, 40ft, dan LCL
+                  Rincian kapasitas kontainer 20ft, 40ft, dan LCL (shipment dengan tanggal delivery)
                 </p>
               </div>
               <div className="dash-icon dash-icon-bg dash-icon-fg w-9 h-9 shrink-0" data-tone="indigo">
