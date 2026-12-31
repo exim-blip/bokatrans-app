@@ -168,6 +168,7 @@ export interface CmsSettings {
   companyPhone: string;
   companyEmail: string;
   companyNpwp: string;
+  companyCity?: string;
   kopLogoUrl: string;
   bankCompanyName?: string;
   bankName?: string;

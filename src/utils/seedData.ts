@@ -26,6 +26,7 @@ export function createInitialSnapshot(): CmsDatabaseSnapshot {
       companyPhone: '(021) 6530-8841',
       companyEmail: 'exim@bokatrans.com',
       companyNpwp: '02.845.192.4-043.000',
+      companyCity: 'Jakarta',
       kopLogoUrl: '/assets/aistudio/Logo_BOKA_TRANS_f495ddaa.png',
       bankCompanyName: 'PT. BOKA TRANS MARITIM',
       bankName: 'Bank Mandiri KCP Sunter',

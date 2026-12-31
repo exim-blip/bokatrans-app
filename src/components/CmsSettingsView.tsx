@@ -504,6 +504,19 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
             </div>
 
             <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Kota Perusahaan (untuk Hormat Kami)
+              </label>
+              <input
+                type="text"
+                value={form.companyCity || ''}
+                onChange={(e) => setForm({ ...form, companyCity: e.target.value })}
+                placeholder="Contoh: Jakarta"
+                className="w-full border border-slate-300 rounded-lg px-3 py-2"
+              />
+            </div>
+
+            <div>
               <label className="block font-semibold text-slate-700 mb-1">Telepon Kantor</label>
               <input
                 type="text"

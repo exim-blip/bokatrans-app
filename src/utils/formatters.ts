@@ -235,6 +235,15 @@ export function formatDateId(dateStr: string): string {
   });
 }
 
+/** Contoh keluaran: "31 Desember 2026" */
+export function formatDateIdLong(dateStr: string): string {
+  if (!dateStr) return '';
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${day} ${INDONESIAN_MONTHS[d.getMonth()] || ''} ${d.getFullYear()}`.trim();
+}
+
 export function summarizeContainers(shipment: Shipment) {
   const containers = shipment.containers || [];
   const countBySize: Record<string, number> = {};
