@@ -878,13 +878,13 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0 z-10">
                   <tr>
+                    <th className="px-4 py-3 text-left">Aksi</th>
                     <th className="px-4 py-3 whitespace-nowrap">No. Surat Jalan</th>
                     <th className="px-4 py-3 whitespace-nowrap">Tanggal</th>
                     <th className="px-4 py-3">Importir</th>
                     <th className="px-4 py-3 whitespace-nowrap">Container / Seal</th>
                     <th className="px-4 py-3 whitespace-nowrap">No. Pol Truck / Supir</th>
                     <th className="px-4 py-3">Tujuan Bongkar</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -897,27 +897,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
                   ) : (
                     filteredList.map((sj) => (
                       <tr key={sj.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-mono font-bold text-blue-700 whitespace-nowrap">
-                          {sj.noSurat}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">
-                          {formatDateId(sj.tanggalSurat)}
-                        </td>
-                        <td className="px-4 py-3 font-semibold text-slate-900">{sj.importir}</td>
-                        <td className="px-4 py-3 font-mono">
-                          <div className="font-semibold text-slate-900">{sj.noContainer}</div>
-                          <div className="text-slate-500">
-                            {sj.party} · Seal {sj.noSeal}
-                          </div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-mono font-semibold text-slate-800">
-                            {sj.noPolisiTruck || '-'}
-                          </div>
-                          <div className="text-slate-500">{sj.supirTruck || '-'}</div>
-                        </td>
-                        <td className="px-4 py-3 text-slate-700">{sj.tujuanBongkarNama || '-'}</td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <td className="px-4 py-3 whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
@@ -966,6 +946,26 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
                             )}
                           </div>
                         </td>
+                        <td className="px-4 py-3 font-mono font-bold text-blue-700 whitespace-nowrap">
+                          {sj.noSurat}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">
+                          {formatDateId(sj.tanggalSurat)}
+                        </td>
+                        <td className="px-4 py-3 font-semibold text-slate-900">{sj.importir}</td>
+                        <td className="px-4 py-3 font-mono">
+                          <div className="font-semibold text-slate-900">{sj.noContainer}</div>
+                          <div className="text-slate-500">
+                            {sj.party} · Seal {sj.noSeal}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-mono font-semibold text-slate-800">
+                            {sj.noPolisiTruck || '-'}
+                          </div>
+                          <div className="text-slate-500">{sj.supirTruck || '-'}</div>
+                        </td>
+                        <td className="px-4 py-3 text-slate-700">{sj.tujuanBongkarNama || '-'}</td>
                       </tr>
                     ))
                   )}

@@ -276,40 +276,19 @@ const HppRulesPanel: React.FC<{
         <table className="w-full text-xs">
           <thead className="bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wide">
             <tr>
+              <Th align="left">Aksi</Th>
               <Th align="right">Prioritas</Th>
               <Th>Nama Aturan</Th>
               <Th>Kondisi</Th>
               <Th>Akun HPP</Th>
               <Th align="center">Status</Th>
-              <Th align="right">Aksi</Th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 && <EmptyRow colSpan={6} message="Belum ada aturan pemetaan HPP." />}
             {rows.map((r) => (
               <tr key={r.id} className="hover:bg-slate-50">
-                <Td align="right" className="tabular-nums text-slate-500">{r.prioritas}</Td>
-                <Td className="font-semibold text-slate-800">{r.nama}</Td>
-                <Td className="text-slate-600">
-                  <span className="font-mono text-[10px] bg-slate-100 px-1.5 py-0.5 rounded mr-1.5">
-                    {r.matchField}
-                  </span>
-                  {HPP_OPERATORS.find((o) => o.value === r.matchOperator)?.label} “{r.matchValue}”
-                </Td>
-                <Td className="text-slate-600">
-                  <span className="font-mono text-[10px] mr-1.5">{r.coaKode}</span>
-                  {r.coaNama}
-                </Td>
-                <Td align="center">
-                  <span
-                    className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
-                      r.aktif ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
-                    }`}
-                  >
-                    {r.aktif ? 'AKTIF' : 'NONAKTIF'}
-                  </span>
-                </Td>
-                <Td align="right">
+                <Td align="left">
                   <div className="inline-flex gap-1.5">
                     <button
                       type="button"
@@ -337,6 +316,27 @@ const HppRulesPanel: React.FC<{
                       <Trash2 className="w-3 h-3" />
                     </button>
                   </div>
+                </Td>
+                <Td align="right" className="tabular-nums text-slate-500">{r.prioritas}</Td>
+                <Td className="font-semibold text-slate-800">{r.nama}</Td>
+                <Td className="text-slate-600">
+                  <span className="font-mono text-[10px] bg-slate-100 px-1.5 py-0.5 rounded mr-1.5">
+                    {r.matchField}
+                  </span>
+                  {HPP_OPERATORS.find((o) => o.value === r.matchOperator)?.label} “{r.matchValue}”
+                </Td>
+                <Td className="text-slate-600">
+                  <span className="font-mono text-[10px] mr-1.5">{r.coaKode}</span>
+                  {r.coaNama}
+                </Td>
+                <Td align="center">
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
+                      r.aktif ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-500 border-slate-200'
+                    }`}
+                  >
+                    {r.aktif ? 'AKTIF' : 'NONAKTIF'}
+                  </span>
                 </Td>
               </tr>
             ))}
@@ -534,43 +534,20 @@ const TaxProfilesPanel: React.FC<{
         <table className="w-full text-xs">
           <thead className="bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wide">
             <tr>
+              <Th align="left">Aksi</Th>
               <Th>Kode</Th>
               <Th>Nama Profil</Th>
               <Th>Jenis Pajak</Th>
               <Th align="right">Tarif</Th>
               <Th>Akun Buku Besar</Th>
               <Th align="center">Status</Th>
-              <Th align="right">Aksi</Th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 && <EmptyRow colSpan={7} message="Belum ada profil pajak." />}
             {rows.map((t) => (
               <tr key={t.id} className="hover:bg-slate-50">
-                <Td className="font-mono text-[11px] text-slate-500">{t.kode}</Td>
-                <Td className="font-semibold text-slate-800">{t.nama}</Td>
-                <Td className="text-slate-600">
-                  {TAX_JENIS.find((j) => j.value === t.jenis)?.label ?? t.jenis}
-                </Td>
-                <Td align="right" className="tabular-nums text-slate-700">
-                  {formatNumber(t.tarif, 2)}%
-                </Td>
-                <Td className="text-slate-600">
-                  <span className="font-mono text-[10px] mr-1.5">{t.coaKode}</span>
-                  {t.coaNama}
-                </Td>
-                <Td align="center">
-                  <span
-                    className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
-                      t.aktif
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-slate-100 text-slate-500 border-slate-200'
-                    }`}
-                  >
-                    {t.aktif ? 'AKTIF' : 'NONAKTIF'}
-                  </span>
-                </Td>
-                <Td align="right">
+                <Td align="left">
                   <div className="inline-flex gap-1.5">
                     <button
                       type="button"
@@ -598,6 +575,29 @@ const TaxProfilesPanel: React.FC<{
                       <Trash2 className="w-3 h-3" />
                     </button>
                   </div>
+                </Td>
+                <Td className="font-mono text-[11px] text-slate-500">{t.kode}</Td>
+                <Td className="font-semibold text-slate-800">{t.nama}</Td>
+                <Td className="text-slate-600">
+                  {TAX_JENIS.find((j) => j.value === t.jenis)?.label ?? t.jenis}
+                </Td>
+                <Td align="right" className="tabular-nums text-slate-700">
+                  {formatNumber(t.tarif, 2)}%
+                </Td>
+                <Td className="text-slate-600">
+                  <span className="font-mono text-[10px] mr-1.5">{t.coaKode}</span>
+                  {t.coaNama}
+                </Td>
+                <Td align="center">
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
+                      t.aktif
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-slate-100 text-slate-500 border-slate-200'
+                    }`}
+                  >
+                    {t.aktif ? 'AKTIF' : 'NONAKTIF'}
+                  </span>
                 </Td>
               </tr>
             ))}
@@ -794,39 +794,19 @@ const FiscalAdjustmentsPanel: React.FC<{
         <table className="w-full text-xs">
           <thead className="bg-slate-50 text-slate-600 font-semibold uppercase text-[10px] tracking-wide">
             <tr>
+              <Th align="left">Aksi</Th>
               <Th>Nama Koreksi</Th>
               <Th>Jenis</Th>
               <Th>Akun Terkait</Th>
               <Th align="right">Nominal</Th>
               <Th>Keterangan</Th>
-              <Th align="right">Aksi</Th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 && <EmptyRow colSpan={6} message="Belum ada koreksi fiskal." />}
             {rows.map((r) => (
               <tr key={r.id} className="hover:bg-slate-50">
-                <Td className="font-semibold text-slate-800">{r.nama}</Td>
-                <Td>
-                  <span
-                    className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
-                      r.jenis === 'KOREKSI_POSITIF'
-                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                        : 'bg-rose-50 text-rose-700 border-rose-200'
-                    }`}
-                  >
-                    {r.jenis === 'KOREKSI_POSITIF' ? 'POSITIF' : 'NEGATIF'}
-                  </span>
-                </Td>
-                <Td className="text-slate-600">
-                  <span className="font-mono text-[10px] mr-1.5">{r.coaKode}</span>
-                  {r.coaNama}
-                </Td>
-                <Td align="right" className="tabular-nums text-slate-700">
-                  {formatNumber(r.nominal, 0)}
-                </Td>
-                <Td className="text-slate-500">{r.keterangan}</Td>
-                <Td align="right">
+                <Td align="left">
                   <div className="inline-flex gap-1.5">
                     <button
                       type="button"
@@ -855,6 +835,26 @@ const FiscalAdjustmentsPanel: React.FC<{
                     </button>
                   </div>
                 </Td>
+                <Td className="font-semibold text-slate-800">{r.nama}</Td>
+                <Td>
+                  <span
+                    className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-semibold ${
+                      r.jenis === 'KOREKSI_POSITIF'
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-rose-50 text-rose-700 border-rose-200'
+                    }`}
+                  >
+                    {r.jenis === 'KOREKSI_POSITIF' ? 'POSITIF' : 'NEGATIF'}
+                  </span>
+                </Td>
+                <Td className="text-slate-600">
+                  <span className="font-mono text-[10px] mr-1.5">{r.coaKode}</span>
+                  {r.coaNama}
+                </Td>
+                <Td align="right" className="tabular-nums text-slate-700">
+                  {formatNumber(r.nominal, 0)}
+                </Td>
+                <Td className="text-slate-500">{r.keterangan}</Td>
               </tr>
             ))}
           </tbody>

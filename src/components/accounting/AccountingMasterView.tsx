@@ -223,6 +223,7 @@ const MasterCoaSheet: React.FC<{
         <table className="w-full text-xs text-left">
           <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
             <tr>
+              {(crud.update || crud.delete) && <Th align="left" className="w-20">Aksi</Th>}
               <Th className="w-24">Kode</Th>
               <Th>Nama Akun</Th>
               <Th className="w-40">Tipe</Th>
@@ -231,13 +232,38 @@ const MasterCoaSheet: React.FC<{
               <Th align="right" className="w-32">Saldo Awal</Th>
               <Th align="center" className="w-20">Kas/Bank</Th>
               <Th align="center" className="w-20">Status</Th>
-              {(crud.update || crud.delete) && <Th align="right" className="w-20">Aksi</Th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 && <EmptyRow colSpan={9} message="Tidak ada akun yang cocok dengan filter." />}
             {rows.map((a) => (
               <tr key={a.id} className="hover:bg-slate-50">
+                {(crud.update || crud.delete) && (
+                  <Td align="left">
+                    <div className="flex items-center justify-start gap-1">
+                      {crud.update && (
+                        <button
+                          type="button"
+                          className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
+                          onClick={() => setEditing(a)}
+                          title="Ubah"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {crud.delete && (
+                        <button
+                          type="button"
+                          className="p-1.5 rounded hover:bg-rose-100 text-rose-600 cursor-pointer"
+                          onClick={() => remove(a)}
+                          title="Hapus"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </Td>
+                )}
                 <Td className="font-mono font-semibold text-slate-900">{a.kode}</Td>
                 <Td className="font-medium text-slate-800">{a.nama}</Td>
                 <Td className="text-slate-600">{COA_TYPE_LABEL[a.tipe]}</Td>
@@ -268,32 +294,6 @@ const MasterCoaSheet: React.FC<{
                     {a.aktif ? 'AKTIF' : 'NON'}
                   </span>
                 </Td>
-                {(crud.update || crud.delete) && (
-                  <Td align="right">
-                    <div className="flex items-center justify-end gap-1">
-                      {crud.update && (
-                        <button
-                          type="button"
-                          className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
-                          onClick={() => setEditing(a)}
-                          title="Ubah"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      {crud.delete && (
-                        <button
-                          type="button"
-                          className="p-1.5 rounded hover:bg-rose-100 text-rose-600 cursor-pointer"
-                          onClick={() => remove(a)}
-                          title="Hapus"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </Td>
-                )}
               </tr>
             ))}
           </tbody>
@@ -614,6 +614,7 @@ const MasterPartySheet: React.FC<{
         <table className="w-full text-xs text-left">
           <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
             <tr>
+              {(crud.update || crud.delete) && <Th align="left" className="w-20">Aksi</Th>}
               <Th className="w-24">Kode</Th>
               <Th>Nama</Th>
               <Th className="w-40">NPWP</Th>
@@ -624,13 +625,38 @@ const MasterPartySheet: React.FC<{
               <Th className="w-40">Akun Kontrol</Th>
               <Th align="right" className="w-28">Saldo Awal</Th>
               <Th align="center" className="w-20">Status</Th>
-              {(crud.update || crud.delete) && <Th align="right" className="w-20">Aksi</Th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 && <EmptyRow colSpan={11} message="Tidak ada data yang cocok dengan filter." />}
             {rows.map((p) => (
               <tr key={p.id} className="hover:bg-slate-50">
+                {(crud.update || crud.delete) && (
+                  <Td align="left">
+                    <div className="flex items-center justify-start gap-1">
+                      {crud.update && (
+                        <button
+                          type="button"
+                          className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
+                          onClick={() => setEditing(p)}
+                          title="Ubah"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {crud.delete && (
+                        <button
+                          type="button"
+                          className="p-1.5 rounded hover:bg-rose-100 text-rose-600 cursor-pointer"
+                          onClick={() => remove(p)}
+                          title="Hapus"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  </Td>
+                )}
                 <Td className="font-mono font-semibold text-slate-900">{p.kode}</Td>
                 <Td className="font-medium text-slate-800">{p.nama}</Td>
                 <Td className="font-mono text-slate-600">{p.npwp || '-'}</Td>
@@ -656,32 +682,6 @@ const MasterPartySheet: React.FC<{
                     {p.aktif ? 'AKTIF' : 'NON'}
                   </span>
                 </Td>
-                {(crud.update || crud.delete) && (
-                  <Td align="right">
-                    <div className="flex items-center justify-end gap-1">
-                      {crud.update && (
-                        <button
-                          type="button"
-                          className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
-                          onClick={() => setEditing(p)}
-                          title="Ubah"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      {crud.delete && (
-                        <button
-                          type="button"
-                          className="p-1.5 rounded hover:bg-rose-100 text-rose-600 cursor-pointer"
-                          onClick={() => remove(p)}
-                          title="Hapus"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                    </div>
-                  </Td>
-                )}
               </tr>
             ))}
           </tbody>

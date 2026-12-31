@@ -2269,6 +2269,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0 z-10">
                   <tr>
+                    <th className="px-4 py-3 text-left">Aksi</th>
                     <th className="px-4 py-3 whitespace-nowrap">Format</th>
                     <th className="px-4 py-3 whitespace-nowrap">No. Dokumen</th>
                     <th className="px-4 py-3 whitespace-nowrap">Tanggal</th>
@@ -2277,7 +2278,6 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                     <th className="px-4 py-3">CNEE</th>
                     <th className="px-4 py-3 text-right">Grand Total</th>
                     <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -2294,49 +2294,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                       const rowType = resolveInvoiceDocType(inv);
                       return (
                       <tr key={inv.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-mono font-bold whitespace-nowrap">
-                          <span
-                            className={
-                              rowType === 'DEBIT_NOTE' ? 'text-purple-700' : 'text-slate-700'
-                            }
-                          >
-                            {rowType === 'DEBIT_NOTE' ? 'DEBIT NOTE' : 'INVOICE'}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 font-mono font-bold text-blue-700 whitespace-nowrap">
-                          {inv.noInvoice}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">
-                          {formatDateId(inv.tanggalInvoice)}
-                        </td>
-                        <td className="px-4 py-3 font-mono font-semibold">{inv.noOrder || '-'}</td>
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900">{inv.cnee || '-'}</div>
-                          <div className="font-mono text-slate-500">{inv.npwp || '-'}</div>
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="font-semibold text-slate-900">
-                            {inv.shippingCnee || inv.cnee || '-'}
-                          </div>
-                          <div className="text-slate-500">{inv.shippingAddress || '-'}</div>
-                        </td>
-                        <td className="px-4 py-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
-                          {formatCurrency(inv.grandTotal, inv.currency)}
-                        </td>
-                        <td className="px-4 py-3 font-mono font-bold">
-                          <span
-                            className={
-                              inv.status === 'PAID'
-                                ? 'text-emerald-700'
-                                : inv.status === 'UNPAID'
-                                  ? 'text-amber-700'
-                                  : 'text-slate-500'
-                            }
-                          >
-                            {inv.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <td className="px-4 py-3 text-left whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
                             {canUpdate && (
                               <button
@@ -2388,6 +2346,48 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                               </button>
                             )}
                           </div>
+                        </td>
+                        <td className="px-4 py-3 font-mono font-bold whitespace-nowrap">
+                          <span
+                            className={
+                              rowType === 'DEBIT_NOTE' ? 'text-purple-700' : 'text-slate-700'
+                            }
+                          >
+                            {rowType === 'DEBIT_NOTE' ? 'DEBIT NOTE' : 'INVOICE'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3 font-mono font-bold text-blue-700 whitespace-nowrap">
+                          {inv.noInvoice}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">
+                          {formatDateId(inv.tanggalInvoice)}
+                        </td>
+                        <td className="px-4 py-3 font-mono font-semibold">{inv.noOrder || '-'}</td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900">{inv.cnee || '-'}</div>
+                          <div className="font-mono text-slate-500">{inv.npwp || '-'}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-semibold text-slate-900">
+                            {inv.shippingCnee || inv.cnee || '-'}
+                          </div>
+                          <div className="text-slate-500">{inv.shippingAddress || '-'}</div>
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-bold text-slate-900 whitespace-nowrap">
+                          {formatCurrency(inv.grandTotal, inv.currency)}
+                        </td>
+                        <td className="px-4 py-3 font-mono font-bold">
+                          <span
+                            className={
+                              inv.status === 'PAID'
+                                ? 'text-emerald-700'
+                                : inv.status === 'UNPAID'
+                                  ? 'text-amber-700'
+                                  : 'text-slate-500'
+                            }
+                          >
+                            {inv.status}
+                          </span>
                         </td>
                       </tr>
                       );

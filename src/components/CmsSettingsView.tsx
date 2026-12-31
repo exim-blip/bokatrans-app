@@ -911,30 +911,18 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
                     <table className="w-full text-left border border-slate-200 rounded-lg overflow-hidden">
                       <thead className="bg-slate-50 text-slate-600">
                         <tr>
+                          <th className="px-3 py-2 font-semibold whitespace-nowrap">Aksi</th>
                           <th className="px-3 py-2 font-semibold">Nama File</th>
                           <th className="px-3 py-2 font-semibold whitespace-nowrap">Ukuran</th>
                           <th className="px-3 py-2 font-semibold whitespace-nowrap">Dibuat</th>
                           <th className="px-3 py-2 font-semibold whitespace-nowrap">Umur</th>
-                          <th className="px-3 py-2 font-semibold text-right whitespace-nowrap">Aksi</th>
                         </tr>
                       </thead>
                       <tbody>
                         {backupStatus.backups.map((file) => (
                           <tr key={file.name} className="border-t border-slate-200">
-                            <td className="px-3 py-2 font-mono text-[11px] text-slate-800 break-all">
-                              {file.name}
-                            </td>
-                            <td className="px-3 py-2 whitespace-nowrap text-slate-700">
-                              {Math.max(1, Math.round(file.sizeBytes / 1024))} KB
-                            </td>
-                            <td className="px-3 py-2 whitespace-nowrap text-slate-700">
-                              {new Date(file.createdAt).toLocaleString('id-ID')}
-                            </td>
-                            <td className="px-3 py-2 whitespace-nowrap text-slate-700">
-                              {file.ageDays} hari
-                            </td>
                             <td className="px-3 py-2">
-                              <div className="flex items-center justify-end gap-2">
+                              <div className="flex items-center gap-2">
                                 <button
                                   type="button"
                                   onClick={() => handleDownloadBackup(file.name)}
@@ -954,6 +942,18 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
                                   <span>Hapus</span>
                                 </button>
                               </div>
+                            </td>
+                            <td className="px-3 py-2 font-mono text-[11px] text-slate-800 break-all">
+                              {file.name}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap text-slate-700">
+                              {Math.max(1, Math.round(file.sizeBytes / 1024))} KB
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap text-slate-700">
+                              {new Date(file.createdAt).toLocaleString('id-ID')}
+                            </td>
+                            <td className="px-3 py-2 whitespace-nowrap text-slate-700">
+                              {file.ageDays} hari
                             </td>
                           </tr>
                         ))}

@@ -388,6 +388,7 @@ const KasBankSheet: React.FC<{
         <table className="w-full text-xs text-left">
           <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
             <tr>
+              <Th align="left" className="w-24">Aksi</Th>
               <Th className="w-32">No. Bukti</Th>
               <Th className="w-24">Tanggal</Th>
               <Th align="center" className="w-28">Jenis</Th>
@@ -397,13 +398,44 @@ const KasBankSheet: React.FC<{
               <Th align="right" className="w-32">Nominal</Th>
               <Th className="w-24">Metode</Th>
               <Th className="w-24">No. JO</Th>
-              <Th align="right" className="w-24">Aksi</Th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
             {rows.length === 0 && <EmptyRow colSpan={10} message="Belum ada transaksi kas & bank." />}
             {rows.map((t) => (
               <tr key={t.id} className="hover:bg-slate-50">
+                <Td align="left">
+                  <div className="flex items-center justify-start gap-1">
+                    <button
+                      type="button"
+                      className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
+                      onClick={() => setDetail(t)}
+                      title="Lihat jurnal"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                    </button>
+                    {crud.update && (
+                      <button
+                        type="button"
+                        className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
+                        onClick={() => setEditing(t)}
+                        title="Ubah"
+                      >
+                        <Plus className="w-3.5 h-3.5 rotate-45" />
+                      </button>
+                    )}
+                    {crud.delete && (
+                      <button
+                        type="button"
+                        className="p-1.5 rounded hover:bg-rose-100 text-rose-600 cursor-pointer"
+                        onClick={() => remove(t)}
+                        title="Hapus"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </Td>
                 <Td className="font-mono font-semibold text-slate-900">{t.noBukti}</Td>
                 <Td className="text-slate-600">{t.tanggal}</Td>
                 <Td align="center">
@@ -436,38 +468,6 @@ const KasBankSheet: React.FC<{
                 </Td>
                 <Td className="text-slate-600">{t.metode}</Td>
                 <Td className="font-mono text-slate-600">{t.noOrder || '-'}</Td>
-                <Td align="right">
-                  <div className="flex items-center justify-end gap-1">
-                    <button
-                      type="button"
-                      className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
-                      onClick={() => setDetail(t)}
-                      title="Lihat jurnal"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                    </button>
-                    {crud.update && (
-                      <button
-                        type="button"
-                        className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
-                        onClick={() => setEditing(t)}
-                        title="Ubah"
-                      >
-                        <Plus className="w-3.5 h-3.5 rotate-45" />
-                      </button>
-                    )}
-                    {crud.delete && (
-                      <button
-                        type="button"
-                        className="p-1.5 rounded hover:bg-rose-100 text-rose-600 cursor-pointer"
-                        onClick={() => remove(t)}
-                        title="Hapus"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </Td>
               </tr>
             ))}
           </tbody>

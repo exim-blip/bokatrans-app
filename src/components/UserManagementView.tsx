@@ -307,12 +307,12 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0 z-10">
               <tr>
+                <th className="px-4 py-3 text-left">Aksi</th>
                 <th className="px-4 py-3">Nama User</th>
                 <th className="px-4 py-3">User Login</th>
                 <th className="px-4 py-3">Role / Level</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-4 py-3">Matriks Hak Akses CRUD</th>
-                <th className="px-4 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -329,6 +329,26 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
 
                 return (
                   <tr key={u.id} className="hover:bg-slate-50 align-top">
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          onClick={() => openEdit(u)}
+                          className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
+                          title="Edit User & Matriks CRUD"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                        {u.id !== currentUserId && (
+                          <button
+                            onClick={() => handleDelete(u)}
+                            className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
+                            title="Hapus User"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    </td>
                     <td className="px-4 py-3 font-semibold text-slate-900 whitespace-nowrap">
                       {u.name}
                     </td>
@@ -357,26 +377,6 @@ export const UserManagementView: React.FC<UserManagementViewProps> = ({
                         : summaryParts.length > 0
                           ? summaryParts.join(' · ')
                           : 'Belum ada izin modul diaktifkan'}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1">
-                        <button
-                          onClick={() => openEdit(u)}
-                          className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
-                          title="Edit User & Matriks CRUD"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                        {u.id !== currentUserId && (
-                          <button
-                            onClick={() => handleDelete(u)}
-                            className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
-                            title="Hapus User"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
                     </td>
                   </tr>
                 );

@@ -2308,6 +2308,9 @@ export const DataShipmentView: React.FC<DataShipmentViewProps> = ({
             <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0 z-10">
               <tr>
+                {(crud.update || crud.delete) && (
+                  <th className="px-3 py-3 text-left whitespace-nowrap">Aksi</th>
+                )}
                 <th className="px-3 py-3 whitespace-nowrap">No. Order</th>
                 <th className="px-3 py-2.5 whitespace-nowrap">
                   <ColumnFilterDropdown
@@ -2530,9 +2533,6 @@ export const DataShipmentView: React.FC<DataShipmentViewProps> = ({
                     />
                   </div>
                 </th>
-                {(crud.update || crud.delete) && (
-                  <th className="px-3 py-3 text-right whitespace-nowrap">Aksi</th>
-                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -2564,6 +2564,32 @@ export const DataShipmentView: React.FC<DataShipmentViewProps> = ({
                   const sum = summarizeContainers(s);
                   return (
                     <tr key={s.id} className="hover:bg-slate-50 align-top">
+                      {(crud.update || crud.delete) && (
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            {crud.update && (
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(s)}
+                                className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
+                                title="Edit Shipment"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {crud.delete && (
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(s)}
+                                className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
+                                title="Hapus Shipment"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                       <td className="px-3 py-3 font-mono font-bold text-blue-700 whitespace-nowrap">
                         {s.noOrder}
                       </td>
@@ -2622,32 +2648,6 @@ export const DataShipmentView: React.FC<DataShipmentViewProps> = ({
                         <div className="font-medium text-slate-800">{s.vendor || '-'}</div>
                         <div className="text-slate-500">{s.workType || '-'}</div>
                       </td>
-                      {(crud.update || crud.delete) && (
-                        <td className="px-3 py-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            {crud.update && (
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(s)}
-                                className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
-                                title="Edit Shipment"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {crud.delete && (
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(s)}
-                                className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
-                                title="Hapus Shipment"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      )}
                     </tr>
                   );
                 })

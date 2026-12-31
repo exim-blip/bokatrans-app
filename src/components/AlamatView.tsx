@@ -71,26 +71,19 @@ export const AlamatGudangView: React.FC<AlamatGudangViewProps> = ({ items, crud,
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0 z-10">
               <tr>
+                {(crud.update || crud.delete) && <th className="px-4 py-3 text-left">Aksi</th>}
                 <th className="px-4 py-3 w-14 text-center">No.</th>
                 <th className="px-4 py-3">Nama Gudang</th>
                 <th className="px-4 py-3">Alamat Lengkap</th>
                 <th className="px-4 py-3">PIC</th>
                 <th className="px-4 py-3 whitespace-nowrap">No. TLP</th>
-                {(crud.update || crud.delete) && <th className="px-4 py-3 text-right">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {items.map((g) => (
                 <tr key={g.id} className="hover:bg-slate-50">
-                  <td className="px-4 py-3 text-center font-mono font-semibold">{g.noUrut}</td>
-                  <td className="px-4 py-3 font-semibold text-slate-900">{g.namaGudang}</td>
-                  <td className="px-4 py-3 text-slate-600 max-w-md">{g.alamatLengkap}</td>
-                  <td className="px-4 py-3 font-medium text-slate-800">{g.pic}</td>
-                  <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
-                    {g.noTlp}
-                  </td>
                   {(crud.update || crud.delete) && (
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
+                    <td className="px-4 py-3 whitespace-nowrap">
                       <div className="inline-flex items-center gap-1">
                         {crud.update && (
                           <button
@@ -117,6 +110,13 @@ export const AlamatGudangView: React.FC<AlamatGudangViewProps> = ({ items, crud,
                       </div>
                     </td>
                   )}
+                  <td className="px-4 py-3 text-center font-mono font-semibold">{g.noUrut}</td>
+                  <td className="px-4 py-3 font-semibold text-slate-900">{g.namaGudang}</td>
+                  <td className="px-4 py-3 text-slate-600 max-w-md">{g.alamatLengkap}</td>
+                  <td className="px-4 py-3 font-medium text-slate-800">{g.pic}</td>
+                  <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
+                    {g.noTlp}
+                  </td>
                 </tr>
               ))}
             </tbody>

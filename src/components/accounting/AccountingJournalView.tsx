@@ -281,6 +281,7 @@ export const AccountingJournalView: React.FC<AccountingJournalViewProps> = ({
         <table className="w-full text-xs text-left">
           <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
             <tr>
+              <Th align="left" className="w-24">Aksi</Th>
               <Th className="w-36">No. Bukti</Th>
               <Th className="w-24">Tanggal</Th>
               <Th align="center" className="w-28">Tipe</Th>
@@ -290,7 +291,6 @@ export const AccountingJournalView: React.FC<AccountingJournalViewProps> = ({
               <Th align="right" className="w-32">Debit</Th>
               <Th align="right" className="w-32">Kredit</Th>
               <Th align="center" className="w-20">Sumber</Th>
-              <Th align="right" className="w-24">Aksi</Th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
@@ -299,29 +299,8 @@ export const AccountingJournalView: React.FC<AccountingJournalViewProps> = ({
               const manual = autoIds.has(j.id);
               return (
                 <tr key={j.id} className="hover:bg-slate-50">
-                  <Td className="font-mono font-semibold text-slate-900">{j.noBukti}</Td>
-                  <Td className="text-slate-600">{j.tanggal}</Td>
-                  <Td align="center">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
-                      {j.tipe}
-                    </span>
-                  </Td>
-                  <Td className="text-slate-800">{j.uraian}</Td>
-                  <Td className="font-mono text-slate-500">{j.referensi || '-'}</Td>
-                  <Td className="font-mono text-slate-500">{j.noOrder || '-'}</Td>
-                  <Td align="right" className="tabular-nums text-slate-700">{formatNumber(sumDebit(j.lines), 0)}</Td>
-                  <Td align="right" className="tabular-nums text-slate-700">{formatNumber(sumKredit(j.lines), 0)}</Td>
-                  <Td align="center">
-                    <span
-                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                        manual ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-500'
-                      }`}
-                    >
-                      {manual ? 'MANUAL' : 'SISTEM'}
-                    </span>
-                  </Td>
-                  <Td align="right">
-                    <div className="flex items-center justify-end gap-1">
+                  <Td align="left">
+                    <div className="flex items-center justify-start gap-1">
                       <button
                         type="button"
                         className="p-1.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
@@ -351,6 +330,27 @@ export const AccountingJournalView: React.FC<AccountingJournalViewProps> = ({
                         </button>
                       )}
                     </div>
+                  </Td>
+                  <Td className="font-mono font-semibold text-slate-900">{j.noBukti}</Td>
+                  <Td className="text-slate-600">{j.tanggal}</Td>
+                  <Td align="center">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
+                      {j.tipe}
+                    </span>
+                  </Td>
+                  <Td className="text-slate-800">{j.uraian}</Td>
+                  <Td className="font-mono text-slate-500">{j.referensi || '-'}</Td>
+                  <Td className="font-mono text-slate-500">{j.noOrder || '-'}</Td>
+                  <Td align="right" className="tabular-nums text-slate-700">{formatNumber(sumDebit(j.lines), 0)}</Td>
+                  <Td align="right" className="tabular-nums text-slate-700">{formatNumber(sumKredit(j.lines), 0)}</Td>
+                  <Td align="center">
+                    <span
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        manual ? 'bg-blue-50 text-blue-700' : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      {manual ? 'MANUAL' : 'SISTEM'}
+                    </span>
                   </Td>
                 </tr>
               );

@@ -343,6 +343,7 @@ export const PlanShipmentView: React.FC<PlanShipmentViewProps> = ({
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0 z-10">
               <tr>
+                {(crud.update || crud.delete) && <th className="px-3 py-3 text-left">Aksi</th>}
                 <th className="px-3 py-3 text-center">No.</th>
                 <th className="px-3 py-3 whitespace-nowrap">Tgl Email</th>
                 <th className="px-3 py-3 min-w-[170px]">Nama Importir</th>
@@ -357,7 +358,6 @@ export const PlanShipmentView: React.FC<PlanShipmentViewProps> = ({
                 <th className="px-3 py-3 text-center">Req PIB</th>
                 <th className="px-3 py-3 text-center">Pengiriman</th>
                 <th className="px-3 py-3 min-w-[150px]">Progres Status</th>
-                {(crud.update || crud.delete) && <th className="px-3 py-3 text-right">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -377,6 +377,32 @@ export const PlanShipmentView: React.FC<PlanShipmentViewProps> = ({
                   const displayNo = allLevelsVisible ? item.noUrut : idx + 1;
                   return (
                     <tr key={item.id} className="hover:bg-slate-50">
+                      {(crud.update || crud.delete) && (
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            {crud.update && (
+                              <button
+                                type="button"
+                                onClick={() => openEditModal(item)}
+                                className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
+                                title="Edit Plan Shipment"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {crud.delete && (
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(item)}
+                                className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
+                                title="Hapus Plan Shipment"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                       <td className="px-3 py-3 text-center font-mono font-semibold text-slate-700 tabular-nums">
                         {displayNo}
                       </td>
@@ -456,33 +482,6 @@ export const PlanShipmentView: React.FC<PlanShipmentViewProps> = ({
                           />
                         </div>
                       </td>
-
-                      {(crud.update || crud.delete) && (
-                        <td className="px-3 py-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1">
-                            {crud.update && (
-                              <button
-                                type="button"
-                                onClick={() => openEditModal(item)}
-                                className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
-                                title="Edit Plan Shipment"
-                              >
-                                <Edit3 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                            {crud.delete && (
-                              <button
-                                type="button"
-                                onClick={() => handleDelete(item)}
-                                className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
-                                title="Hapus Plan Shipment"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            )}
-                          </div>
-                        </td>
-                      )}
                     </tr>
                   );
                 })

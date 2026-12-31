@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Edit3, Filter, Plus, RotateCcw, Search, SlidersHorizontal, Trash2, X } from 'lucide-react';
+import { Edit3, Filter, Plus, RotateCcw, Search, SlidersHorizontal, Sparkles, Trash2, X } from 'lucide-react';
 import type { CrudPermission, KepabeananPib, Shipment } from '../types.ts';
 import { formatDateId } from '../utils/formatters.ts';
 import {
@@ -11,6 +11,7 @@ import {
   saveDataShipmentFilters,
 } from '../utils/shipmentFilters.ts';
 import type { PersistedDataShipmentFilters } from '../utils/shipmentFilters.ts';
+import { NO_RESPON_LABEL, buildAutoPibRows, isAutoPibRow } from '../utils/kepabeanan.ts';
 
 interface KepabeananViewProps {
   kepabeanan: KepabeananPib[];
@@ -81,16 +82,36 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
     [responOptions]
   );
 
-  // Pastikan nilai Respon yang sedang dipilih tetap tersedia walau sudah dihapus dari daftar.
+  // Pastikan "Belum Ada Respon" dan nilai Respon yang sedang dipilih selalu tersedia di dropdown.
   const responOptionsWithCurrent = useMemo(() => {
-    const base = activeResponOptions;
+    const base = activeResponOptions.includes(NO_RESPON_LABEL)
+      ? activeResponOptions
+      : [NO_RESPON_LABEL, ...activeResponOptions];
     const current = editing?.respon;
     return current && !base.includes(current) ? [...base, current] : base;
   }, [activeResponOptions, editing?.respon]);
 
   const responFilterOptions = useMemo(
-    () => Array.from(new Set([...activeResponOptions, ...kepabeanan.map((k) => k.respon).filter(Boolean)])),
+    () =>
+      Array.from(
+        new Set([
+          ...activeResponOptions,
+          NO_RESPON_LABEL,
+          ...kepabeanan.map((k) => k.respon).filter(Boolean),
+        ])
+      ),
     [activeResponOptions, kepabeanan]
+  );
+
+  // Baris turunan dari Data Shipment (mengikuti No. Order) yang belum memiliki record PIB.
+  const autoPibRows = useMemo(
+    () => buildAutoPibRows(shipments, kepabeanan),
+    [shipments, kepabeanan]
+  );
+
+  const baseRows = useMemo(
+    () => [...kepabeanan, ...autoPibRows],
+    [kepabeanan, autoPibRows]
   );
 
   async function saveResponOptionsList(nextOptions: string[]) {
@@ -178,7 +199,7 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
     const q = search.trim().toLowerCase();
     const syncedSearch = shipmentFilters.search.trim().toLowerCase();
 
-    return kepabeanan.filter((k) => {
+    return baseRows.filter((k) => {
       if (hasSyncedShipmentFilter) {
         const linkedShipment =
           (k.shipmentId ? shipmentById.get(k.shipmentId) : undefined) ||
@@ -214,7 +235,7 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
       );
     });
   }, [
-    kepabeanan,
+    baseRows,
     shipments,
     hasSyncedShipmentFilter,
     shipmentFilters,
@@ -237,7 +258,7 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
       noOrder: '',
       cnee: '',
       noAju: '',
-      respon: 'SPJK',
+      respon: NO_RESPON_LABEL,
       tglNhi: '',
       nopenPib: '',
       tglPib: '',
@@ -254,6 +275,17 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
 
   function handleSelectShipment(shipmentId: string) {
     if (!editing) return;
+    if (!shipmentId) {
+      setEditing({
+        ...editing,
+        shipmentId: '',
+        noOrder: '',
+        cnee: '',
+        noAju: '',
+        respon: editing.respon || NO_RESPON_LABEL,
+      });
+      return;
+    }
     const s = shipments.find((x) => x.id === shipmentId);
     if (!s) return;
     setEditing({
@@ -272,6 +304,7 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
     if (exists ? !crud.update : !crud.create) return;
     const updatedRow: KepabeananPib = {
       ...editing,
+      respon: editing.respon.trim() || NO_RESPON_LABEL,
       updatedAt: new Date().toISOString(),
     };
     const nextItems = exists
@@ -301,7 +334,7 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
       nextItems,
       nextShipments,
       exists ? 'UPDATE' : 'CREATE',
-      `${exists ? 'Update' : 'Tambah'} Data Kepabeanan (PIB) No. Order ${editing.noOrder} (${editing.respon})`
+      `${exists ? 'Update' : 'Tambah'} Data Kepabeanan (PIB) No. Order ${editing.noOrder} (${updatedRow.respon})`
     );
     setEditing(null);
   }
@@ -315,6 +348,24 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
       'DELETE',
       `Menghapus Data Kepabeanan PIB No. Order ${item.noOrder}`
     );
+  }
+
+  function handleResetRow(item: KepabeananPib) {
+    if (!crud.update) return;
+    setEditing({
+      ...item,
+      noAju: '',
+      respon: NO_RESPON_LABEL,
+      tglNhi: '',
+      nopenPib: '',
+      tglPib: '',
+      tglResponPib: '',
+      tglPemeriksaan: '',
+      tglNpdDnp: '',
+      tglSubmitNpdDnp: '',
+      tglSptnp: '',
+      tglSppb: '',
+    });
   }
 
   return (
@@ -414,6 +465,7 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
           <table className="w-full text-xs text-left">
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold sticky top-0 z-10">
               <tr>
+                {(crud.update || crud.delete) && <th className="px-3 py-3 text-left">Aksi</th>}
                 <th className="px-3 py-3 whitespace-nowrap">No. Order</th>
                 <th className="px-3 py-3 min-w-[160px]">CNEE / Importir</th>
                 <th className="px-3 py-3 whitespace-nowrap">No. AJU</th>
@@ -427,7 +479,6 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
                 <th className="px-3 py-3 whitespace-nowrap">Submit NPD</th>
                 <th className="px-3 py-3 whitespace-nowrap">SPTNP</th>
                 <th className="px-3 py-3 whitespace-nowrap">Tgl SPPB</th>
-                {(crud.update || crud.delete) && <th className="px-3 py-3 text-right">Aksi</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -441,26 +492,79 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
                   </td>
                 </tr>
               ) : (
-                filtered.map((k) => (
-                  <tr key={k.id} className="hover:bg-slate-50">
-                    <td className="px-3 py-3 font-mono font-bold text-blue-700">{k.noOrder}</td>
-                    <td className="px-3 py-3 font-semibold text-slate-900">{k.cnee}</td>
-                    <td className="px-3 py-3 font-mono text-slate-700 whitespace-nowrap">
-                      {k.noAju || '-'}
-                    </td>
-                    <td className="px-3 py-3 font-mono font-bold">
-                      <span
-                        className={
-                          k.respon === 'SPPB'
-                            ? 'text-emerald-700'
-                            : k.respon === 'SPJM' || k.respon === 'SPTNP'
-                              ? 'text-red-600'
-                              : 'text-amber-700'
-                        }
-                      >
-                        {k.respon || '-'}
-                      </span>
-                    </td>
+                filtered.map((k) => {
+                  const isAuto = isAutoPibRow(k);
+                  return (
+                    <tr
+                      key={k.id}
+                      className={isAuto ? 'bg-amber-50/50 hover:bg-amber-50' : 'hover:bg-slate-50'}
+                    >
+                      {(crud.update || crud.delete) && (
+                        <td className="px-3 py-3 whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
+                            {crud.update && (
+                              <button
+                                type="button"
+                                onClick={() => setEditing({ ...k })}
+                                className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
+                                title={isAuto ? 'Isi Data PIB' : 'Edit Data PIB'}
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {!isAuto && crud.update && (
+                              <button
+                                type="button"
+                                onClick={() => handleResetRow(k)}
+                                className="p-1.5 text-slate-600 hover:text-amber-700 hover:bg-amber-50 rounded cursor-pointer"
+                                title="Reset ke Belum Ada Respon"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                            {!isAuto && crud.delete && (
+                              <button
+                                type="button"
+                                onClick={() => handleDelete(k)}
+                                className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
+                                title="Hapus Data PIB"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                      <td className="px-3 py-3 font-mono font-bold text-blue-700">
+                        <span className="inline-flex items-center gap-1.5">
+                          {k.noOrder}
+                          {isAuto && (
+                            <Sparkles
+                              className="w-3.5 h-3.5 text-amber-600 shrink-0"
+                              aria-label="Terisi otomatis dari Data Shipment"
+                            />
+                          )}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 font-semibold text-slate-900">{k.cnee}</td>
+                      <td className="px-3 py-3 font-mono text-slate-700 whitespace-nowrap">
+                        {k.noAju || '-'}
+                      </td>
+                      <td className="px-3 py-3 font-mono font-bold">
+                        <span
+                          className={
+                            k.respon === 'SPPB'
+                              ? 'text-emerald-700'
+                              : k.respon === 'SPJM' || k.respon === 'SPTNP'
+                                ? 'text-red-600'
+                                : k.respon === NO_RESPON_LABEL || !k.respon
+                                  ? 'text-slate-400'
+                                  : 'text-amber-700'
+                          }
+                        >
+                          {k.respon || NO_RESPON_LABEL}
+                        </span>
+                      </td>
                     <td className="px-3 py-3 font-mono text-slate-600 whitespace-nowrap">
                       {formatDateId(k.tglNhi || '')}
                     </td>
@@ -486,34 +590,9 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
                     <td className="px-3 py-3 font-mono font-semibold text-emerald-700 whitespace-nowrap">
                       {formatDateId(k.tglSppb)}
                     </td>
-                    {(crud.update || crud.delete) && (
-                      <td className="px-3 py-3 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-1">
-                          {crud.update && (
-                            <button
-                              type="button"
-                              onClick={() => setEditing({ ...k })}
-                              className="p-1.5 text-slate-600 hover:text-blue-700 hover:bg-blue-50 rounded cursor-pointer"
-                              title="Edit Data PIB"
-                            >
-                              <Edit3 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                          {crud.delete && (
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(k)}
-                              className="p-1.5 text-slate-600 hover:text-red-700 hover:bg-red-50 rounded cursor-pointer"
-                              title="Hapus Data PIB"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </div>
-                      </td>
-                    )}
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -525,6 +604,12 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between sticky top-0 bg-white">
+              {editing && isAutoPibRow(editing) ? (
+                <span className="inline-flex items-center gap-1.5 px-2 py-1 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold uppercase tracking-wide">
+                  <Sparkles className="w-3 h-3" />
+                  <span>Otomatis dari No. Order {editing.noOrder}</span>
+                </span>
+              ) : null}
               <h3 className="font-display text-base font-bold text-slate-900">
                 Form Data Kepabeanan (PIB)
               </h3>
@@ -603,6 +688,10 @@ export const KepabeananView: React.FC<KepabeananViewProps> = ({
                       </option>
                     ))}
                   </select>
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Pilihan awal <span className="font-semibold">{NO_RESPON_LABEL}</span> terisi
+                    otomatis untuk baris yang mengikuti No. Order shipment.
+                  </p>
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700 mb-1">NHI (Tanggal)</label>
