@@ -359,6 +359,12 @@
   background-color: #ffffff;
 }
 
+/* Tabel uraian jasa invoice: tinggi baris tetap walau selnya kosong */
+.invoice-items-table td {
+  height: 1.6rem;
+  line-height: 1.35;
+}
+
 /* Print Styles for A4 containing 2x A5 Surat Jalan or A4 Invoice */
 @media print {
   @page {

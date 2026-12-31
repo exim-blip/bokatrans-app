@@ -343,7 +343,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
 
           <div className="flex-1">
             <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500 mb-1">
-              CNEE
+              IMPORTIR
             </div>
             <div className="space-y-1 text-[11px]">
               <div className="font-semibold text-slate-900">{doc.shippingCnee || '-'}</div>
@@ -375,7 +375,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
 
       {/* TABEL URAIAN JASA */}
       <table
-        className={`w-full border border-collapse ${
+        className={`invoice-items-table w-full border border-collapse ${
           isPrint ? 'border-slate-400' : 'border-slate-300'
         }`}
       >
@@ -480,25 +480,15 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
           <div className="text-[10px] font-bold uppercase tracking-wide text-slate-600 mb-1.5 pb-1">
             Bank Information
           </div>
-          <div className="space-y-1 text-[11px]">
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-500 shrink-0">Company Name:</span>
-              <span className="font-semibold text-slate-900 text-right">{bankCompanyName || '-'}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-500 shrink-0">Bank Name:</span>
-              <span className="font-semibold text-slate-900 text-right">{bankName || '-'}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-500 shrink-0">Bank Address:</span>
-              <span className="text-slate-700 text-right">{bankAddress || '-'}</span>
-            </div>
-            <div className="flex justify-between gap-2">
-              <span className="text-slate-500 shrink-0">Account Number:</span>
-              <span className="font-mono font-bold text-slate-900 text-right">
-                {bankAccountNumber || '-'}
-              </span>
-            </div>
+          <div className="grid grid-cols-[9rem_1fr] gap-x-2 gap-y-1 text-[11px]">
+            <span className="text-slate-500">Company Name:</span>
+            <span className="font-semibold text-slate-900">{bankCompanyName || '-'}</span>
+            <span className="text-slate-500">Bank Name:</span>
+            <span className="font-semibold text-slate-900">{bankName || '-'}</span>
+            <span className="text-slate-500">Bank Address:</span>
+            <span className="text-slate-700">{bankAddress || '-'}</span>
+            <span className="text-slate-500">Account Number:</span>
+            <span className="font-mono font-bold text-slate-900">{bankAccountNumber || '-'}</span>
           </div>
         </div>
 
@@ -511,6 +501,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
                 ? `${companyCity}, ${formatDateIdLong(doc.tanggalInvoice)}`
                 : formatDateIdLong(doc.tanggalInvoice)}
             </div>
+            <div className="text-[10px] text-slate-500 mt-0.5">{settings.companyName}</div>
           </div>
 
           <div className="relative h-20 my-1.5 flex items-center justify-center">
