@@ -146,10 +146,11 @@ selalu dibangun dari arsip di server, dan `id` yang tidak ada akan dijawab `404`
 - Kunci rahasia diambil dari `DOC_SIGNING_SECRET`. Bila kosong, aplikasi memakai
   `cms_app_meta.doc_signing_secret` di MySQL, lalu berkas `<dataDir>/.doc-signing-secret`,
   dan membuat nilai baru bila belum ada. Kunci **tidak pernah** dikirim ke browser.
-- Pengaturan CMS → **QR Dokumen** mengelola gambar default tanda tangan/stempel. Surat Jalan dapat
-  memakai gambar gabungan per dokumen (maks 500 KB) atau gambar default CMS sebagai fallback;
-  Invoice memakai `signatureUrl` / `stampUrl` per invoice, lalu default CMS jika gambar per invoice
-  belum diatur. Gambar-gambar itu hanya tampil di halaman verifikasi dan **tidak dicetak**.
+- Pengaturan CMS → **QR Dokumen** mengelola gambar default tanda tangan dan stempel secara terpisah
+  untuk Surat Jalan dan Invoice. Kolom upload di generator kedua dokumen tidak diperlukan lagi;
+  aset CMS digunakan untuk halaman verifikasi. Arsip gambar per dokumen yang tersimpan sebelumnya
+  tetap menjadi fallback bila aset CMS belum diatur. Gambar hanya tampil di halaman verifikasi dan
+  **tidak dicetak**.
 - Label halaman verifikasi mengikuti istilah lembar cetak: baris pengirim berlabel **Pengirim** untuk
   Surat Jalan (nilainya sama dengan kolom Pengirim di lembar) dan **Ditandatangani Oleh** untuk
   Invoice.

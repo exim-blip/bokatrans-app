@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
-import { Anchor, Edit3, Eye, Printer, Save, Search, Trash2, Upload, X } from 'lucide-react';
+import { Anchor, Edit3, Eye, Printer, Save, Search, Trash2, X } from 'lucide-react';
 import type {
   AlamatGudang,
   CmsSettings,
@@ -339,7 +339,6 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
   const [previewRecord, setPreviewRecord] = useState<SuratJalan | null>(null);
   const [printTarget, setPrintTarget] = useState<SuratJalan | null>(null);
   const [warehouseSearch, setWarehouseSearch] = useState('');
-  const [uploadError, setUploadError] = useState<string | null>(null);
 
   /**
    * QR memuat tautan pendek `/v/q1_sj_<id>` supaya jumlah modulnya kecil dan
@@ -350,26 +349,6 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
     const origin = typeof window === 'undefined' ? '' : window.location.origin;
     if (!origin || !record.id) return undefined;
     return buildDocQrLink('sj', record.id, origin);
-  };
-
-  const uploadSignatureStamp = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const input = e.target;
-    const file = input.files?.[0];
-    if (!file) return;
-    if (file.size > 500 * 1024) {
-      setUploadError('Ukuran gambar tanda tangan & stempel maksimal 500KB.');
-      input.value = '';
-      return;
-    }
-    setUploadError(null);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setForm((prev) => ({ ...prev, pengirimSignatureStampUrl: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
-    input.value = '';
   };
 
   const filteredAlamatGudang = useMemo(
@@ -814,52 +793,11 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
               </div>
             </div>
 
-            {/* Tanda tangan & stempel pengirim: hanya tampil di halaman verifikasi QR, tidak dicetak di lembar Surat Jalan */}
             <div className="pt-2 border-t border-slate-100">
-              <label className="block font-semibold text-slate-700 mb-1">
-                Tanda Tangan &amp; Stempel Pengirim
-              </label>
-              <p className="text-[11px] text-slate-500 mb-2">
-                Gambar ini tidak dicetak pada lembar Surat Jalan. Gambar hanya muncul di halaman
-                verifikasi setelah QR dipindai menggunakan ponsel.
+              <p className="text-[11px] text-slate-500">
+                Tanda tangan dan stempel pengirim untuk verifikasi QR dikelola di Pengaturan CMS
+                &gt; QR Dokumen.
               </p>
-              <div className="flex items-center gap-3">
-                <label className="px-3 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>{form.pengirimSignatureStampUrl ? 'Ganti Gambar' : 'Unggah Gambar'}</span>
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="hidden"
-                    onChange={uploadSignatureStamp}
-                  />
-                </label>
-                {form.pengirimSignatureStampUrl ? (
-                  <div className="flex items-center gap-2">
-                    <img
-                      src={form.pengirimSignatureStampUrl}
-                      alt="Tanda Tangan & Stempel Pengirim"
-                      className="h-12 w-auto max-w-[140px] object-contain border border-slate-200 rounded bg-white"
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setForm((prev) => ({ ...prev, pengirimSignatureStampUrl: '' }))
-                      }
-                      className="text-[11px] text-red-600 hover:underline cursor-pointer"
-                    >
-                      Hapus
-                    </button>
-                  </div>
-                ) : (
-                  <span className="text-[11px] text-slate-500">
-                    Gabungan tanda tangan &amp; stempel dalam satu gambar (maks. 500KB).
-                  </span>
-                )}
-              </div>
-              {uploadError && (
-                <div className="mt-1 text-[11px] text-red-600">{uploadError}</div>
-              )}
             </div>
 
             {/* Editable 5 Rows Description */}

@@ -176,6 +176,9 @@ export interface CmsSettings {
   bankAccountNumber?: string;
   companyStampUrl?: string;
   defaultSignatureUrl?: string;
+  suratJalanQrSignatureUrl?: string;
+  suratJalanQrStampUrl?: string;
+  /** Legacy combined Surat Jalan image, kept for existing CMS data. */
   suratJalanQrSignatureStampUrl?: string;
   /**
    * Kunci HMAC untuk token QR verifikasi dokumen (Surat Jalan & Invoice).
@@ -342,7 +345,7 @@ export interface SuratJalan {
   pengirim: string;
   supirTruck: string;
   penerima: string;
-  /** Gambar gabungan tanda tangan + stempel yang dipindai, tampil di kolom Pengirim. */
+  /** Legacy combined signature/stamp image retained for existing Surat Jalan records. */
   pengirimSignatureStampUrl?: string;
   /** Token QR verifikasi dokumen (dibuat sekali, dipakai ulang saat cetak ulang). */
   qrToken?: string;

@@ -234,14 +234,10 @@ export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
                     <figure className="flex flex-col items-center gap-2">
                       <img
                         src={buildDocQrImageUrl(link.kindCode, link.id, 'sig')}
-                        alt="Tanda tangan dan stempel dokumen"
+                        alt="Tanda tangan dokumen"
                         className="max-h-32 w-auto max-w-[200px] rounded bg-white object-contain p-1"
                       />
-                      <figcaption className="text-[11px] text-slate-500">
-                        {state.data.payload.kind === 'SURAT_JALAN'
-                          ? 'Tanda tangan & stempel'
-                          : 'Tanda tangan'}
-                      </figcaption>
+                      <figcaption className="text-[11px] text-slate-500">Tanda tangan</figcaption>
                     </figure>
                   )}
                   {state.data.hasStamp && (
@@ -262,9 +258,7 @@ export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
               <ShieldCheck className="h-4 w-4 shrink-0" />
               {state.data.payload.kind === 'SURAT_JALAN'
                 ? 'Halaman ini menampilkan metadata arsip Surat Jalan. Cocokkan nomor dokumen dan nama pengirim dengan lembar cetak untuk memastikan keasliannya.'
-                : link && (state.data.hasSignature || state.data.hasStamp)
-                  ? 'Gambar di atas berasal dari arsip dokumen. Bandingkan dengan tanda tangan dan stempel pada lembar cetak untuk memastikan keasliannya.'
-                  : 'Halaman ini menampilkan metadata arsip. Bandingkan dengan tanda tangan dan stempel pada lembar cetak untuk memastikan keasliannya.'}
+                : 'Halaman ini menampilkan metadata arsip Invoice. Cocokkan nomor dokumen, nama pihak, dan total tagihan dengan lembar cetak untuk memastikan keasliannya.'}
             </p>
           </>
         )}

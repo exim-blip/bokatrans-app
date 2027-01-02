@@ -23,24 +23,34 @@ const snapshot = createInitialSnapshot();
 const suratJalan = snapshot.suratJalanList[0];
 const invoice = snapshot.invoices[0];
 
-test('aset QR Surat Jalan memakai gambar dokumen sebelum default CMS', () => {
+test('aset QR Surat Jalan memakai tanda tangan dan stempel CMS secara terpisah', () => {
   assert.deepEqual(
     resolveSuratJalanQrImages(
       { pengirimSignatureStampUrl: 'data:image/png;base64,doc' },
-      { suratJalanQrSignatureStampUrl: 'data:image/png;base64,default' }
+      {
+        suratJalanQrSignatureUrl: 'data:image/png;base64,signature',
+        suratJalanQrStampUrl: 'data:image/png;base64,stamp',
+      }
     ),
-    { signatureUrl: 'data:image/png;base64,doc', stampUrl: '' }
+    {
+      signatureUrl: 'data:image/png;base64,signature',
+      stampUrl: 'data:image/png;base64,stamp',
+    }
+  );
+  assert.deepEqual(
+    resolveSuratJalanQrImages({ pengirimSignatureStampUrl: 'data:image/png;base64,legacy' }, {}),
+    { signatureUrl: 'data:image/png;base64,legacy', stampUrl: '' }
   );
   assert.deepEqual(
     resolveSuratJalanQrImages(
-      { pengirimSignatureStampUrl: '' },
-      { suratJalanQrSignatureStampUrl: 'data:image/png;base64,default' }
+      {},
+      { suratJalanQrSignatureStampUrl: 'data:image/png;base64,legacy-cms' }
     ),
-    { signatureUrl: 'data:image/png;base64,default', stampUrl: '' }
+    { signatureUrl: 'data:image/png;base64,legacy-cms', stampUrl: '' }
   );
 });
 
-test('aset QR Invoice memakai gambar dokumen sebelum default CMS', () => {
+test('aset QR Invoice mengutamakan pengaturan CMS dan mempertahankan fallback arsip lama', () => {
   assert.deepEqual(
     resolveInvoiceQrImages(
       { signatureUrl: '', stampUrl: '' },
@@ -63,9 +73,13 @@ test('aset QR Invoice memakai gambar dokumen sebelum default CMS', () => {
       }
     ),
     {
-      signatureUrl: 'data:image/png;base64,invoice',
-      stampUrl: 'data:image/png;base64,stamp',
+      signatureUrl: 'data:image/png;base64,default-signature',
+      stampUrl: 'data:image/png;base64,default-stamp',
     }
+  );
+  assert.deepEqual(
+    resolveInvoiceQrImages({ signatureUrl: 'legacy-signature', stampUrl: 'legacy-stamp' }, {}),
+    { signatureUrl: 'legacy-signature', stampUrl: 'legacy-stamp' }
   );
 });
 

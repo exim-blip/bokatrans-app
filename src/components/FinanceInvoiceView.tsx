@@ -12,7 +12,6 @@ import {
   Settings2,
   SlidersHorizontal,
   Trash2,
-  Upload,
   X,
 } from 'lucide-react';
 import type {
@@ -754,7 +753,6 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   const [printScale, setPrintScale] = useState(1);
   const [printError, setPrintError] = useState<string | null>(null);
   const printSheetRef = useRef<HTMLDivElement>(null);
-  const [uploadError, setUploadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isPreparingPrint) return;
@@ -945,26 +943,6 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
       shippingCnee: prev.shippingCnee || prev.cnee || wh.namaGudang,
       shippingAddress: `${wh.namaGudang} — ${wh.alamatLengkap}${wh.pic ? ` (PIC: ${wh.pic})` : ''}`,
     }));
-  }
-
-  function handleImageUpload(
-    e: React.ChangeEvent<HTMLInputElement>,
-    field: 'signatureUrl' | 'stampUrl'
-  ) {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 500 * 1024) {
-      setUploadError('Ukuran gambar tanda tangan / stempel maksimal 500KB.');
-      return;
-    }
-    setUploadError(null);
-    const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === 'string') {
-        setForm((prev) => ({ ...prev, [field]: reader.result as string }));
-      }
-    };
-    reader.readAsDataURL(file);
   }
 
   async function saveTaxOptionsList(nextOptions: InvoiceTaxOptions) {
@@ -2008,10 +1986,10 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                <p className="sm:col-span-3 text-[11px] text-slate-500">
-                  Tanda tangan dan stempel disimpan untuk halaman verifikasi QR; keduanya tidak
-                  dicetak pada lembar Invoice.
+              <div className="space-y-2.5">
+                <p className="text-[11px] text-slate-500">
+                  Tanda tangan dan stempel dikelola di Pengaturan CMS &gt; QR Dokumen. Keduanya
+                  hanya tampil pada halaman verifikasi QR dan tidak dicetak pada lembar Invoice.
                 </p>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-1">
@@ -2024,62 +2002,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
                     className="w-full border border-slate-300 rounded-lg px-2.5 py-1.5 font-semibold"
                   />
                 </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                    Tanda Tangan (PNG/JPG)
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <label className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg bg-slate-50 hover:bg-slate-100 cursor-pointer font-semibold inline-flex items-center justify-center gap-1">
-                      <Upload className="w-3 h-3" />
-                      <span>{form.signatureUrl ? 'Ganti TTD' : 'Upload TTD'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => handleImageUpload(e, 'signatureUrl')}
-                      />
-                    </label>
-                    {form.signatureUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setForm({ ...form, signatureUrl: '' })}
-                        className="p-1.5 border border-slate-300 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
-                        title="Hapus Tanda Tangan"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                    Stempel Perusahaan (PNG)
-                  </label>
-                  <div className="flex items-center gap-1.5">
-                    <label className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg bg-slate-50 hover:bg-slate-100 cursor-pointer font-semibold inline-flex items-center justify-center gap-1">
-                      <Upload className="w-3 h-3" />
-                      <span>{form.stampUrl ? 'Ganti Stempel' : 'Upload Stempel'}</span>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => handleImageUpload(e, 'stampUrl')}
-                      />
-                    </label>
-                    {form.stampUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setForm({ ...form, stampUrl: '' })}
-                        className="p-1.5 border border-slate-300 rounded-lg text-red-600 hover:bg-red-50 cursor-pointer"
-                        title="Hapus Stempel"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    )}
-                  </div>
-                </div>
               </div>
-              {uploadError && <div className="text-[11px] text-red-600">{uploadError}</div>}
             </div>
 
             {/* Teks Standar Invoice: Informasi Mengenai Tagihan */}

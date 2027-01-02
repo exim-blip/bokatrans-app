@@ -1509,6 +1509,8 @@ function createInitialSnapshot() {
       bankAccountNumber: "120-00-8841299-1",
       companyStampUrl: "",
       defaultSignatureUrl: "",
+      suratJalanQrSignatureUrl: "",
+      suratJalanQrStampUrl: "",
       invoiceTaxOptions: {
         ppnOptions: [
           { id: "ppn-0", rate: 0, label: "0% (Non PPN)" },
@@ -3503,15 +3505,16 @@ function buildInvoiceQrPayload(inv, companyName) {
   });
 }
 function resolveSuratJalanQrImages(record, settings) {
+  const legacySignatureUrl = settings.suratJalanQrStampUrl ? "" : settings.suratJalanQrSignatureStampUrl || record.pengirimSignatureStampUrl || "";
   return {
-    signatureUrl: record.pengirimSignatureStampUrl || settings.suratJalanQrSignatureStampUrl || "",
-    stampUrl: ""
+    signatureUrl: settings.suratJalanQrSignatureUrl || legacySignatureUrl,
+    stampUrl: settings.suratJalanQrStampUrl || ""
   };
 }
 function resolveInvoiceQrImages(record, settings) {
   return {
-    signatureUrl: record.signatureUrl || settings.defaultSignatureUrl || "",
-    stampUrl: record.stampUrl || settings.companyStampUrl || ""
+    signatureUrl: settings.defaultSignatureUrl || record.signatureUrl || "",
+    stampUrl: settings.companyStampUrl || record.stampUrl || ""
   };
 }
 

@@ -146,11 +146,17 @@ export function buildInvoiceQrPayload(inv: InvoiceRecord, companyName: string): 
 
 export function resolveSuratJalanQrImages(
   record: Pick<SuratJalan, 'pengirimSignatureStampUrl'>,
-  settings: Pick<CmsSettings, 'suratJalanQrSignatureStampUrl'>
+  settings: Pick<
+    CmsSettings,
+    'suratJalanQrSignatureUrl' | 'suratJalanQrStampUrl' | 'suratJalanQrSignatureStampUrl'
+  >
 ): { signatureUrl: string; stampUrl: string } {
+  const legacySignatureUrl = settings.suratJalanQrStampUrl
+    ? ''
+    : settings.suratJalanQrSignatureStampUrl || record.pengirimSignatureStampUrl || '';
   return {
-    signatureUrl: record.pengirimSignatureStampUrl || settings.suratJalanQrSignatureStampUrl || '',
-    stampUrl: '',
+    signatureUrl: settings.suratJalanQrSignatureUrl || legacySignatureUrl,
+    stampUrl: settings.suratJalanQrStampUrl || '',
   };
 }
 
@@ -159,8 +165,8 @@ export function resolveInvoiceQrImages(
   settings: Pick<CmsSettings, 'defaultSignatureUrl' | 'companyStampUrl'>
 ): { signatureUrl: string; stampUrl: string } {
   return {
-    signatureUrl: record.signatureUrl || settings.defaultSignatureUrl || '',
-    stampUrl: record.stampUrl || settings.companyStampUrl || '',
+    signatureUrl: settings.defaultSignatureUrl || record.signatureUrl || '',
+    stampUrl: settings.companyStampUrl || record.stampUrl || '',
   };
 }
 
