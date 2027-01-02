@@ -85,7 +85,6 @@ const SuratJalanA5Copy: React.FC<{
   verifyUrl?: string;
 }> = ({ data, settings, copyLabel, verifyUrl }) => {
   const logo = settings.kopLogoUrl || settings.appLogoUrl;
-  const signatureStamp = data.pengirimSignatureStampUrl;
   return (
     <div className="print-a5-half border border-slate-400 bg-white p-4 text-[10px] leading-tight text-slate-900 flex flex-col justify-between">
       {/* KOP SURAT JALAN */}
@@ -242,14 +241,6 @@ const SuratJalanA5Copy: React.FC<{
         <div>
           <div className="font-semibold text-slate-700">Pengirim</div>
           <div className="h-12 flex items-center justify-center gap-2">
-            {signatureStamp && (
-              <img
-                src={signatureStamp}
-                alt="Tanda Tangan & Stempel Pengirim"
-                referrerPolicy="no-referrer"
-                className="max-h-12 w-auto max-w-[100px] object-contain"
-              />
-            )}
             {verifyUrl && (
               <QRCodeSVG
                 value={verifyUrl}
@@ -823,11 +814,15 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
               </div>
             </div>
 
-            {/* Tanda tangan & stempel pengirim: dipindai jadi satu gambar lalu dicetak bersama QR */}
+            {/* Tanda tangan & stempel pengirim: hanya tampil di halaman verifikasi QR, tidak dicetak di lembar Surat Jalan */}
             <div className="pt-2 border-t border-slate-100">
               <label className="block font-semibold text-slate-700 mb-1">
                 Tanda Tangan &amp; Stempel Pengirim
               </label>
+              <p className="text-[11px] text-slate-500 mb-2">
+                Gambar ini tidak dicetak pada lembar Surat Jalan. Gambar hanya muncul di halaman
+                verifikasi setelah QR dipindai menggunakan ponsel.
+              </p>
               <div className="flex items-center gap-3">
                 <label className="px-3 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer">
                   <Upload className="w-3.5 h-3.5" />
