@@ -114,8 +114,8 @@ verifikasi publik berisi metadata dokumen (jenis, nomor, tanggal, pihak, status 
 beserta **gambar tanda tangan & stempel** dokumen tersebut.
 
 Gambar tanda tangan & stempel **hanya tampil di halaman verifikasi**, tidak ikut tercetak di lembar
-Surat Jalan. QR pada kolom Pengirim sengaja dibiarkan menggantikan posisi gambar tersebut supaya
-lembar cetak tetap bersih dan keaslian tanda tangan diverifikasi lewat pemindaian.
+Surat Jalan maupun Invoice. QR tetap tercetak agar keaslian dokumen dapat diverifikasi lewat
+pemindaian.
 
 Isi QR adalah **tautan pendek** `/v/q1_<kode>_<id>` (mis. `/v/q1_sj_sj-1767300000000`), bukan lagi
 token panjang. Alasannya: token HMAC berukuran ±520 karakter memaksa QR naik ke versi 23
@@ -146,8 +146,10 @@ selalu dibangun dari arsip di server, dan `id` yang tidak ada akan dijawab `404`
 - Kunci rahasia diambil dari `DOC_SIGNING_SECRET`. Bila kosong, aplikasi memakai
   `cms_app_meta.doc_signing_secret` di MySQL, lalu berkas `<dataDir>/.doc-signing-secret`,
   dan membuat nilai baru bila belum ada. Kunci **tidak pernah** dikirim ke browser.
-- Tanda tangan dan stempel pengirim diunggah lewat UI Surat Jalan (gambar gabungan, maks 500 KB) dan
-  **tidak dicetak** di lembar Surat Jalan; Invoice memakai `signatureUrl` / `stampUrl` per invoice.
+- Pengaturan CMS → **QR Dokumen** mengelola gambar default tanda tangan/stempel. Surat Jalan dapat
+  memakai gambar gabungan per dokumen (maks 500 KB) atau gambar default CMS sebagai fallback;
+  Invoice memakai `signatureUrl` / `stampUrl` per invoice, lalu default CMS jika gambar per invoice
+  belum diatur. Gambar-gambar itu hanya tampil di halaman verifikasi dan **tidak dicetak**.
 - Label halaman verifikasi mengikuti istilah lembar cetak: baris pengirim berlabel **Pengirim** untuk
   Surat Jalan (nilainya sama dengan kolom Pengirim di lembar) dan **Ditandatangani Oleh** untuk
   Invoice.

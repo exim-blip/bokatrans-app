@@ -59,6 +59,8 @@ import {
   buildInvoiceQrPayload,
   buildSuratJalanQrPayload,
   docQrKindFromCode,
+  resolveInvoiceQrImages,
+  resolveSuratJalanQrImages,
 } from './src/utils/docQr.ts';
 import { ACCOUNTING_MODULE_KEYS } from './src/utils/accounting.ts';
 import { buildAccountingConfig } from './server/storage.ts';
@@ -650,8 +652,7 @@ function resolvePublicDocQr(kindCode: string, id: string) {
     if (!record) return null;
     return {
       payload: buildSuratJalanQrPayload(record, companyName),
-      signatureUrl: record.pengirimSignatureStampUrl || '',
-      stampUrl: '',
+      ...resolveSuratJalanQrImages(record, db.settings),
     };
   }
 
@@ -659,8 +660,7 @@ function resolvePublicDocQr(kindCode: string, id: string) {
   if (!record) return null;
   return {
     payload: buildInvoiceQrPayload(record, companyName),
-    signatureUrl: record.signatureUrl || db.settings.defaultSignatureUrl || '',
-    stampUrl: record.stampUrl || db.settings.companyStampUrl || '',
+    ...resolveInvoiceQrImages(record, db.settings),
   };
 }
 

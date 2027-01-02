@@ -13,6 +13,8 @@ import {
   buildSuratJalanQrPayload,
   parseDocQrLink,
   parseDocVerifyPath,
+  resolveInvoiceQrImages,
+  resolveSuratJalanQrImages,
 } from './docQr.ts';
 import { createInitialSnapshot } from './seedData.ts';
 
@@ -20,6 +22,52 @@ const SECRET = 'uji-kunci-hmac-dokumen-0123456789';
 const snapshot = createInitialSnapshot();
 const suratJalan = snapshot.suratJalanList[0];
 const invoice = snapshot.invoices[0];
+
+test('aset QR Surat Jalan memakai gambar dokumen sebelum default CMS', () => {
+  assert.deepEqual(
+    resolveSuratJalanQrImages(
+      { pengirimSignatureStampUrl: 'data:image/png;base64,doc' },
+      { suratJalanQrSignatureStampUrl: 'data:image/png;base64,default' }
+    ),
+    { signatureUrl: 'data:image/png;base64,doc', stampUrl: '' }
+  );
+  assert.deepEqual(
+    resolveSuratJalanQrImages(
+      { pengirimSignatureStampUrl: '' },
+      { suratJalanQrSignatureStampUrl: 'data:image/png;base64,default' }
+    ),
+    { signatureUrl: 'data:image/png;base64,default', stampUrl: '' }
+  );
+});
+
+test('aset QR Invoice memakai gambar dokumen sebelum default CMS', () => {
+  assert.deepEqual(
+    resolveInvoiceQrImages(
+      { signatureUrl: '', stampUrl: '' },
+      {
+        defaultSignatureUrl: 'data:image/png;base64,signature',
+        companyStampUrl: 'data:image/png;base64,stamp',
+      }
+    ),
+    {
+      signatureUrl: 'data:image/png;base64,signature',
+      stampUrl: 'data:image/png;base64,stamp',
+    }
+  );
+  assert.deepEqual(
+    resolveInvoiceQrImages(
+      { signatureUrl: 'data:image/png;base64,invoice', stampUrl: 'data:image/png;base64,stamp' },
+      {
+        defaultSignatureUrl: 'data:image/png;base64,default-signature',
+        companyStampUrl: 'data:image/png;base64,default-stamp',
+      }
+    ),
+    {
+      signatureUrl: 'data:image/png;base64,invoice',
+      stampUrl: 'data:image/png;base64,stamp',
+    }
+  );
+});
 
 function payload() {
   return buildSuratJalanQrPayload(suratJalan, snapshot.settings.companyName);

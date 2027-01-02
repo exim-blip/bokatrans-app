@@ -77,7 +77,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
   onSaveSettings,
 }) => {
   const [activeTab, setActiveTab] = useState<
-    'branding' | 'cpanel_mysql' | 'notifikasi' | 'export'
+    'branding' | 'qr' | 'cpanel_mysql' | 'notifikasi' | 'export'
   >('branding');
   const [form, setForm] = useState<CmsSettings>({ ...settings });
   const [copiedSql, setCopiedSql] = useState(false);
@@ -226,10 +226,26 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
 
   async function handleSaveBranding(e: React.FormEvent) {
     e.preventDefault();
+    if (activeTab === 'qr') {
+      const qrImageSettings = [
+        form.suratJalanQrSignatureStampUrl,
+        form.defaultSignatureUrl,
+        form.companyStampUrl,
+      ];
+      if (
+        qrImageSettings.some(
+          (value) => value && !/^data:image\/[a-z0-9.+-]+;base64,/i.test(value)
+        )
+      ) {
+        setSyncError('Aset gambar QR harus berupa file gambar yang diunggah, bukan URL eksternal.');
+        setSyncStatus('');
+        return;
+      }
+    }
     setBusy(true);
     try {
       await saveGeneralSettings(form);
-      setSyncStatus('Pengaturan CMS & Kop Surat berhasil disimpan.');
+      setSyncStatus('Pengaturan CMS berhasil disimpan.');
       setSyncError('');
     } catch (err) {
       setSyncError((err as Error).message);
@@ -238,9 +254,14 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
     }
   }
 
-  function handleUploadLogo(
+  function handleUploadImage(
     e: React.ChangeEvent<HTMLInputElement>,
-    field: 'appLogoUrl' | 'kopLogoUrl' | 'companyStampUrl'
+    field:
+      | 'appLogoUrl'
+      | 'kopLogoUrl'
+      | 'companyStampUrl'
+      | 'defaultSignatureUrl'
+      | 'suratJalanQrSignatureStampUrl'
   ) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -374,6 +395,15 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setActiveTab('qr')}
+            className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === 'qr' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
+            }`}
+          >
+            QR Dokumen
+          </button>
+          <button
+            type="button"
             onClick={() => setActiveTab('notifikasi')}
             className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors cursor-pointer whitespace-nowrap ${
               activeTab === 'notifikasi' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600'
@@ -447,7 +477,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={(e) => handleUploadLogo(e, 'appLogoUrl')}
+                    onChange={(e) => handleUploadImage(e, 'appLogoUrl')}
                   />
                 </label>
               </div>
@@ -484,7 +514,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
                     type="file"
                     accept="image/*"
                     className="hidden"
-                    onChange={(e) => handleUploadLogo(e, 'kopLogoUrl')}
+                    onChange={(e) => handleUploadImage(e, 'kopLogoUrl')}
                   />
                 </label>
               </div>
@@ -548,7 +578,7 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
 
             <div className="md:col-span-2 pt-3 border-t border-slate-200">
               <div className="font-display font-bold text-xs text-slate-900 uppercase tracking-wide mb-3">
-                Informasi Bank &amp; Stempel Perusahaan (Default Invoice)
+                Informasi Bank (Default Invoice)
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div>
@@ -593,29 +623,6 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
                     className="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono"
                   />
                 </div>
-                <div className="md:col-span-2">
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Stempel Perusahaan Default (URL atau Upload Gambar PNG)
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={form.companyStampUrl || ''}
-                      onChange={(e) => setForm({ ...form, companyStampUrl: e.target.value })}
-                      placeholder="https://... atau upload file stempel transparan"
-                      className="flex-1 border border-slate-300 rounded-lg px-3 py-2"
-                    />
-                    <label className="px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 hover:bg-slate-100 cursor-pointer font-semibold whitespace-nowrap">
-                      Upload
-                      <input
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={(e) => handleUploadLogo(e, 'companyStampUrl')}
-                      />
-                    </label>
-                  </div>
-                </div>
               </div>
             </div>
           </div>
@@ -628,6 +635,147 @@ export const CmsSettingsView: React.FC<CmsSettingsViewProps> = ({
             >
               <Save className="w-4 h-4" />
               <span>Simpan Pengaturan CMS</span>
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* TAB: QR DOKUMEN */}
+      {activeTab === 'qr' && (
+        <form
+          onSubmit={handleSaveBranding}
+          className="bg-white border border-slate-200 rounded-xl p-6 space-y-5 text-xs max-w-4xl"
+        >
+          <div className="space-y-1 border-b border-slate-200 pb-3">
+            <h2 className="font-display text-base font-bold text-slate-900">
+              QR Verifikasi Surat Jalan &amp; Invoice
+            </h2>
+            <p className="text-slate-500">
+              Gambar tanda tangan dan stempel disimpan sebagai aset dokumen, ditampilkan pada
+              halaman verifikasi QR, dan tidak dicetak pada lembar Surat Jalan maupun Invoice.
+            </p>
+          </div>
+
+          <div className="space-y-5">
+            <div>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Default Surat Jalan: Tanda Tangan &amp; Stempel Pengirim
+              </label>
+              <p className="text-slate-500 mb-2">
+                Dipakai pada verifikasi jika dokumen Surat Jalan tidak memiliki gambar sendiri.
+                Gambar yang diunggah pada generator Surat Jalan tetap menjadi prioritas. Unggah file
+                gambar (maks 500 KB); URL eksternal tidak disajikan oleh endpoint QR.
+              </p>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={form.suratJalanQrSignatureStampUrl || ''}
+                  onChange={(e) =>
+                    setForm({ ...form, suratJalanQrSignatureStampUrl: e.target.value })
+                  }
+                  placeholder="Unggah gambar gabungan (PNG/JPG)"
+                  className="flex-1 border border-slate-300 rounded-lg px-3 py-2"
+                />
+                <label className="px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 hover:bg-slate-100 cursor-pointer font-semibold whitespace-nowrap">
+                  Upload
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={(e) => handleUploadImage(e, 'suratJalanQrSignatureStampUrl')}
+                  />
+                </label>
+              </div>
+              {form.suratJalanQrSignatureStampUrl && (
+                <img
+                  src={form.suratJalanQrSignatureStampUrl}
+                  alt="Pratinjau tanda tangan dan stempel default Surat Jalan"
+                  className="mt-2 max-h-20 max-w-48 object-contain border border-slate-200 rounded p-1"
+                />
+              )}
+            </div>
+
+            <div className="border-t border-slate-200 pt-4">
+              <h3 className="font-semibold text-slate-800 mb-3">Default Invoice / Debit Note</h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Tanda Tangan Pembuat Dokumen
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={form.defaultSignatureUrl || ''}
+                      onChange={(e) => setForm({ ...form, defaultSignatureUrl: e.target.value })}
+                      placeholder="Unggah gambar tanda tangan (PNG/JPG)"
+                      className="min-w-0 flex-1 border border-slate-300 rounded-lg px-3 py-2"
+                    />
+                    <label className="px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 hover:bg-slate-100 cursor-pointer font-semibold whitespace-nowrap">
+                      Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleUploadImage(e, 'defaultSignatureUrl')}
+                      />
+                    </label>
+                  </div>
+                  {form.defaultSignatureUrl && (
+                    <img
+                      src={form.defaultSignatureUrl}
+                      alt="Pratinjau tanda tangan default Invoice"
+                      className="mt-2 max-h-20 max-w-48 object-contain border border-slate-200 rounded p-1"
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 mb-1">
+                    Stempel Perusahaan
+                  </label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      value={form.companyStampUrl || ''}
+                      onChange={(e) => setForm({ ...form, companyStampUrl: e.target.value })}
+                      placeholder="Unggah gambar stempel (PNG/JPG)"
+                      className="min-w-0 flex-1 border border-slate-300 rounded-lg px-3 py-2"
+                    />
+                    <label className="px-3 py-2 border border-slate-300 rounded-lg bg-slate-50 hover:bg-slate-100 cursor-pointer font-semibold whitespace-nowrap">
+                      Upload
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="hidden"
+                        onChange={(e) => handleUploadImage(e, 'companyStampUrl')}
+                      />
+                    </label>
+                  </div>
+                  {form.companyStampUrl && (
+                    <img
+                      src={form.companyStampUrl}
+                      alt="Pratinjau stempel perusahaan"
+                      className="mt-2 max-h-20 max-w-48 object-contain border border-slate-200 rounded p-1"
+                    />
+                  )}
+                </div>
+              </div>
+              <p className="text-slate-500 mt-3">
+                Gambar khusus pada masing-masing Invoice mengesampingkan gambar default ini.
+                Tautan verifikasi dan QR dibuat otomatis; kunci tanda tangan QR tetap dikelola di
+                konfigurasi server, bukan di CMS.
+              </p>
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-slate-200 flex justify-end">
+            <button
+              type="submit"
+              disabled={busy}
+              className="px-5 py-2.5 bg-blue-700 hover:bg-blue-800 text-white rounded-lg font-semibold inline-flex items-center gap-2 cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              <span>Simpan Pengaturan QR</span>
             </button>
           </div>
         </form>

@@ -1,4 +1,4 @@
-import type { InvoiceRecord, SuratJalan } from '../types.ts';
+import type { CmsSettings, InvoiceRecord, SuratJalan } from '../types.ts';
 
 /**
  * Bentuk data QR verifikasi dokumen (Surat Jalan & Invoice).
@@ -142,6 +142,26 @@ export function buildInvoiceQrPayload(inv: InvoiceRecord, companyName: string): 
       { label: 'Total', value: `${inv.currency || 'IDR'} ${Number(inv.grandTotal) || 0}` },
     ],
   });
+}
+
+export function resolveSuratJalanQrImages(
+  record: Pick<SuratJalan, 'pengirimSignatureStampUrl'>,
+  settings: Pick<CmsSettings, 'suratJalanQrSignatureStampUrl'>
+): { signatureUrl: string; stampUrl: string } {
+  return {
+    signatureUrl: record.pengirimSignatureStampUrl || settings.suratJalanQrSignatureStampUrl || '',
+    stampUrl: '',
+  };
+}
+
+export function resolveInvoiceQrImages(
+  record: Pick<InvoiceRecord, 'signatureUrl' | 'stampUrl'>,
+  settings: Pick<CmsSettings, 'defaultSignatureUrl' | 'companyStampUrl'>
+): { signatureUrl: string; stampUrl: string } {
+  return {
+    signatureUrl: record.signatureUrl || settings.defaultSignatureUrl || '',
+    stampUrl: record.stampUrl || settings.companyStampUrl || '',
+  };
 }
 
 /** Membentuk tautan absolut halaman verifikasi dari token. */

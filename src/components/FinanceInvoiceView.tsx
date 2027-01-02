@@ -234,8 +234,6 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
   const bankAddress = doc.bankAddress || settings.bankAddress || '-';
   const bankAccountNumber = doc.bankAccountNumber || settings.bankAccountNumber || '-';
   const makerName = doc.makerName || doc.createdBy || '-';
-  const signatureUrl = doc.signatureUrl ?? settings.defaultSignatureUrl ?? '';
-  const stampUrl = doc.stampUrl ?? settings.companyStampUrl ?? '';
   const companyCity = (settings.companyCity || '').trim();
   const sheetRows = useMemo(() => buildInvoiceSheetRows(doc.items, 9), [doc.items]);
 
@@ -508,32 +506,6 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
                 : formatDateIdLong(doc.tanggalInvoice)}
             </div>
             <div className="text-[10px] text-slate-500 mt-0.5">{settings.companyName}</div>
-          </div>
-
-          <div className="relative h-20 my-1.5 flex items-center justify-center">
-            {stampUrl && (
-              <img
-                src={stampUrl}
-                alt="Stempel Perusahaan"
-                referrerPolicy="no-referrer"
-                className="h-16 w-auto max-w-[110px] object-contain opacity-90 pointer-events-none select-none"
-              />
-            )}
-            {signatureUrl && (
-              <img
-                src={signatureUrl}
-                alt="Tanda Tangan Pembuat Invoice"
-                referrerPolicy="no-referrer"
-                className={`h-14 w-auto max-w-[130px] object-contain ${
-                  stampUrl ? 'absolute inset-0 m-auto' : ''
-                }`}
-              />
-            )}
-            {!stampUrl && !signatureUrl && (
-              <span className="text-[9.5px] text-slate-400 italic no-print">
-                (Tanda Tangan &amp; Stempel Perusahaan)
-              </span>
-            )}
           </div>
 
           {verifyUrl && (
@@ -2037,6 +2009,10 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <p className="sm:col-span-3 text-[11px] text-slate-500">
+                  Tanda tangan dan stempel disimpan untuk halaman verifikasi QR; keduanya tidak
+                  dicetak pada lembar Invoice.
+                </p>
                 <div>
                   <label className="block text-[11px] font-medium text-slate-600 mb-1">
                     Nama Pembuat Invoice

@@ -176,6 +176,7 @@ export interface CmsSettings {
   bankAccountNumber?: string;
   companyStampUrl?: string;
   defaultSignatureUrl?: string;
+  suratJalanQrSignatureStampUrl?: string;
   /**
    * Kunci HMAC untuk token QR verifikasi dokumen (Surat Jalan & Invoice).
    * Hanya dipakai di server dan sengaja tidak pernah dikirim ke klien.

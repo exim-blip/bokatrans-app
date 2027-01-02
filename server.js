@@ -3502,6 +3502,18 @@ function buildInvoiceQrPayload(inv, companyName) {
     ]
   });
 }
+function resolveSuratJalanQrImages(record, settings) {
+  return {
+    signatureUrl: record.pengirimSignatureStampUrl || settings.suratJalanQrSignatureStampUrl || "",
+    stampUrl: ""
+  };
+}
+function resolveInvoiceQrImages(record, settings) {
+  return {
+    signatureUrl: record.signatureUrl || settings.defaultSignatureUrl || "",
+    stampUrl: record.stampUrl || settings.companyStampUrl || ""
+  };
+}
 
 // src/utils/accounting.ts
 var ACCOUNTING_SHEET_DEFS = [
@@ -4422,16 +4434,14 @@ function resolvePublicDocQr(kindCode, id) {
     if (!record2) return null;
     return {
       payload: buildSuratJalanQrPayload(record2, companyName),
-      signatureUrl: record2.pengirimSignatureStampUrl || "",
-      stampUrl: ""
+      ...resolveSuratJalanQrImages(record2, db.settings)
     };
   }
   const record = db.invoices.find((inv) => inv.id === id);
   if (!record) return null;
   return {
     payload: buildInvoiceQrPayload(record, companyName),
-    signatureUrl: record.signatureUrl || db.settings.defaultSignatureUrl || "",
-    stampUrl: record.stampUrl || db.settings.companyStampUrl || ""
+    ...resolveInvoiceQrImages(record, db.settings)
   };
 }
 app.get("/api/qr/:kind/:id", (req, res) => {
