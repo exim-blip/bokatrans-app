@@ -6,9 +6,12 @@ import {
   verifyDocQrToken,
 } from './docQrToken.ts';
 import {
+  buildDocQrImageUrl,
+  buildDocQrLink,
   buildDocVerifyUrl,
   buildInvoiceQrPayload,
   buildSuratJalanQrPayload,
+  parseDocQrLink,
   parseDocVerifyPath,
 } from './docQr.ts';
 import { createInitialSnapshot } from './seedData.ts';
@@ -113,4 +116,36 @@ test('tautan verifikasi dibentuk dari origin dan bisa dibaca kembali dari path',
   assert.equal(parseDocVerifyPath('/verify/abc.def'), 'abc.def');
   assert.equal(parseDocVerifyPath('/some/base/verify/abc.def?x=1'), 'abc.def');
   assert.equal(parseDocVerifyPath('/dashboard'), null);
+});
+
+test('tautan QR pendek jauh lebih ringkas daripada tautan bertoken', () => {
+  const link = buildDocQrLink('sj', 'sj-1767300000000', 'https://bokatrans.example.com');
+  assert.equal(link, 'https://bokatrans.example.com/v/q1_sj_sj-1767300000000');
+
+  const legacy = buildDocVerifyUrl(createDocQrToken(payload(), SECRET), 'https://bokatrans.example.com');
+  assert.ok(legacy.length > 500);
+  assert.ok(link.length < 60);
+});
+
+test('tautan QR pendek dibaca kembali menjadi jenis dokumen dan id', () => {
+  assert.deepEqual(parseDocQrLink('/v/q1_sj_sj-1767300000000'), {
+    kindCode: 'sj',
+    id: 'sj-1767300000000',
+  });
+  assert.deepEqual(parseDocQrLink('/v/q1_inv_inv-1767300000000?utm=qr'), {
+    kindCode: 'inv',
+    id: 'inv-1767300000000',
+  });
+  assert.deepEqual(parseDocQrLink('/base/v/q1_inv_inv-1'), { kindCode: 'inv', id: 'inv-1' });
+});
+
+test('tautan QR pendek yang tidak dikenal diabaikan', () => {
+  for (const bad of ['/', '/dashboard', '/v/', '/v/q1_xx_1', '/v/q1_sj_', '/v/lama_sj_1', '/verify/abc']) {
+    assert.equal(parseDocQrLink(bad), null, `path "${bad}" seharusnya diabaikan`);
+  }
+});
+
+test('URL gambar tanda tangan memakai rute publik server', () => {
+  assert.equal(buildDocQrImageUrl('inv', 'inv-1', 'sig'), '/api/qr-image/inv/inv-1/sig');
+  assert.equal(buildDocQrImageUrl('sj', 'sj-1', 'stamp'), '/api/qr-image/sj/sj-1/stamp');
 });

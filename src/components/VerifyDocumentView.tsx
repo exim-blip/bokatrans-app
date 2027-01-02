@@ -1,17 +1,31 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Anchor, CheckCircle2, ShieldCheck } from 'lucide-react';
-import { formatDocQrKind, type DocQrPayload } from '../utils/docQr.ts';
+import {
+  buildDocQrImageUrl,
+  formatDocQrKind,
+  type DocQrLink,
+  type DocQrPayload,
+} from '../utils/docQr.ts';
 import { formatDateIdLong } from '../utils/formatters.ts';
 
 interface VerifyDocumentViewProps {
-  token: string;
+  /** Tautan pendek `/v/q1_<kode>_<id>` yang kini tercetak pada QR. */
+  link: DocQrLink | null;
+  /** Token panjang `/verify/<token>` untuk QR yang sudah tercetak lebih dulu. */
+  legacyToken: string | null;
   appTitle: string;
   appLogoUrl: string;
 }
 
+interface VerifyData {
+  payload: DocQrPayload;
+  hasSignature: boolean;
+  hasStamp: boolean;
+}
+
 type VerifyState =
   | { phase: 'loading' }
-  | { phase: 'valid'; payload: DocQrPayload }
+  | { phase: 'valid'; data: VerifyData }
   | { phase: 'invalid'; reason: string }
   | { phase: 'error'; message: string };
 
@@ -29,21 +43,81 @@ function reasonMessage(reason: string): string {
 }
 
 export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
-  token,
+  link,
+  legacyToken,
   appTitle,
   appLogoUrl,
 }) => {
   const [state, setState] = useState<VerifyState>({ phase: 'loading' });
+  const [settings, setSettings] = useState<{ appTitle: string; appLogoUrl: string }>({
+    appTitle: '',
+    appLogoUrl: '',
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/public-settings', { cache: 'no-store' });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { appTitle?: string; appLogoUrl?: string };
+        if (!cancelled) {
+          setSettings({ appTitle: data.appTitle || '', appLogoUrl: data.appLogoUrl || '' });
+        }
+      } catch {
+        // Prop dari snapshot dipakai sebagai cadangan.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     const run = async () => {
       try {
-        const res = await fetch(`/api/verify/${encodeURIComponent(token)}`, { cache: 'no-store' });
-        const data = (await res.json()) as { valid?: boolean; reason?: string; payload?: DocQrPayload };
+        if (link) {
+          const res = await fetch(`/api/qr/${link.kindCode}/${encodeURIComponent(link.id)}`, {
+            cache: 'no-store',
+          });
+          const data = (await res.json()) as {
+            valid?: boolean;
+            reason?: string;
+            payload?: DocQrPayload;
+            hasSignature?: boolean;
+            hasStamp?: boolean;
+          };
+          if (cancelled) return;
+          if (res.ok && data.valid && data.payload) {
+            setState({
+              phase: 'valid',
+              data: {
+                payload: data.payload,
+                hasSignature: Boolean(data.hasSignature),
+                hasStamp: Boolean(data.hasStamp),
+              },
+            });
+          } else {
+            setState({ phase: 'invalid', reason: data.reason || 'NOT_FOUND' });
+          }
+          return;
+        }
+
+        const res = await fetch(`/api/verify/${encodeURIComponent(legacyToken || '')}`, {
+          cache: 'no-store',
+        });
+        const data = (await res.json()) as {
+          valid?: boolean;
+          reason?: string;
+          payload?: DocQrPayload;
+        };
         if (cancelled) return;
         if (res.ok && data.valid && data.payload) {
-          setState({ phase: 'valid', payload: data.payload });
+          setState({
+            phase: 'valid',
+            data: { payload: data.payload, hasSignature: false, hasStamp: false },
+          });
         } else {
           setState({ phase: 'invalid', reason: data.reason || 'NOT_FOUND' });
         }
@@ -60,16 +134,19 @@ export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [token]);
+  }, [link, legacyToken]);
+
+  const displayTitle = settings.appTitle || appTitle || 'BOKATRANS';
+  const displayLogo = settings.appLogoUrl || appLogoUrl;
 
   return (
     <main className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4 sm:p-6">
       <section className="w-full max-w-lg rounded-2xl border border-slate-800 bg-slate-900 p-6 shadow-xl">
         <header className="flex items-center gap-3 border-b border-slate-800 pb-4">
-          {appLogoUrl ? (
+          {displayLogo ? (
             <img
-              src={appLogoUrl}
-              alt={appTitle}
+              src={displayLogo}
+              alt={displayTitle}
               referrerPolicy="no-referrer"
               className="h-10 w-auto max-w-[140px] object-contain"
             />
@@ -80,7 +157,7 @@ export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
           )}
           <div className="min-w-0">
             <div className="font-display text-sm font-bold uppercase tracking-wide">
-              {appTitle || 'BOKATRANS'}
+              {displayTitle}
             </div>
             <div className="text-xs text-slate-400">Verifikasi Keaslian Dokumen</div>
           </div>
@@ -113,7 +190,7 @@ export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
               <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-400" />
               <div className="text-sm text-emerald-200">
                 <div className="font-semibold">
-                  DOKUMEN VALID — {formatDocQrKind(state.payload.kind)}
+                  DOKUMEN VALID — {formatDocQrKind(state.data.payload.kind)}
                 </div>
                 <div className="mt-1 text-emerald-300/90">
                   QR diterbitkan oleh sistem dan cocok dengan data arsip.
@@ -122,28 +199,61 @@ export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
             </div>
 
             <dl className="mt-5 divide-y divide-slate-800 text-sm">
-              <VerifyRow label="Nomor Dokumen" value={state.payload.doc} mono />
-              <VerifyRow label="Tanggal" value={formatDateIdLong(state.payload.date)} />
+              <VerifyRow label="Nomor Dokumen" value={state.data.payload.doc} mono />
+              <VerifyRow label="Tanggal" value={formatDateIdLong(state.data.payload.date)} />
               <VerifyRow
-                label={state.payload.kind === 'SURAT_JALAN' ? 'Importir' : 'Customer / Vendor'}
-                value={state.payload.party || '-'}
+                label={state.data.payload.kind === 'SURAT_JALAN' ? 'Importir' : 'Customer / Vendor'}
+                value={state.data.payload.party || '-'}
               />
               <VerifyRow
-                label={state.payload.kind === 'SURAT_JALAN' ? 'No. Order / Container' : 'No. Order'}
-                value={state.payload.ref || '-'}
+                label={
+                  state.data.payload.kind === 'SURAT_JALAN' ? 'No. Order / Container' : 'No. Order'
+                }
+                value={state.data.payload.ref || '-'}
                 mono
               />
-              <VerifyRow label="Ditandatangani Oleh" value={state.payload.sign || '-'} />
-              <VerifyRow label="Penerbit" value={state.payload.issuer || '-'} />
-              {(state.payload.extra || []).map((field) => (
+              <VerifyRow label="Ditandatangani Oleh" value={state.data.payload.sign || '-'} />
+              <VerifyRow label="Penerbit" value={state.data.payload.issuer || '-'} />
+              {(state.data.payload.extra || []).map((field) => (
                 <VerifyRow key={field.label} label={field.label} value={field.value || '-'} />
               ))}
             </dl>
 
+            {link && (state.data.hasSignature || state.data.hasStamp) && (
+              <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
+                <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
+                  Tanda Tangan &amp; Stempel Pengirim
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-4">
+                  {state.data.hasSignature && (
+                    <figure className="flex flex-col items-center gap-2">
+                      <img
+                        src={buildDocQrImageUrl(link.kindCode, link.id, 'sig')}
+                        alt="Tanda tangan dan stempel dokumen"
+                        className="max-h-32 w-auto max-w-[200px] rounded bg-white object-contain p-1"
+                      />
+                      <figcaption className="text-[11px] text-slate-500">Tanda tangan</figcaption>
+                    </figure>
+                  )}
+                  {state.data.hasStamp && (
+                    <figure className="flex flex-col items-center gap-2">
+                      <img
+                        src={buildDocQrImageUrl(link.kindCode, link.id, 'stamp')}
+                        alt="Stempel perusahaan"
+                        className="max-h-32 w-auto max-w-[200px] rounded bg-white object-contain p-1"
+                      />
+                      <figcaption className="text-[11px] text-slate-500">Stempel</figcaption>
+                    </figure>
+                  )}
+                </div>
+              </div>
+            )}
+
             <p className="mt-5 flex items-center gap-2 text-xs text-slate-500">
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              Halaman ini hanya menampilkan metadata. Tanda tangan dan stempel pada dokumen
-              dicetak terpisah dan tetap harus diperiksa secara visual.
+              {link && (state.data.hasSignature || state.data.hasStamp)
+                ? 'Gambar di atas berasal dari arsip dokumen. Bandingkan dengan tanda tangan dan stempel pada lembar cetak untuk memastikan keasliannya.'
+                : 'Halaman ini menampilkan metadata arsip. Bandingkan dengan tanda tangan dan stempel pada lembar cetak untuk memastikan keasliannya.'}
             </p>
           </>
         )}

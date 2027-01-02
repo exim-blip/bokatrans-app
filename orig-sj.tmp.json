@@ -1,0 +1,71 @@
+{
+  "id": "sj-1",
+  "noSurat": "SJ/26003-A/BOKAMT/XII/2026",
+  "tanggalSurat": "2026-12-13",
+  "shipmentId": "shp-3",
+  "noOrder": "26003",
+  "containerId": "cnt-301",
+  "importir": "PT. NUSANTARA ELEKTRONIK MAJU",
+  "pol": "NANSHA, CHINA",
+  "vessel": "MV. COSCO JAKARTA / V.119W",
+  "eta": "2026-12-14",
+  "noPolisiTruck": "B 9412 UXZ",
+  "noContainer": "CBHU8819204",
+  "noSeal": "CS991021",
+  "noBl": "COSU6391827410",
+  "party": "1x40ft",
+  "pkgsSummary": "310 Cartons",
+  "gwSummary": "12400 KGS",
+  "cbmSummary": "58.0 CBM",
+  "warehouseId": "wh-1",
+  "tujuanBongkarNama": "Gudang Utama Cikarang (Cikarang Dry Port)",
+  "tujuanBongkarAlamat": "Kawasan Industri Jababeka Tahap III, Jl. Tekno Boulevard Blok B2 No. 14, Cikarang, Bekasi 17530",
+  "tujuanBongkarPic": "Bpk. Hendra Kusuma (0812-8840-1122)",
+  "items": [
+    {
+      "description": "Smart Inverter Power Board PCB Assembly",
+      "hsCode": "8537.10.99",
+      "pkgs": "200 Cartons",
+      "grossWeight": "7200",
+      "cbm": "33.0",
+      "keterangan": "Container 1/2"
+    },
+    {
+      "description": "Aluminum Heat Sink Extrusion Profile",
+      "hsCode": "7604.29.90",
+      "pkgs": "110 Cartons",
+      "grossWeight": "5200",
+      "cbm": "25.0",
+      "keterangan": "Palletized"
+    },
+    {
+      "description": "",
+      "hsCode": "",
+      "pkgs": "",
+      "grossWeight": "",
+      "cbm": "",
+      "keterangan": ""
+    },
+    {
+      "description": "",
+      "hsCode": "",
+      "pkgs": "",
+      "grossWeight": "",
+      "cbm": "",
+      "keterangan": ""
+    },
+    {
+      "description": "",
+      "hsCode": "",
+      "pkgs": "",
+      "grossWeight": "",
+      "cbm": "",
+      "keterangan": ""
+    }
+  ],
+  "pengirim": "PT. BOKA TRANS MARITIM",
+  "supirTruck": "Suherman",
+  "penerima": "Bpk. Hendra Kusuma",
+  "createdBy": "System",
+  "createdAt": "2026-12-11T14:45:00Z"
+}

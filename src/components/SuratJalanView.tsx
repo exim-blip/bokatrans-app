@@ -19,7 +19,7 @@ import {
   getSuratJalanShipmentYears,
 } from '../utils/shipmentFilters.ts';
 import { filterAlamatGudang } from '../utils/warehouseSearch.ts';
-import { buildDocVerifyUrl, buildSuratJalanQrPayload } from '../utils/docQr.ts';
+import { buildDocQrLink, buildSuratJalanQrPayload } from '../utils/docQr.ts';
 
 /** Token QR verifikasi per id dokumen, dihitung di server. */
 type DocQrTokenMap = Record<string, string>;
@@ -254,7 +254,7 @@ const SuratJalanA5Copy: React.FC<{
               <QRCodeSVG
                 value={verifyUrl}
                 size={46}
-                level="M"
+                level="L"
                 marginSize={0}
                 bgColor="#ffffff"
                 fgColor="#000000"
@@ -267,7 +267,7 @@ const SuratJalanA5Copy: React.FC<{
           </div>
           {verifyUrl && (
             <div className="text-[6.5px] leading-tight text-slate-600 mt-0.5">
-              Pindai QR untuk verifikasi
+              Pindai untuk verifikasi
             </div>
           )}
         </div>
@@ -351,15 +351,14 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
   const [uploadError, setUploadError] = useState<string | null>(null);
 
   /**
-   * Tautan verifikasi QR hanya bisa dibentuk bila dokumen sudah punya token
-   * dari server (dokumen baru/tanpa token tetap tercetak tanpa QR).
+   * QR memuat tautan pendek `/v/q1_sj_<id>` supaya jumlah modulnya kecil dan
+   * tetap terbaca kamera ponsel pada ukuran cetak. Token HMAC panjang tidak
+   * lagi dicetak; server menyusun ulang payload bertanda tangan dari id.
    */
   const buildVerifyUrl = (record: SuratJalan): string | undefined => {
-    const token = record.qrToken || docQrTokens?.[record.id];
-    if (!token) return undefined;
     const origin = typeof window === 'undefined' ? '' : window.location.origin;
-    if (!origin) return undefined;
-    return buildDocVerifyUrl(token, origin);
+    if (!origin || !record.id) return undefined;
+    return buildDocQrLink('sj', record.id, origin);
   };
 
   const uploadSignatureStamp = (e: React.ChangeEvent<HTMLInputElement>) => {

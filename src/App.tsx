@@ -28,7 +28,7 @@ import {
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { ExcelDataActions } from './components/ExcelDataActions.tsx';
 import { VerifyDocumentView } from './components/VerifyDocumentView.tsx';
-import { parseDocVerifyPath } from './utils/docQr.ts';
+import { parseDocQrLink, parseDocVerifyPath, type DocQrLink } from './utils/docQr.ts';
 
 // Lazy-loaded module views: each chunk is only fetched when its page is opened.
 const AccountingDashboardView = lazy(() =>
@@ -737,10 +737,32 @@ export default function App() {
   }, [checkAuthStatus]);
 
   // QR dokumen (Surat Jalan & Invoice) membuka halaman verifikasi publik tanpa login.
-  const verifyToken = useMemo(
-    () => parseDocVerifyPath(typeof window === 'undefined' ? '' : window.location.pathname),
-    []
-  );
+  const verifyRoute = useMemo<{ link: DocQrLink | null; legacyToken: string | null }>(() => {
+    const pathname = typeof window === 'undefined' ? '' : window.location.pathname;
+    return { link: parseDocQrLink(pathname), legacyToken: parseDocVerifyPath(pathname) };
+  }, []);
+
+  /**
+   * Judul tab diambil dari server supaya QR yang dipindai menampilkan judul
+   * yang dikonfigurasi, bukan judul bawaan aplikasi.
+   */
+  useEffect(() => {
+    if (!verifyRoute.link && !verifyRoute.legacyToken) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch('/api/public-settings', { cache: 'no-store' });
+        if (!res.ok || cancelled) return;
+        const data = (await res.json()) as { appTitle?: string };
+        if (!cancelled && data.appTitle) document.title = data.appTitle;
+      } catch {
+        // Halaman verifikasi tetap tampil walau judul gagal diambil.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [verifyRoute]);
 
   const handleSessionExpired = useCallback((message?: string) => {
     sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
@@ -1141,10 +1163,11 @@ export default function App() {
     setActivePage(page);
   }
 
-  if (verifyToken) {
+  if (verifyRoute.link || verifyRoute.legacyToken) {
     return (
       <VerifyDocumentView
-        token={verifyToken}
+        link={verifyRoute.link}
+        legacyToken={verifyRoute.legacyToken}
         appTitle={snapshot.settings.appTitle}
         appLogoUrl={snapshot.settings.appLogoUrl}
       />

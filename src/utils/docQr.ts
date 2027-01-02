@@ -35,6 +35,79 @@ export interface DocQrPayload {
 /** Halaman verifikasi yang dibuka saat QR dipindai. */
 export const DOC_VERIFY_PATH = '/verify/';
 
+/**
+ * Tautan pendek yang dicetak pada QR.
+ *
+ * Token HMAC pada `DOC_VERIFY_PATH` panjangnya >500 karakter sehingga QR
+ * membengkak sampai versi 23 (109x109 modul) dan tidak terbaca kamera ponsel.
+ * QR kini hanya memuat tautan pendek `/v/q1_<kode>_<id>`; server yang menyusun
+ * ulang payload bertanda tangan dari id dokumen. Rute `/verify/<token>` lama
+ * tetap dilayani agar QR yang sudah tercetak lebih dulu tidak mati.
+ */
+export const DOC_QR_LINK_PATH = '/v/';
+
+/** Awalan penanda versi tautan pendek, supaya format bisa berubah kelak. */
+export const DOC_QR_TOKEN_PREFIX = 'q1_';
+
+/** Rute server yang menyajikan gambar tanda tangan & stempel untuk halaman verifikasi. */
+export const DOC_QR_IMAGE_PATH = '/api/qr-image/';
+
+/** Kode jenis dokumen yang dipakai pada tautan pendek. */
+export type DocQrKindCode = 'sj' | 'inv';
+
+export interface DocQrLink {
+  kindCode: DocQrKindCode;
+  id: string;
+}
+
+export const DOC_QR_KIND_CODES: Record<DocQrKind, DocQrKindCode> = {
+  SURAT_JALAN: 'sj',
+  INVOICE: 'inv',
+};
+
+export function docQrKindFromCode(kindCode: string): DocQrKind | null {
+  if (kindCode === 'sj') return 'SURAT_JALAN';
+  if (kindCode === 'inv') return 'INVOICE';
+  return null;
+}
+
+export function isDocQrKindCode(value: string): value is DocQrKindCode {
+  return value === 'sj' || value === 'inv';
+}
+
+/** Membentuk tautan pendek yang dicetak pada QR dokumen. */
+export function buildDocQrLink(kindCode: DocQrKindCode, id: string, origin = ''): string {
+  const base = String(origin || '').trim().replace(/\/+$/, '');
+  return `${base}${DOC_QR_LINK_PATH}${DOC_QR_TOKEN_PREFIX}${kindCode}_${encodeURIComponent(id)}`;
+}
+
+/**
+ * Membaca tautan pendek dari path browser (`/v/q1_sj_sj-1`). Mengembalikan null
+ * bila path tidak sesuai supaya aplikasi tetap berjalan normal.
+ */
+export function parseDocQrLink(pathname: string): DocQrLink | null {
+  const path = String(pathname || '');
+  const index = path.indexOf(DOC_QR_LINK_PATH);
+  if (index === -1) return null;
+  const raw = path.slice(index + DOC_QR_LINK_PATH.length).split(/[?#]/)[0];
+  if (!raw.startsWith(DOC_QR_TOKEN_PREFIX)) return null;
+  const match = /^(sj|inv)_(.+)$/.exec(raw.slice(DOC_QR_TOKEN_PREFIX.length));
+  if (!match) return null;
+  const id = decodeURIComponent(match[2]);
+  return id ? { kindCode: match[1] as DocQrKindCode, id } : null;
+}
+
+/** URL gambar tanda tangan & stempel yang ditampilkan pada halaman verifikasi. */
+export type DocQrImageSlot = 'sig' | 'stamp';
+
+export function buildDocQrImageUrl(
+  kindCode: DocQrKindCode,
+  id: string,
+  slot: DocQrImageSlot
+): string {
+  return `${DOC_QR_IMAGE_PATH}${kindCode}/${encodeURIComponent(id)}/${slot}`;
+}
+
 export function buildDocQrPayload(input: Omit<DocQrPayload, 'v'>): DocQrPayload {
   return { v: 1, ...input };
 }

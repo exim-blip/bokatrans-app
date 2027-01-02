@@ -43,7 +43,7 @@ import {
   terbilangIdr,
 } from '../utils/formatters.ts';
 import { QRCodeSVG } from 'qrcode.react';
-import { buildDocVerifyUrl, buildInvoiceQrPayload } from '../utils/docQr.ts';
+import { buildDocQrLink, buildInvoiceQrPayload } from '../utils/docQr.ts';
 
 interface FinanceInvoiceViewProps {
   mode: 'generator' | 'list';
@@ -541,14 +541,14 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
               <QRCodeSVG
                 value={verifyUrl}
                 size={52}
-                level="M"
+                level="L"
                 marginSize={0}
                 bgColor="#ffffff"
                 fgColor="#000000"
                 title="Verifikasi dokumen"
               />
               <span className="text-[7px] leading-tight text-slate-600">
-                Pindai QR untuk verifikasi dokumen
+                Pindai untuk verifikasi dokumen
               </span>
             </div>
           )}
@@ -598,15 +598,14 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   const canDelete = generatorCrud.delete || listCrud.delete;
 
   /**
-   * Tautan verifikasi QR hanya bisa dibentuk bila dokumen sudah punya token
-   * dari server (invoice baru/tanpa token tetap dicetak tanpa QR).
+   * QR memuat tautan pendek `/v/q1_inv_<id>` supaya jumlah modulnya kecil dan
+   * tetap terbaca kamera ponsel pada ukuran cetak. Token HMAC panjang tidak
+   * lagi dicetak; server menyusun ulang payload bertanda tangan dari id.
    */
   const buildVerifyUrl = (record: InvoiceRecord): string | undefined => {
-    const token = record.qrToken || docQrTokens?.[record.id];
-    if (!token) return undefined;
     const origin = typeof window === 'undefined' ? '' : window.location.origin;
-    if (!origin) return undefined;
-    return buildDocVerifyUrl(token, origin);
+    if (!origin || !record.id) return undefined;
+    return buildDocQrLink('inv', record.id, origin);
   };
   const canManageTaxOptions = canCreate || canUpdate;
   const today = new Date().toISOString().slice(0, 10);

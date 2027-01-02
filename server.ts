@@ -53,9 +53,12 @@ import { buildMysqlDumpSql, type StoredUserForDump } from './src/utils/mysqlSche
 import { resolveInvoiceRecordKind } from './src/utils/formatters.ts';
 import { resolveDocQrToken, verifyDocQrToken } from './src/utils/docQrToken.ts';
 import {
+  DOC_QR_IMAGE_PATH,
+  DOC_QR_LINK_PATH,
   DOC_VERIFY_PATH,
   buildInvoiceQrPayload,
   buildSuratJalanQrPayload,
+  docQrKindFromCode,
 } from './src/utils/docQr.ts';
 import { ACCOUNTING_MODULE_KEYS } from './src/utils/accounting.ts';
 import { buildAccountingConfig } from './server/storage.ts';
@@ -614,6 +617,95 @@ app.get('/api/verify/:token', (req, res) => {
   }
   res.setHeader('Cache-Control', 'no-store');
   res.json({ valid: true, payload: result.payload });
+});
+
+/**
+ * Judul & logo aplikasi untuk halaman verifikasi QR (PUBLIC).
+ *
+ * Halaman verifikasi dirender sebelum gerbang login, sehingga tidak pernah
+ * menerima `/api/snapshot`. Tanpa endpoint ini judul yang tampil di ponsel
+ * selalu judul bawaan aplikasi, bukan judul yang dikonfigurasi di cPanel.
+ */
+app.get('/api/public-settings', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    appTitle: db.settings.appTitle || '',
+    appLogoUrl: db.settings.appLogoUrl || '',
+    companyName: db.settings.companyName || '',
+  });
+});
+
+/**
+ * Mencari dokumen dari kode jenis + id pada tautan QR pendek.
+ * Payload bertanda tangan disusun ulang di server, jadi tautan QR pendek tidak
+ * perlu memuat tanda tangan HMAC apa pun.
+ */
+function resolvePublicDocQr(kindCode: string, id: string) {
+  const kind = docQrKindFromCode(kindCode);
+  if (!kind) return null;
+  const companyName = db.settings.companyName || '';
+
+  if (kind === 'SURAT_JALAN') {
+    const record = db.suratJalanList.find((sj) => sj.id === id);
+    if (!record) return null;
+    return {
+      payload: buildSuratJalanQrPayload(record, companyName),
+      signatureUrl: record.pengirimSignatureStampUrl || '',
+      stampUrl: '',
+    };
+  }
+
+  const record = db.invoices.find((inv) => inv.id === id);
+  if (!record) return null;
+  return {
+    payload: buildInvoiceQrPayload(record, companyName),
+    signatureUrl: record.signatureUrl || db.settings.defaultSignatureUrl || '',
+    stampUrl: record.stampUrl || db.settings.companyStampUrl || '',
+  };
+}
+
+// 1c. Metadata dokumen dari tautan QR pendek (PUBLIC)
+app.get('/api/qr/:kind/:id', (req, res) => {
+  const resolved = resolvePublicDocQr(req.params.kind, req.params.id);
+  if (!resolved) {
+    res.status(404).json({ valid: false, reason: 'NOT_FOUND' });
+    return;
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({
+    valid: true,
+    payload: resolved.payload,
+    hasSignature: Boolean(resolved.signatureUrl),
+    hasStamp: Boolean(resolved.stampUrl),
+  });
+});
+
+/**
+ * Gambar tanda tangan / stempel dokumen (PUBLIC).
+ *
+ * Hanya melayani berkas milik dokumen yang id-nya benar-benar ada, dan hanya
+ * bila nilai tersimpan berupa data URL gambar — bukan URL sembarang.
+ */
+app.get(`${DOC_QR_IMAGE_PATH}:kind/:id/:slot`, (req, res) => {
+  const slot = req.params.slot;
+  if (slot !== 'sig' && slot !== 'stamp') {
+    res.status(400).json({ error: 'Jenis gambar tidak dikenal.' });
+    return;
+  }
+  const resolved = resolvePublicDocQr(req.params.kind, req.params.id);
+  if (!resolved) {
+    res.status(404).json({ error: 'Dokumen tidak ditemukan.' });
+    return;
+  }
+  const dataUrl = slot === 'sig' ? resolved.signatureUrl : resolved.stampUrl;
+  const match = /^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i.exec(dataUrl || '');
+  if (!match) {
+    res.status(404).json({ error: 'Gambar tidak tersedia.' });
+    return;
+  }
+  res.setHeader('Content-Type', match[1]);
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(Buffer.from(match[2], 'base64'));
 });
 
 // 2. First-run Bootstrap Super Admin (atomic one-time setup)
@@ -2114,7 +2206,7 @@ async function startServer() {
       }
       // Halaman verifikasi QR memakai token bertitik (`<body>.<signature>`),
       // jadi rute ini harus dilayani sebelum pemeriksaan ekstensi berkas.
-      if (req.path.startsWith(DOC_VERIFY_PATH)) {
+      if (req.path.startsWith(DOC_VERIFY_PATH) || req.path.startsWith(DOC_QR_LINK_PATH)) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
         res.sendFile(path.join(distDir, 'index.html'));
         return;
