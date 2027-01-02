@@ -260,9 +260,11 @@ export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
 
             <p className="mt-5 flex items-center gap-2 text-xs text-slate-500">
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              {link && (state.data.hasSignature || state.data.hasStamp)
-                ? 'Gambar di atas berasal dari arsip dokumen. Bandingkan dengan tanda tangan dan stempel pada lembar cetak untuk memastikan keasliannya.'
-                : 'Halaman ini menampilkan metadata arsip. Bandingkan dengan tanda tangan dan stempel pada lembar cetak untuk memastikan keasliannya.'}
+              {state.data.payload.kind === 'SURAT_JALAN'
+                ? 'Halaman ini menampilkan metadata arsip Surat Jalan. Cocokkan nomor dokumen dan nama pengirim dengan lembar cetak untuk memastikan keasliannya.'
+                : link && (state.data.hasSignature || state.data.hasStamp)
+                  ? 'Gambar di atas berasal dari arsip dokumen. Bandingkan dengan tanda tangan dan stempel pada lembar cetak untuk memastikan keasliannya.'
+                  : 'Halaman ini menampilkan metadata arsip. Bandingkan dengan tanda tangan dan stempel pada lembar cetak untuk memastikan keasliannya.'}
             </p>
           </>
         )}
