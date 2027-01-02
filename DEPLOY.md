@@ -113,6 +113,10 @@ Setiap Surat Jalan dan Invoice yang dicetak memuat **QR code** yang bila dipinda
 verifikasi publik berisi metadata dokumen (jenis, nomor, tanggal, pihak, status tanda tangan)
 beserta **gambar tanda tangan & stempel** dokumen tersebut.
 
+Gambar tanda tangan & stempel **hanya tampil di halaman verifikasi**, tidak ikut tercetak di lembar
+Surat Jalan. QR pada kolom Pengirim sengaja dibiarkan menggantikan posisi gambar tersebut supaya
+lembar cetak tetap bersih dan keaslian tanda tangan diverifikasi lewat pemindaian.
+
 Isi QR adalah **tautan pendek** `/v/q1_<kode>_<id>` (mis. `/v/q1_sj_sj-1767300000000`), bukan lagi
 token panjang. Alasannya: token HMAC berukuran ±520 karakter memaksa QR naik ke versi 23
 (109×109 modul) sehingga pada ukuran cetak ±12 mm tiap modul hanya ±0,11 mm dan **tidak terbaca
@@ -142,8 +146,11 @@ selalu dibangun dari arsip di server, dan `id` yang tidak ada akan dijawab `404`
 - Kunci rahasia diambil dari `DOC_SIGNING_SECRET`. Bila kosong, aplikasi memakai
   `cms_app_meta.doc_signing_secret` di MySQL, lalu berkas `<dataDir>/.doc-signing-secret`,
   dan membuat nilai baru bila belum ada. Kunci **tidak pernah** dikirim ke browser.
-- Tanda tangan dan stempel pengirim diunggah lewat UI Surat Jalan (gambar gabungan, maks 500 KB);
-  Invoice memakai `signatureUrl` / `stampUrl` per invoice.
+- Tanda tangan dan stempel pengirim diunggah lewat UI Surat Jalan (gambar gabungan, maks 500 KB) dan
+  **tidak dicetak** di lembar Surat Jalan; Invoice memakai `signatureUrl` / `stampUrl` per invoice.
+- Label halaman verifikasi mengikuti istilah lembar cetak: baris pengirim berlabel **Pengirim** untuk
+  Surat Jalan (nilainya sama dengan kolom Pengirim di lembar) dan **Ditandatangani Oleh** untuk
+  Invoice.
 
 > ⚠️ **Kunci harus tetap sama antar deploy.** Jika `DOC_SIGNING_SECRET` berubah (atau berkas
 > `.doc-signing-secret` dan baris `cms_app_meta` ikut terhapus saat pindah server), seluruh QR
