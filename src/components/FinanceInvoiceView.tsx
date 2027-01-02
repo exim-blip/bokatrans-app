@@ -511,7 +511,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
             <div className="flex flex-col items-center gap-0.5 mb-1">
               <QRCodeSVG
                 value={verifyUrl}
-                size={52}
+                size={72}
                 level="L"
                 marginSize={0}
                 bgColor="#ffffff"
