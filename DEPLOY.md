@@ -129,6 +129,68 @@ kunci rahasia server sehingga tidak bisa dipalsukan.
 > yang sudah tercetak akan ditolak sebagai `INVALID_SIGNATURE`. Isi `DOC_SIGNING_SECRET` secara
 > eksplisit di cPanel agar nilainya tidak bergantung pada berkas lokal.
 
+#### Cara mengisi `DOC_SIGNING_SECRET` di cPanel
+
+Variabel ini **opsional**. Bila dikosongkan, aplikasi membuat kunci sendiri dan menyimpannya di
+MySQL (`cms_app_meta.doc_signing_secret`). Isi hanya bila Anda ingin nilainya pasti tetap sama
+walaupun database atau `data/` dipindahkan.
+
+**1. Buat nilai acak 64 karakter (hex).** Pilih salah satu:
+
+```bash
+# di cPanel → Terminal, atau SSH
+openssl rand -hex 32
+```
+
+```powershell
+# di PowerShell komputer Anda
+$b = New-Object byte[] 32
+[System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+($b | ForEach-Object { $_.ToString('x2') }) -join ''
+```
+
+Salin hasilnya (contoh bentuk: `bbc80004f196d0a1...d8614b9`). Minimal 16 karakter; 64 lebih aman.
+
+**2. Tambahkan sebagai Environment Variable aplikasi.**
+
+cPanel → **Setup Node.js App** → pilih aplikasi `bokatrans-app` → bagian **Environment Variables**
+→ isi baris baru:
+
+| Name | Value |
+|---|---|
+| `DOC_SIGNING_SECRET` | hasil langkah 1 |
+
+→ klik **Save**.
+
+> Jika tidak menemukan kolom Environment Variables di versi cPanel Anda, tambahkan lewat
+> **File Manager** ke `~/public_html/.htaccess` di dalam blok `CLOUDLINUX ENV VARS`:
+> `SetEnv DOC_SIGNING_SECRET <nilai>`. Namun ingat: **yang benar-benar dibaca proses Node adalah
+> `~/.cl.selector/node-selector.json`**, bukan `.htaccess` (lihat "Satu variabel, dua tempat").
+> Cara paling andal tetap lewat **Setup Node.js App**.
+
+**3. Restart aplikasi.**
+
+cPanel → **Setup Node.js App** → tombol **Restart**.
+
+**4. Verifikasi.**
+
+Buka halaman Surat Jalan yang sudah ada, lalu scan QR di kolom **PENGIRIM**. Harus terbuka
+halaman verifikasi hijau dengan metadata dokumen. Bila muncul merah `INVALID_SIGNATURE`, berarti
+kunci sudah berganti setelah QR dicetak — cetak ulang dokumennya.
+
+Lewat curl, token yang salah harus tetap ditolak dengan format yang benar:
+
+```bash
+curl -s https://bokamuaratransco.web-id.id/api/verify/token-palsu
+# → {"valid":false,"reason":"MALFORMED"}
+```
+
+> ⚠️ **Jangan mengisi `DOC_SIGNING_SECRET` untuk pertama kali setelah dokumen mulai dicetak.**
+> Mengisinya setelah aplikasi sudah memakai kunci otomatis akan **mengganti** kunci tersebut dan
+> membatalkan semua QR yang sudah tercetak. Bila kunci otomatis sudah terlanjur dipakai, salin
+> nilai yang ada (dari `cms_app_meta.doc_signing_secret` atau `data/.doc-signing-secret`) ke
+> variabel ini, bukan menggantinya dengan nilai acak baru.
+
 ### Notifikasi Telegram (Alert ETA &amp; peristiwa operasional)
 
 Fitur notifikasi Telegram memerlukan dua variabel di atas. Langkah singkat:

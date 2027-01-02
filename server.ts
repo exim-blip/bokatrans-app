@@ -579,8 +579,7 @@ app.use('/api', (_req, res, next) => {
 
 /**
  * Kunci HMAC QR dokumen hanya boleh dipakai server. Setiap respons API yang
- * memuat `settings` dibersihkan otomatis di satu tempat ini, dan token QR
- * dokumen ikut disegarkan karena isinya memuat nama perusahaan.
+ * memuat `settings` dibersihkan otomatis di satu tempat ini.
  */
 app.use((_req, res, next) => {
   const originalJson = res.json.bind(res);
@@ -588,13 +587,8 @@ app.use((_req, res, next) => {
     if (body && typeof body === 'object') {
       const payload = body as Record<string, unknown>;
       const settings = payload.settings;
-      if (settings && typeof settings === 'object') {
-        if ('docSigningSecret' in settings) {
-          payload.settings = sanitizeSettingsForClient(settings as CmsSettings);
-        }
-        if (!payload.docQrTokens && storageReady) {
-          payload.docQrTokens = buildDocQrTokenMap();
-        }
+      if (settings && typeof settings === 'object' && 'docSigningSecret' in settings) {
+        payload.settings = sanitizeSettingsForClient(settings as CmsSettings);
       }
     }
     return originalJson(body);
@@ -1643,7 +1637,13 @@ app.put('/api/surat-jalan', requireAuth, async (req: AuthedRequest, res, next) =
     db.suratJalanList = items;
     appendLog(actor, 'Surat Jalan', action || 'UPDATE', details || 'Memperbarui data Surat Jalan');
     await saveDatabase();
-    res.json({ suratJalanList: db.suratJalanList, activityLogs: db.activityLogs });
+    res.json({
+      suratJalanList: db.suratJalanList,
+      activityLogs: db.activityLogs,
+      // Dokumen baru belum punya token; sertakan peta terbaru supaya QR pada
+      // preview & hasil cetak langsung tersedia tanpa muat ulang snapshot.
+      docQrTokens: buildDocQrTokenMap(),
+    });
   } catch (err) {
     next(err);
   }
@@ -1695,6 +1695,9 @@ app.put('/api/invoices', requireAuth, async (req: AuthedRequest, res, next) => {
       invoices: db.invoices,
       shipments: db.shipments,
       activityLogs: db.activityLogs,
+      // Invoice baru belum punya token; sertakan peta terbaru supaya QR pada
+      // preview & hasil cetak langsung tersedia tanpa muat ulang snapshot.
+      docQrTokens: buildDocQrTokenMap(),
     });
   } catch (err) {
     next(err);

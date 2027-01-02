@@ -995,12 +995,13 @@ export default function App() {
       throw new Error(msg);
     }
     // Token QR dokumen selalu disegarkan bersama datanya supaya QR yang dicetak
-    // cocok dengan arsip terbaru.
+    // cocok dengan arsip terbaru. Digabung (bukan ditimpa) karena endpoint
+    // seperti POST /api/users juga mengirim peta yang sama.
     const docQrTokens = data.docQrTokens;
     if (docQrTokens && typeof docQrTokens === 'object') {
       setSnapshot((prev) => ({
         ...prev,
-        docQrTokens: docQrTokens as Record<string, string>,
+        docQrTokens: { ...prev.docQrTokens, ...(docQrTokens as Record<string, string>) },
       }));
     }
     onSuccess(data as T);
