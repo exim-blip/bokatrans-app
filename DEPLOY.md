@@ -110,14 +110,35 @@ mengandalkan `.htaccess` saja (lihat bagian "Satu variabel, dua tempat" di bawah
 ### QR verifikasi dokumen (Surat Jalan & Invoice)
 
 Setiap Surat Jalan dan Invoice yang dicetak memuat **QR code** yang bila dipindai membuka halaman
-verifikasi publik berisi metadata dokumen (jenis, nomor, tanggal, pihak, status tanda tangan).
-Isi QR adalah URL `/verify/<token>`, di mana `<token>` ditandatangani dengan HMAC-SHA256 memakai
-kunci rahasia server sehingga tidak bisa dipalsukan.
+verifikasi publik berisi metadata dokumen (jenis, nomor, tanggal, pihak, status tanda tangan)
+beserta **gambar tanda tangan & stempel** dokumen tersebut.
 
-- **Halaman publik:** `GET /verify/<token>` — **tidak perlu login**, hanya menampilkan metadata
-  yang sudah ada di dokumen cetak (tanpa data pelanggan tambahan).
-- **API verifikasi:** `GET /api/verify/<token>` → `{ valid: true, payload: {...} }`, atau
-  `404` dengan `{ valid: false, reason: "MALFORMED" | "INVALID_SIGNATURE" | "UNSUPPORTED_VERSION" }`.
+Isi QR adalah **tautan pendek** `/v/q1_<kode>_<id>` (mis. `/v/q1_sj_sj-1767300000000`), bukan lagi
+token panjang. Alasannya: token HMAC berukuran ±520 karakter memaksa QR naik ke versi 23
+(109×109 modul) sehingga pada ukuran cetak ±12 mm tiap modul hanya ±0,11 mm dan **tidak terbaca
+kamera ponsel**. Dengan tautan pendek, QR turun ke versi 3 (29×29 modul) sehingga tiap modul
+±1,6 px pada ukuran cetak yang sama.
+
+Karena tautan pendek tidak memuat tanda tangan, **server** yang menyusun ulang payload bertanda
+tangan dari id dokumen. Ini tetap aman: pengguna tidak bisa memalsukan isi QR karena payload
+selalu dibangun dari arsip di server, dan `id` yang tidak ada akan dijawab `404`.
+
+- **Halaman publik:** `GET /v/q1_<kode>_<id>` — **tidak perlu login**, hanya menampilkan data yang
+  sudah tercetak pada dokumen (tanpa data pelanggan tambahan). `<kode>` adalah `sj` (Surat Jalan)
+  atau `inv` (Invoice).
+- **API metadata:** `GET /api/qr/<kode>/<id>` →
+  `{ valid: true, payload: {...}, hasSignature: true|false, hasStamp: true|false }`, atau `404`
+  dengan `{ valid: false, reason: "NOT_FOUND" }`.
+- **API gambar:** `GET /api/qr-image/<kode>/<id>/sig` dan `.../stamp` — mengalirkan gambar tanda
+  tangan / stempel dari arsip. Hanya melayani nilai yang tersimpan sebagai data URL gambar; bila
+  dokumen belum punya gambar, dijawab `404`.
+- **Judul & logo halaman verifikasi:** `GET /api/public-settings` → `{ appTitle, appLogoUrl,
+  companyName }`. Endpoint ini publik karena halaman verifikasi dirender sebelum gerbang login,
+  sehingga tanpa endpoint ini judul yang tampil di ponsel akan tetap judul bawaan aplikasi.
+- **Kompatibilitas QR lama:** rute `GET /verify/<token>` dan `GET /api/verify/<token>` **tetap
+  dilayani** supaya QR yang sudah tercetak sebelum pembaruan ini tidak mati. Halaman verifikasi
+  versi lama hanya menampilkan metadata, tanpa gambar tanda tangan (gambar tidak ikut tersimpan di
+  dalam token).
 - Kunci rahasia diambil dari `DOC_SIGNING_SECRET`. Bila kosong, aplikasi memakai
   `cms_app_meta.doc_signing_secret` di MySQL, lalu berkas `<dataDir>/.doc-signing-secret`,
   dan membuat nilai baru bila belum ada. Kunci **tidak pernah** dikirim ke browser.
@@ -175,16 +196,23 @@ cPanel → **Setup Node.js App** → tombol **Restart**.
 **4. Verifikasi.**
 
 Buka halaman Surat Jalan yang sudah ada, lalu scan QR di kolom **PENGIRIM**. Harus terbuka
-halaman verifikasi hijau dengan metadata dokumen. Bila muncul merah `INVALID_SIGNATURE`, berarti
-kunci sudah berganti setelah QR dicetak — cetak ulang dokumennya.
+halaman verifikasi hijau dengan metadata dokumen (dan gambar tanda tangan bila dokumen tersebut
+memang menyimpannya). Bila muncul merah `INVALID_SIGNATURE`, berarti Anda memindai QR lama yang
+tokennya ditandatangani dengan kunci sebelumnya — cetak ulang dokumennya.
 
-Lewat curl, token yang salah harus tetap ditolak dengan format yang benar:
+Lewat curl, dokumen yang tidak ada harus ditolak dengan format yang benar:
+
+```bash
+curl -s https://bokamuaratransco.web-id.id/api/qr/sj/tidak-ada
+# → {"valid":false,"reason":"NOT_FOUND"}
+```
+
+Bila Anda masih memakai QR lama, token yang salah tetap ditolak seperti sebelumnya:
 
 ```bash
 curl -s https://bokamuaratransco.web-id.id/api/verify/token-palsu
 # → {"valid":false,"reason":"MALFORMED"}
 ```
-
 > ⚠️ **Jangan mengisi `DOC_SIGNING_SECRET` untuk pertama kali setelah dokumen mulai dicetak.**
 > Mengisinya setelah aplikasi sudah memakai kunci otomatis akan **mengganti** kunci tersebut dan
 > membatalkan semua QR yang sudah tercetak. Bila kunci otomatis sudah terlanjur dipakai, salin

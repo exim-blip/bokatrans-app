@@ -1,5 +1,5 @@
 // server.ts
-import crypto2 from "node:crypto";
+import crypto3 from "node:crypto";
 import fs2 from "node:fs";
 import path3 from "node:path";
 import { fileURLToPath } from "node:url";
@@ -1501,6 +1501,7 @@ function createInitialSnapshot() {
       companyPhone: "(021) 6530-8841",
       companyEmail: "exim@bokatrans.com",
       companyNpwp: "02.845.192.4-043.000",
+      companyCity: "Jakarta",
       kopLogoUrl: "/assets/aistudio/Logo_BOKA_TRANS_f495ddaa.png",
       bankCompanyName: "PT. BOKA TRANS MARITIM",
       bankName: "Bank Mandiri KCP Sunter",
@@ -3192,14 +3193,14 @@ async function initStorage() {
   }
   return localSnapshot;
 }
-async function resolveStorageSessionSecret() {
-  const envSecret = (process.env.SESSION_SECRET || "").trim();
+async function resolveStoragePersistentSecret(metaKey, envVarName, fileName) {
+  const envSecret = (process.env[envVarName] || "").trim();
   if (envSecret.length >= 16) return envSecret;
   if (mysqlPool) {
     try {
       const [rows] = await mysqlPool.query(
         "SELECT meta_value FROM cms_app_meta WHERE meta_key = ? LIMIT 1",
-        ["session_secret"]
+        [metaKey]
       );
       if (rows.length > 0) {
         const existing = String(rows[0].meta_value || "").trim();
@@ -3208,7 +3209,7 @@ async function resolveStorageSessionSecret() {
       const generated = crypto.randomBytes(32).toString("hex");
       await mysqlPool.execute(
         "REPLACE INTO cms_app_meta (meta_key, meta_value, updated_at) VALUES (?, ?, ?)",
-        ["session_secret", generated, (/* @__PURE__ */ new Date()).toISOString()]
+        [metaKey, generated, (/* @__PURE__ */ new Date()).toISOString()]
       );
       return generated;
     } catch {
@@ -3216,7 +3217,7 @@ async function resolveStorageSessionSecret() {
   }
   const candidateDirs = activeDataDir === FALLBACK_DATA_DIR ? [FALLBACK_DATA_DIR] : [activeDataDir, FALLBACK_DATA_DIR];
   for (const dir of candidateDirs) {
-    const secretFile = path.join(dir, ".session-secret");
+    const secretFile = path.join(dir, fileName);
     try {
       if (fs.existsSync(secretFile)) {
         const existing = fs.readFileSync(secretFile, "utf8").trim();
@@ -3232,6 +3233,16 @@ async function resolveStorageSessionSecret() {
     }
   }
   return crypto.randomBytes(32).toString("hex");
+}
+async function resolveStorageSessionSecret() {
+  return resolveStoragePersistentSecret("session_secret", "SESSION_SECRET", ".session-secret");
+}
+async function resolveStorageDocSigningSecret() {
+  return resolveStoragePersistentSecret(
+    "doc_signing_secret",
+    "DOC_SIGNING_SECRET",
+    ".doc-signing-secret"
+  );
 }
 function persistDatabase(db2) {
   const snapshotCopy = structuredClone(db2);
@@ -3386,6 +3397,110 @@ async function testMysqlConnection() {
       message: formatMysqlError(err)
     };
   }
+}
+
+// src/utils/docQrToken.ts
+import crypto2 from "node:crypto";
+var HMAC_ALGO = "sha256";
+function canonicalize(payload) {
+  const lines = [
+    String(payload.v),
+    payload.kind,
+    payload.doc,
+    payload.date,
+    payload.party,
+    payload.ref,
+    payload.sign,
+    payload.issuer
+  ];
+  for (const field of payload.extra || []) {
+    lines.push(field.label, field.value);
+  }
+  return lines.join("\n");
+}
+function computeSignature(payload, secret) {
+  return crypto2.createHmac(HMAC_ALGO, secret).update(canonicalize(payload)).digest("base64url");
+}
+function createDocQrToken(payload, secret) {
+  const body = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
+  return `${body}.${computeSignature(payload, secret)}`;
+}
+function verifyDocQrToken(token, secret) {
+  const raw = String(token || "").trim();
+  const separator = raw.lastIndexOf(".");
+  if (separator <= 0 || separator === raw.length - 1) {
+    return { ok: false, reason: "MALFORMED" };
+  }
+  let parsed;
+  try {
+    parsed = JSON.parse(Buffer.from(raw.slice(0, separator), "base64url").toString("utf8"));
+  } catch {
+    return { ok: false, reason: "MALFORMED" };
+  }
+  if (!parsed || typeof parsed !== "object" || typeof parsed.doc !== "string") {
+    return { ok: false, reason: "MALFORMED" };
+  }
+  if (parsed.v !== 1) {
+    return { ok: false, reason: "UNSUPPORTED_VERSION" };
+  }
+  const expected = Buffer.from(computeSignature(parsed, secret), "utf8");
+  const actual = Buffer.from(raw.slice(separator + 1), "utf8");
+  if (expected.length !== actual.length || !crypto2.timingSafeEqual(expected, actual)) {
+    return { ok: false, reason: "INVALID_SIGNATURE" };
+  }
+  return { ok: true, payload: parsed };
+}
+function resolveDocQrToken(record, payload, secret, now = (/* @__PURE__ */ new Date()).toISOString()) {
+  if (record.qrToken) {
+    const existing = verifyDocQrToken(record.qrToken, secret);
+    if (existing.ok && existing.payload.doc === payload.doc) {
+      return { qrToken: record.qrToken, qrIssuedAt: record.qrIssuedAt || now };
+    }
+  }
+  return { qrToken: createDocQrToken(payload, secret), qrIssuedAt: now };
+}
+
+// src/utils/docQr.ts
+var DOC_VERIFY_PATH = "/verify/";
+var DOC_QR_LINK_PATH = "/v/";
+var DOC_QR_IMAGE_PATH = "/api/qr-image/";
+function docQrKindFromCode(kindCode) {
+  if (kindCode === "sj") return "SURAT_JALAN";
+  if (kindCode === "inv") return "INVOICE";
+  return null;
+}
+function buildDocQrPayload(input) {
+  return { v: 1, ...input };
+}
+function buildSuratJalanQrPayload(sj, companyName) {
+  return buildDocQrPayload({
+    kind: "SURAT_JALAN",
+    doc: sj.noSurat || "-",
+    date: sj.tanggalSurat || "",
+    party: sj.importir || "",
+    ref: [sj.noOrder, sj.noContainer].filter(Boolean).join(" / "),
+    sign: sj.pengirim || companyName || "",
+    issuer: companyName || "",
+    extra: [
+      { label: "No. Polisi Truck", value: sj.noPolisiTruck || "" },
+      { label: "Tujuan Bongkar", value: sj.tujuanBongkarNama || "" }
+    ]
+  });
+}
+function buildInvoiceQrPayload(inv, companyName) {
+  return buildDocQrPayload({
+    kind: "INVOICE",
+    doc: inv.noInvoice || "-",
+    date: inv.tanggalInvoice || "",
+    party: inv.cnee || "",
+    ref: inv.noOrder || "",
+    sign: inv.makerName || inv.createdBy || companyName || "",
+    issuer: companyName || "",
+    extra: [
+      { label: "Status", value: inv.status || "" },
+      { label: "Total", value: `${inv.currency || "IDR"} ${Number(inv.grandTotal) || 0}` }
+    ]
+  });
 }
 
 // src/utils/accounting.ts
@@ -3929,15 +4044,45 @@ var USER_DEFAULT_PERMISSIONS = [
   "list_surat_jalan"
 ];
 var revokedTokenIds = /* @__PURE__ */ new Set();
-var SESSION_SECRET = crypto2.randomBytes(32).toString("hex");
+var SESSION_SECRET = crypto3.randomBytes(32).toString("hex");
+var docSigningSecret = crypto3.randomBytes(32).toString("hex");
+async function ensureDocSigningSecret() {
+  docSigningSecret = await resolveStorageDocSigningSecret();
+}
+function sanitizeSettingsForClient(settings) {
+  const { docSigningSecret: _secret, ...rest } = settings;
+  return rest;
+}
+function buildDocQrTokenMap() {
+  const tokens = {};
+  const companyName = db.settings.companyName || "";
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  for (const sj of db.suratJalanList) {
+    tokens[sj.id] = resolveDocQrToken(
+      sj,
+      buildSuratJalanQrPayload(sj, companyName),
+      docSigningSecret,
+      now
+    ).qrToken;
+  }
+  for (const inv of db.invoices) {
+    tokens[inv.id] = resolveDocQrToken(
+      inv,
+      buildInvoiceQrPayload(inv, companyName),
+      docSigningSecret,
+      now
+    ).qrToken;
+  }
+  return tokens;
+}
 function issueSessionToken(userId) {
   const payload = {
     uid: userId,
     exp: Date.now() + SESSION_TTL_MS,
-    jti: crypto2.randomUUID()
+    jti: crypto3.randomUUID()
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const sig = crypto2.createHmac("sha256", SESSION_SECRET).update(encoded).digest("base64url");
+  const sig = crypto3.createHmac("sha256", SESSION_SECRET).update(encoded).digest("base64url");
   return `${encoded}.${sig}`;
 }
 function verifySessionToken(token) {
@@ -3945,11 +4090,11 @@ function verifySessionToken(token) {
   if (parts.length !== 2) return null;
   const [encoded, sig] = parts;
   if (!encoded || !sig) return null;
-  const expectedSig = crypto2.createHmac("sha256", SESSION_SECRET).update(encoded).digest("base64url");
+  const expectedSig = crypto3.createHmac("sha256", SESSION_SECRET).update(encoded).digest("base64url");
   const sigBuf = Buffer.from(sig);
   const expectedBuf = Buffer.from(expectedSig);
   if (sigBuf.length !== expectedBuf.length) return null;
-  if (!crypto2.timingSafeEqual(sigBuf, expectedBuf)) return null;
+  if (!crypto3.timingSafeEqual(sigBuf, expectedBuf)) return null;
   try {
     const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
     if (!parsed.uid || typeof parsed.exp !== "number" || !parsed.jti) return null;
@@ -3961,16 +4106,16 @@ function verifySessionToken(token) {
   }
 }
 function hashPassword(password, existingSalt) {
-  const salt = existingSalt || crypto2.randomBytes(16).toString("hex");
-  const hash = crypto2.scryptSync(password, salt, 64).toString("hex");
+  const salt = existingSalt || crypto3.randomBytes(16).toString("hex");
+  const hash = crypto3.scryptSync(password, salt, 64).toString("hex");
   return { hash, salt };
 }
 function verifyPassword(password, hash, salt) {
   if (!password || !hash || !salt) return false;
-  const candidate = crypto2.scryptSync(password, salt, 64);
+  const candidate = crypto3.scryptSync(password, salt, 64);
   const target = Buffer.from(hash, "hex");
   if (candidate.length !== target.length) return false;
-  return crypto2.timingSafeEqual(candidate, target);
+  return crypto3.timingSafeEqual(candidate, target);
 }
 function sanitizeUser(u) {
   const crudPermissions = sanitizeCrudMap(u.role, u.crudPermissions, u.permissions);
@@ -4128,7 +4273,7 @@ function appendLog2(user, module, action, details) {
   const dateStr = now.toISOString().slice(0, 10);
   const timeStr = now.toTimeString().slice(0, 8);
   const entry = {
-    id: `log-${crypto2.randomUUID()}`,
+    id: `log-${crypto3.randomUUID()}`,
     timestamp: now.toISOString(),
     dateStr,
     timeStr,
@@ -4230,12 +4375,99 @@ app.use("/api", (_req, res, next) => {
   }
   next();
 });
+app.use((_req, res, next) => {
+  const originalJson = res.json.bind(res);
+  res.json = ((body) => {
+    if (body && typeof body === "object") {
+      const payload = body;
+      const settings = payload.settings;
+      if (settings && typeof settings === "object" && "docSigningSecret" in settings) {
+        payload.settings = sanitizeSettingsForClient(settings);
+      }
+    }
+    return originalJson(body);
+  });
+  next();
+});
 app.get("/api/auth/status", (_req, res) => {
   const hasSuperAdmin = db.users.some((u) => u.role === "super_admin");
   res.json({
     needsBootstrap: !hasSuperAdmin,
     envControlled: Boolean((process.env.SUPER_ADMIN_PASSWORD || "").trim())
   });
+});
+app.get("/api/verify/:token", (req, res) => {
+  const result = verifyDocQrToken(req.params.token, docSigningSecret);
+  if (!result.ok) {
+    res.status(404).json({ valid: false, reason: result.reason });
+    return;
+  }
+  res.setHeader("Cache-Control", "no-store");
+  res.json({ valid: true, payload: result.payload });
+});
+app.get("/api/public-settings", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json({
+    appTitle: db.settings.appTitle || "",
+    appLogoUrl: db.settings.appLogoUrl || "",
+    companyName: db.settings.companyName || ""
+  });
+});
+function resolvePublicDocQr(kindCode, id) {
+  const kind = docQrKindFromCode(kindCode);
+  if (!kind) return null;
+  const companyName = db.settings.companyName || "";
+  if (kind === "SURAT_JALAN") {
+    const record2 = db.suratJalanList.find((sj) => sj.id === id);
+    if (!record2) return null;
+    return {
+      payload: buildSuratJalanQrPayload(record2, companyName),
+      signatureUrl: record2.pengirimSignatureStampUrl || "",
+      stampUrl: ""
+    };
+  }
+  const record = db.invoices.find((inv) => inv.id === id);
+  if (!record) return null;
+  return {
+    payload: buildInvoiceQrPayload(record, companyName),
+    signatureUrl: record.signatureUrl || db.settings.defaultSignatureUrl || "",
+    stampUrl: record.stampUrl || db.settings.companyStampUrl || ""
+  };
+}
+app.get("/api/qr/:kind/:id", (req, res) => {
+  const resolved = resolvePublicDocQr(req.params.kind, req.params.id);
+  if (!resolved) {
+    res.status(404).json({ valid: false, reason: "NOT_FOUND" });
+    return;
+  }
+  res.setHeader("Cache-Control", "no-store");
+  res.json({
+    valid: true,
+    payload: resolved.payload,
+    hasSignature: Boolean(resolved.signatureUrl),
+    hasStamp: Boolean(resolved.stampUrl)
+  });
+});
+app.get(`${DOC_QR_IMAGE_PATH}:kind/:id/:slot`, (req, res) => {
+  const slot = req.params.slot;
+  if (slot !== "sig" && slot !== "stamp") {
+    res.status(400).json({ error: "Jenis gambar tidak dikenal." });
+    return;
+  }
+  const resolved = resolvePublicDocQr(req.params.kind, req.params.id);
+  if (!resolved) {
+    res.status(404).json({ error: "Dokumen tidak ditemukan." });
+    return;
+  }
+  const dataUrl = slot === "sig" ? resolved.signatureUrl : resolved.stampUrl;
+  const match = /^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i.exec(dataUrl || "");
+  if (!match) {
+    res.status(404).json({ error: "Gambar tidak tersedia." });
+    return;
+  }
+  res.setHeader("Content-Type", match[1]);
+  res.setHeader("Cache-Control", "no-store");
+  res.send(Buffer.from(match[2], "base64"));
 });
 app.post("/api/auth/bootstrap", async (req, res, next) => {
   try {
@@ -4254,7 +4486,7 @@ app.post("/api/auth/bootstrap", async (req, res, next) => {
     const { hash, salt } = hashPassword(password);
     const superAdminCrud = sanitizeCrudMap("super_admin");
     const superAdmin = {
-      id: `usr-${crypto2.randomUUID()}`,
+      id: `usr-${crypto3.randomUUID()}`,
       name,
       username,
       role: "super_admin",
@@ -4271,7 +4503,7 @@ app.post("/api/auth/bootstrap", async (req, res, next) => {
       const adminCred = hashPassword(teamPass);
       const adminCrud = sanitizeCrudMap("admin");
       db.users.push({
-        id: `usr-${crypto2.randomUUID()}`,
+        id: `usr-${crypto3.randomUUID()}`,
         name: "Admin Operasional",
         username: "admin",
         role: "admin",
@@ -4286,7 +4518,7 @@ app.post("/api/auth/bootstrap", async (req, res, next) => {
         const userCred = hashPassword(teamPass);
         const userCrud = sanitizeCrudMap("user", void 0, USER_DEFAULT_PERMISSIONS);
         db.users.push({
-          id: `usr-${crypto2.randomUUID()}`,
+          id: `usr-${crypto3.randomUUID()}`,
           name: `Staff Operasional ${i}`,
           username: `user${i}`,
           role: "user",
@@ -4357,7 +4589,8 @@ app.get("/api/snapshot", requireAuth, (req, res) => {
     alamatGudang: db.alamatGudang,
     accounting: canReadAccounting ? db.accounting : void 0,
     activityLogs: db.activityLogs,
-    notifStatus: user.role === "super_admin" ? buildNotifStatus() : void 0
+    notifStatus: user.role === "super_admin" ? buildNotifStatus() : void 0,
+    docQrTokens: buildDocQrTokenMap()
   };
   res.json({
     user: sanitizeUser(user),
@@ -4402,7 +4635,7 @@ app.post("/api/users", requireAuth, async (req, res) => {
   );
   const permissions = deriveModulePermissions(crudPermissions, role);
   const newUser = {
-    id: `usr-${crypto2.randomUUID()}`,
+    id: `usr-${crypto3.randomUUID()}`,
     name,
     username,
     role,
@@ -5078,7 +5311,13 @@ app.put("/api/surat-jalan", requireAuth, async (req, res, next) => {
     db.suratJalanList = items;
     appendLog2(actor, "Surat Jalan", action || "UPDATE", details || "Memperbarui data Surat Jalan");
     await saveDatabase();
-    res.json({ suratJalanList: db.suratJalanList, activityLogs: db.activityLogs });
+    res.json({
+      suratJalanList: db.suratJalanList,
+      activityLogs: db.activityLogs,
+      // Dokumen baru belum punya token; sertakan peta terbaru supaya QR pada
+      // preview & hasil cetak langsung tersedia tanpa muat ulang snapshot.
+      docQrTokens: buildDocQrTokenMap()
+    });
   } catch (err) {
     next(err);
   }
@@ -5122,7 +5361,10 @@ app.put("/api/invoices", requireAuth, async (req, res, next) => {
     res.json({
       invoices: db.invoices,
       shipments: db.shipments,
-      activityLogs: db.activityLogs
+      activityLogs: db.activityLogs,
+      // Invoice baru belum punya token; sertakan peta terbaru supaya QR pada
+      // preview & hasil cetak langsung tersedia tanpa muat ulang snapshot.
+      docQrTokens: buildDocQrTokenMap()
     });
   } catch (err) {
     next(err);
@@ -5374,6 +5616,7 @@ app.use("/api", (err, _req, res, _next) => {
 async function initializeStorage() {
   db = await initStorage();
   SESSION_SECRET = await resolveStorageSessionSecret();
+  await ensureDocSigningSecret();
   await syncEnvSuperAdmin();
   storageReady = true;
   startMysqlReconnectWatcher();
@@ -5462,6 +5705,11 @@ async function startServer() {
     app.get("*", (req, res) => {
       if (req.path.startsWith("/api/")) {
         res.status(404).json({ error: "Endpoint API tidak ditemukan." });
+        return;
+      }
+      if (req.path.startsWith(DOC_VERIFY_PATH) || req.path.startsWith(DOC_QR_LINK_PATH)) {
+        res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+        res.sendFile(path3.join(distDir, "index.html"));
         return;
       }
       if (path3.extname(req.path)) {

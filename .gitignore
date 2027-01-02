@@ -23,6 +23,13 @@ data/
 
 dev-server.log
 
+# Berkas sementara hasil pengujian lokal.
+*.tmp.json
+*.tmp.txt
+
+# Cache tooling editor/analisis kode.
+.codebase-memory/
+
 # Hasil backup database (lokal maupun dari skrip di server).
 backups/
 *.sql.gz
