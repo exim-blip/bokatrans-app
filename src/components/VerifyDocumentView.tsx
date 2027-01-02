@@ -212,7 +212,10 @@ export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
                 value={state.data.payload.ref || '-'}
                 mono
               />
-              <VerifyRow label="Ditandatangani Oleh" value={state.data.payload.sign || '-'} />
+              <VerifyRow
+                label={state.data.payload.kind === 'SURAT_JALAN' ? 'Pengirim' : 'Ditandatangani Oleh'}
+                value={state.data.payload.sign || '-'}
+              />
               <VerifyRow label="Penerbit" value={state.data.payload.issuer || '-'} />
               {(state.data.payload.extra || []).map((field) => (
                 <VerifyRow key={field.label} label={field.label} value={field.value || '-'} />
@@ -222,7 +225,9 @@ export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
             {link && (state.data.hasSignature || state.data.hasStamp) && (
               <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/60 p-4">
                 <div className="text-xs font-semibold uppercase tracking-wide text-slate-400">
-                  Tanda Tangan &amp; Stempel Pengirim
+                  {state.data.payload.kind === 'SURAT_JALAN'
+                    ? 'Tanda Tangan & Stempel Pengirim'
+                    : 'Tanda Tangan & Stempel'}
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-4">
                   {state.data.hasSignature && (
@@ -232,7 +237,11 @@ export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
                         alt="Tanda tangan dan stempel dokumen"
                         className="max-h-32 w-auto max-w-[200px] rounded bg-white object-contain p-1"
                       />
-                      <figcaption className="text-[11px] text-slate-500">Tanda tangan</figcaption>
+                      <figcaption className="text-[11px] text-slate-500">
+                        {state.data.payload.kind === 'SURAT_JALAN'
+                          ? 'Tanda tangan & stempel'
+                          : 'Tanda tangan'}
+                      </figcaption>
                     </figure>
                   )}
                   {state.data.hasStamp && (
