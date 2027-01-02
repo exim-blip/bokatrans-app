@@ -240,38 +240,38 @@ const SuratJalanA5Copy: React.FC<{
       <div className="grid grid-cols-3 gap-4 pt-2 mt-2 text-center text-[9.5px]">
         <div>
           <div className="font-semibold text-slate-700">Pengirim</div>
-          <div className="h-12 flex items-center justify-center gap-2">
+          <div className="h-14 flex flex-col items-center justify-center gap-0.5">
             {verifyUrl && (
-              <QRCodeSVG
-                value={verifyUrl}
-                size={46}
-                level="L"
-                marginSize={0}
-                bgColor="#ffffff"
-                fgColor="#000000"
-                title="Verifikasi dokumen"
-              />
+              <>
+                <QRCodeSVG
+                  value={verifyUrl}
+                  size={46}
+                  level="L"
+                  marginSize={0}
+                  bgColor="#ffffff"
+                  fgColor="#000000"
+                  title="Verifikasi dokumen"
+                />
+                <div className="text-[6.5px] leading-tight text-slate-600">
+                  Pindai untuk verifikasi
+                </div>
+              </>
             )}
           </div>
           <div className="border-t border-slate-400 pt-0.5 font-semibold mx-4">
             {data.pengirim || settings.companyName}
           </div>
-          {verifyUrl && (
-            <div className="text-[6.5px] leading-tight text-slate-600 mt-0.5">
-              Pindai untuk verifikasi
-            </div>
-          )}
         </div>
         <div>
           <div className="font-semibold text-slate-700">Supir Truck</div>
-          <div className="h-12" />
+          <div className="h-14" />
           <div className="border-t border-slate-400 pt-0.5 font-semibold mx-4">
             {data.supirTruck || '( .......................... )'}
           </div>
         </div>
         <div>
           <div className="font-semibold text-slate-700">Penerima</div>
-          <div className="h-12" />
+          <div className="h-14" />
           <div className="border-t border-slate-400 pt-0.5 font-semibold mx-4">
             {data.penerima || '( .......................... )'}
           </div>
