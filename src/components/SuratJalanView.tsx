@@ -277,6 +277,17 @@ const SuratJalanA5Copy: React.FC<{
           </div>
         </div>
       </div>
+
+      <div className="rounded border-2 border-red-700 bg-red-50 px-2 py-1.5 text-center text-[8px] font-extrabold leading-snug text-red-900">
+        <div className="mb-0.5 text-[9px] uppercase tracking-wide">
+          Peringatan Penting - Keamanan Kontainer
+        </div>
+        <p className="uppercase">
+          Pengemudi dilarang membuka pintu atau merusak segel kontainer selama perjalanan. Pihak
+          penerima hanya boleh membuka setelah serah terima resmi dan pemeriksaan di gudang bersama
+          petugas berwenang.
+        </p>
+      </div>
     </div>
   );
 };
