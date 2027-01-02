@@ -230,25 +230,49 @@ export const VerifyDocumentView: React.FC<VerifyDocumentViewProps> = ({
                     : 'Tanda Tangan & Stempel'}
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-4">
-                  {state.data.hasSignature && (
+                  {state.data.hasSignature && state.data.hasStamp ? (
                     <figure className="flex flex-col items-center gap-2">
-                      <img
-                        src={buildDocQrImageUrl(link.kindCode, link.id, 'sig')}
-                        alt="Tanda tangan dokumen"
-                        className="max-h-32 w-auto max-w-[200px] rounded bg-white object-contain p-1"
-                      />
-                      <figcaption className="text-[11px] text-slate-500">Tanda tangan</figcaption>
+                      <div className="relative h-32 w-[200px] overflow-hidden rounded bg-white">
+                        <img
+                          src={buildDocQrImageUrl(link.kindCode, link.id, 'stamp')}
+                          alt="Stempel dokumen"
+                          className="absolute inset-0 m-auto max-h-32 max-w-full object-contain p-1"
+                        />
+                        <img
+                          src={buildDocQrImageUrl(link.kindCode, link.id, 'sig')}
+                          alt="Tanda tangan dokumen"
+                          className="absolute inset-0 z-10 m-auto max-h-32 max-w-full object-contain p-1"
+                        />
+                      </div>
+                      <figcaption className="text-[11px] text-slate-500">
+                        Tanda tangan &amp; stempel
+                      </figcaption>
                     </figure>
-                  )}
-                  {state.data.hasStamp && (
-                    <figure className="flex flex-col items-center gap-2">
-                      <img
-                        src={buildDocQrImageUrl(link.kindCode, link.id, 'stamp')}
-                        alt="Stempel perusahaan"
-                        className="max-h-32 w-auto max-w-[200px] rounded bg-white object-contain p-1"
-                      />
-                      <figcaption className="text-[11px] text-slate-500">Stempel</figcaption>
-                    </figure>
+                  ) : (
+                    <>
+                      {state.data.hasSignature && (
+                        <figure className="flex flex-col items-center gap-2">
+                          <img
+                            src={buildDocQrImageUrl(link.kindCode, link.id, 'sig')}
+                            alt="Tanda tangan dokumen"
+                            className="max-h-32 w-auto max-w-[200px] rounded bg-white object-contain p-1"
+                          />
+                          <figcaption className="text-[11px] text-slate-500">
+                            Tanda tangan
+                          </figcaption>
+                        </figure>
+                      )}
+                      {state.data.hasStamp && (
+                        <figure className="flex flex-col items-center gap-2">
+                          <img
+                            src={buildDocQrImageUrl(link.kindCode, link.id, 'stamp')}
+                            alt="Stempel perusahaan"
+                            className="max-h-32 w-auto max-w-[200px] rounded bg-white object-contain p-1"
+                          />
+                          <figcaption className="text-[11px] text-slate-500">Stempel</figcaption>
+                        </figure>
+                      )}
+                    </>
                   )}
                 </div>
               </div>
