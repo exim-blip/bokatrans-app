@@ -1203,15 +1203,24 @@ export async function initStorage(): Promise<StoredDatabase> {
   return localSnapshot;
 }
 
-export async function resolveStorageSessionSecret(): Promise<string> {
-  const envSecret = (process.env.SESSION_SECRET || '').trim();
+/**
+ * Kunci rahasia server yang harus bertahan lintas restart/deploy: disimpan di
+ * MySQL `cms_app_meta`, lalu jatuh ke berkas `<dataDir>/<fileName>` bila MySQL
+ * belum tersedia. Kunci ini TIDAK pernah ikut ke snapshot database client.
+ */
+export async function resolveStoragePersistentSecret(
+  metaKey: string,
+  envVarName: string,
+  fileName: string
+): Promise<string> {
+  const envSecret = (process.env[envVarName] || '').trim();
   if (envSecret.length >= 16) return envSecret;
 
   if (mysqlPool) {
     try {
       const [rows] = await mysqlPool.query<RowDataPacket[]>(
         'SELECT meta_value FROM cms_app_meta WHERE meta_key = ? LIMIT 1',
-        ['session_secret']
+        [metaKey]
       );
       if (rows.length > 0) {
         const existing = String(rows[0].meta_value || '').trim();
@@ -1220,7 +1229,7 @@ export async function resolveStorageSessionSecret(): Promise<string> {
       const generated = crypto.randomBytes(32).toString('hex');
       await mysqlPool.execute(
         'REPLACE INTO cms_app_meta (meta_key, meta_value, updated_at) VALUES (?, ?, ?)',
-        ['session_secret', generated, new Date().toISOString()]
+        [metaKey, generated, new Date().toISOString()]
       );
       return generated;
     } catch {
@@ -1234,7 +1243,7 @@ export async function resolveStorageSessionSecret(): Promise<string> {
       : [activeDataDir, FALLBACK_DATA_DIR];
 
   for (const dir of candidateDirs) {
-    const secretFile = path.join(dir, '.session-secret');
+    const secretFile = path.join(dir, fileName);
     try {
       if (fs.existsSync(secretFile)) {
         const existing = fs.readFileSync(secretFile, 'utf8').trim();
@@ -1251,6 +1260,19 @@ export async function resolveStorageSessionSecret(): Promise<string> {
     }
   }
   return crypto.randomBytes(32).toString('hex');
+}
+
+export async function resolveStorageSessionSecret(): Promise<string> {
+  return resolveStoragePersistentSecret('session_secret', 'SESSION_SECRET', '.session-secret');
+}
+
+/** Kunci HMAC token QR verifikasi dokumen (Surat Jalan & Invoice). */
+export async function resolveStorageDocSigningSecret(): Promise<string> {
+  return resolveStoragePersistentSecret(
+    'doc_signing_secret',
+    'DOC_SIGNING_SECRET',
+    '.doc-signing-secret'
+  );
 }
 
 export function persistDatabase(db: StoredDatabase): Promise<void> {

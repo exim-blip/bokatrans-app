@@ -9,6 +9,9 @@ Setiap kali Anda `git push` ke branch `main`, GitHub akan:
 
 Tidak ada lagi backup manual + upload ulang.
 
+> **Sebelum push**, jalankan `npm test` (Node test runner lewat `tsx`) dan `npm run lint`
+> (`tsc --noEmit`) di komputer Anda. Pipeline CI hanya menjalankan type-check + build.
+
 ---
 
 ## 1. Buat kunci SSH khusus deploy
@@ -91,6 +94,7 @@ Isi semuanya di cPanel:
 | `MYSQL_PASSWORD` | password user MySQL (sama dengan yang di **MySQL Databases → Change Password**) |
 | `MYSQL_SSL` | `false` |
 | `SESSION_SECRET` | string acak ≥32 karakter, mis. hasil `openssl rand -hex 32` |
+| `DOC_SIGNING_SECRET` | string acak ≥32 karakter untuk tanda tangan QR dokumen (opsional, lihat di bawah) |
 | `NODE_ENV` | `production` | 
 | `TELEGRAM_BOT_TOKEN` | token bot dari @BotFather, mis. `123456789:AA...` |
 | `TELEGRAM_CHAT_ID` | ID grup tujuan, mis. `-1001234567890` (lihat catatan di bawah) |
@@ -102,6 +106,28 @@ mengandalkan `.htaccess` saja (lihat bagian "Satu variabel, dua tempat" di bawah
 > `SUPER_ADMIN_PASSWORD` sebaiknya **tidak** dipakai: variabel itu menimpa password superadmin
 > setiap aplikasi start, sehingga password tersimpan sebagai teks biasa dan perubahan dari UI
 > akan selalu dikembalikan. Ganti password superadmin dari UI **Manajemen User**.
+
+### QR verifikasi dokumen (Surat Jalan & Invoice)
+
+Setiap Surat Jalan dan Invoice yang dicetak memuat **QR code** yang bila dipindai membuka halaman
+verifikasi publik berisi metadata dokumen (jenis, nomor, tanggal, pihak, status tanda tangan).
+Isi QR adalah URL `/verify/<token>`, di mana `<token>` ditandatangani dengan HMAC-SHA256 memakai
+kunci rahasia server sehingga tidak bisa dipalsukan.
+
+- **Halaman publik:** `GET /verify/<token>` — **tidak perlu login**, hanya menampilkan metadata
+  yang sudah ada di dokumen cetak (tanpa data pelanggan tambahan).
+- **API verifikasi:** `GET /api/verify/<token>` → `{ valid: true, payload: {...} }`, atau
+  `404` dengan `{ valid: false, reason: "MALFORMED" | "INVALID_SIGNATURE" | "UNSUPPORTED_VERSION" }`.
+- Kunci rahasia diambil dari `DOC_SIGNING_SECRET`. Bila kosong, aplikasi memakai
+  `cms_app_meta.doc_signing_secret` di MySQL, lalu berkas `<dataDir>/.doc-signing-secret`,
+  dan membuat nilai baru bila belum ada. Kunci **tidak pernah** dikirim ke browser.
+- Tanda tangan dan stempel pengirim diunggah lewat UI Surat Jalan (gambar gabungan, maks 500 KB);
+  Invoice memakai `signatureUrl` / `stampUrl` per invoice.
+
+> ⚠️ **Kunci harus tetap sama antar deploy.** Jika `DOC_SIGNING_SECRET` berubah (atau berkas
+> `.doc-signing-secret` dan baris `cms_app_meta` ikut terhapus saat pindah server), seluruh QR
+> yang sudah tercetak akan ditolak sebagai `INVALID_SIGNATURE`. Isi `DOC_SIGNING_SECRET` secara
+> eksplisit di cPanel agar nilainya tidak bergantung pada berkas lokal.
 
 ### Notifikasi Telegram (Alert ETA &amp; peristiwa operasional)
 
@@ -360,12 +386,14 @@ Cara memulihkan setelah kebocoran:
 2. Bersihkan riwayat: `git filter-branch --index-filter 'git rm -r --cached --ignore-unmatch data/' --prune-empty --tag-name-filter cat -- --all`, lalu hapus `refs/original/`, jalankan `git reflog expire --expire=now --all && git gc --prune=now`, dan `git push --force`.
 3. **Wajib ganti kredensial**, karena commit lama masih bisa diakses lewat SHA di GitHub sampai GitHub membersihkan objek tak terjangkau:
    - `SESSION_SECRET` di `.htaccess` hosting → semua token lama otomatis tidak valid.
+   - `DOC_SIGNING_SECRET` → seluruh QR dokumen yang sudah tercetak tidak lagi bisa diverifikasi
+     (`INVALID_SIGNATURE`). Jangan mengosongkan variabel ini tanpa alasan.
    - Password superadmin: login ke aplikasi → **Administrasi Super Admin → Manajemen User → Edit** pada baris superadmin → isi *Password Baru* → Simpan.
    - **Jangan** memakai `SUPER_ADMIN_PASSWORD` untuk mengganti password: variabel itu menimpa password setiap kali aplikasi start, sehingga password tersimpan sebagai teks biasa dan perubahan dari UI akan selalu dikembalikan.
 
 ### Satu variabel, dua tempat: `.htaccess` dan Setup Node.js App
 
-Nilai `MYSQL_PASSWORD` / `SESSION_SECRET` bisa tersimpan di **dua** lokasi di hosting:
+Nilai `MYSQL_PASSWORD` / `SESSION_SECRET` / `DOC_SIGNING_SECRET` bisa tersimpan di **dua** lokasi di hosting:
 
 | Lokasi | Dipakai oleh | Cara mengubah |
 |---|---|---|

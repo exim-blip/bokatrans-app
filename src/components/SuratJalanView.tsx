@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Anchor, Edit3, Eye, Printer, Save, Search, Trash2, X } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
+import { Anchor, Edit3, Eye, Printer, Save, Search, Trash2, Upload, X } from 'lucide-react';
 import type {
   AlamatGudang,
   CmsSettings,
@@ -18,6 +19,10 @@ import {
   getSuratJalanShipmentYears,
 } from '../utils/shipmentFilters.ts';
 import { filterAlamatGudang } from '../utils/warehouseSearch.ts';
+import { buildDocVerifyUrl, buildSuratJalanQrPayload } from '../utils/docQr.ts';
+
+/** Token QR verifikasi per id dokumen, dihitung di server. */
+type DocQrTokenMap = Record<string, string>;
 
 interface SuratJalanViewProps {
   mode: 'generator' | 'list';
@@ -26,6 +31,7 @@ interface SuratJalanViewProps {
   alamatGudang: AlamatGudang[];
   suratJalanList: SuratJalan[];
   kepabeanan: KepabeananPib[];
+  docQrTokens?: DocQrTokenMap;
   currentUserName: string;
   generatorCrud: CrudPermission;
   listCrud: CrudPermission;
@@ -75,8 +81,11 @@ const SuratJalanA5Copy: React.FC<{
   data: SuratJalan;
   settings: CmsSettings;
   copyLabel: string;
-}> = ({ data, settings, copyLabel }) => {
+  /** Tautan verifikasi QR; kosong berarti QR tidak dicetak. */
+  verifyUrl?: string;
+}> = ({ data, settings, copyLabel, verifyUrl }) => {
   const logo = settings.kopLogoUrl || settings.appLogoUrl;
+  const signatureStamp = data.pengirimSignatureStampUrl;
   return (
     <div className="print-a5-half border border-slate-400 bg-white p-4 text-[10px] leading-tight text-slate-900 flex flex-col justify-between">
       {/* KOP SURAT JALAN */}
@@ -232,21 +241,46 @@ const SuratJalanA5Copy: React.FC<{
       <div className="grid grid-cols-3 gap-4 pt-2 mt-2 text-center text-[9.5px]">
         <div>
           <div className="font-semibold text-slate-700">Pengirim</div>
-          <div className="h-9" />
+          <div className="h-12 flex items-center justify-center gap-2">
+            {signatureStamp && (
+              <img
+                src={signatureStamp}
+                alt="Tanda Tangan & Stempel Pengirim"
+                referrerPolicy="no-referrer"
+                className="max-h-12 w-auto max-w-[100px] object-contain"
+              />
+            )}
+            {verifyUrl && (
+              <QRCodeSVG
+                value={verifyUrl}
+                size={46}
+                level="M"
+                marginSize={0}
+                bgColor="#ffffff"
+                fgColor="#000000"
+                title="Verifikasi dokumen"
+              />
+            )}
+          </div>
           <div className="border-t border-slate-400 pt-0.5 font-semibold mx-4">
             {data.pengirim || settings.companyName}
           </div>
+          {verifyUrl && (
+            <div className="text-[6.5px] leading-tight text-slate-600 mt-0.5">
+              Pindai QR untuk verifikasi
+            </div>
+          )}
         </div>
         <div>
           <div className="font-semibold text-slate-700">Supir Truck</div>
-          <div className="h-9" />
+          <div className="h-12" />
           <div className="border-t border-slate-400 pt-0.5 font-semibold mx-4">
             {data.supirTruck || '( .......................... )'}
           </div>
         </div>
         <div>
           <div className="font-semibold text-slate-700">Penerima</div>
-          <div className="h-9" />
+          <div className="h-12" />
           <div className="border-t border-slate-400 pt-0.5 font-semibold mx-4">
             {data.penerima || '( .......................... )'}
           </div>
@@ -263,6 +297,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
   alamatGudang,
   suratJalanList,
   kepabeanan,
+  docQrTokens,
   currentUserName,
   generatorCrud,
   listCrud,
@@ -313,6 +348,39 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
   const [previewRecord, setPreviewRecord] = useState<SuratJalan | null>(null);
   const [printTarget, setPrintTarget] = useState<SuratJalan | null>(null);
   const [warehouseSearch, setWarehouseSearch] = useState('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
+
+  /**
+   * Tautan verifikasi QR hanya bisa dibentuk bila dokumen sudah punya token
+   * dari server (dokumen baru/tanpa token tetap tercetak tanpa QR).
+   */
+  const buildVerifyUrl = (record: SuratJalan): string | undefined => {
+    const token = record.qrToken || docQrTokens?.[record.id];
+    if (!token) return undefined;
+    const origin = typeof window === 'undefined' ? '' : window.location.origin;
+    if (!origin) return undefined;
+    return buildDocVerifyUrl(token, origin);
+  };
+
+  const uploadSignatureStamp = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const input = e.target;
+    const file = input.files?.[0];
+    if (!file) return;
+    if (file.size > 500 * 1024) {
+      setUploadError('Ukuran gambar tanda tangan & stempel maksimal 500KB.');
+      input.value = '';
+      return;
+    }
+    setUploadError(null);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setForm((prev) => ({ ...prev, pengirimSignatureStampUrl: reader.result as string }));
+      }
+    };
+    reader.readAsDataURL(file);
+    input.value = '';
+  };
 
   const filteredAlamatGudang = useMemo(
     () => filterAlamatGudang(alamatGudang, warehouseSearch),
@@ -484,6 +552,13 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
   const activePrintDoc = printTarget || form;
   const isExistingRecord = suratJalanList.some((x) => x.id === form.id);
   const canSaveCurrent = isExistingRecord ? canUpdate : canCreate;
+
+  // Dokumen tanpa token (mis. form yang belum disimpan) memakai token server
+  // milik record arsip dengan id sama, supaya QR pada preview tetap tampil.
+  const withQrToken = (sj: SuratJalan): SuratJalan => {
+    const token = sj.qrToken || docQrTokens?.[sj.id];
+    return token ? { ...sj, qrToken: token } : sj;
+  };
 
   // Arsip lama mungkin belum menyimpan noAju: ambil dari shipment / dokumen PIB terkait.
   const withNoAju = (sj: SuratJalan): SuratJalan => {
@@ -749,6 +824,50 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
               </div>
             </div>
 
+            {/* Tanda tangan & stempel pengirim: dipindai jadi satu gambar lalu dicetak bersama QR */}
+            <div className="pt-2 border-t border-slate-100">
+              <label className="block font-semibold text-slate-700 mb-1">
+                Tanda Tangan &amp; Stempel Pengirim
+              </label>
+              <div className="flex items-center gap-3">
+                <label className="px-3 py-2 border border-slate-300 hover:bg-slate-50 text-slate-700 rounded-lg font-semibold inline-flex items-center gap-1.5 cursor-pointer">
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>{form.pengirimSignatureStampUrl ? 'Ganti Gambar' : 'Unggah Gambar'}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={uploadSignatureStamp}
+                  />
+                </label>
+                {form.pengirimSignatureStampUrl ? (
+                  <div className="flex items-center gap-2">
+                    <img
+                      src={form.pengirimSignatureStampUrl}
+                      alt="Tanda Tangan & Stempel Pengirim"
+                      className="h-12 w-auto max-w-[140px] object-contain border border-slate-200 rounded bg-white"
+                    />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((prev) => ({ ...prev, pengirimSignatureStampUrl: '' }))
+                      }
+                      className="text-[11px] text-red-600 hover:underline cursor-pointer"
+                    >
+                      Hapus
+                    </button>
+                  </div>
+                ) : (
+                  <span className="text-[11px] text-slate-500">
+                    Gabungan tanda tangan &amp; stempel dalam satu gambar (maks. 500KB).
+                  </span>
+                )}
+              </div>
+              {uploadError && (
+                <div className="mt-1 text-[11px] text-red-600">{uploadError}</div>
+              )}
+            </div>
+
             {/* Editable 5 Rows Description */}
             <div className="pt-2 border-t border-slate-100 space-y-2">
               <div className="font-semibold text-slate-700">
@@ -831,6 +950,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
                 data={withNoAju(form)}
                 settings={settings}
                 copyLabel="LEMBAR 1: ARSIP GUDANG"
+                verifyUrl={buildVerifyUrl(form)}
               />
               <div className="border-t border-dashed border-slate-400 text-center text-[9px] text-slate-400 pt-0.5">
                 ---------------- Potong di sini ----------------
@@ -839,6 +959,7 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
                 data={withNoAju(form)}
                 settings={settings}
                 copyLabel="LEMBAR 2: ARSIP PERUSAHAAN (DIKEMBALIKAN)"
+                verifyUrl={buildVerifyUrl(form)}
               />
             </div>
           </div>
@@ -1007,12 +1128,14 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
                 data={withNoAju(previewRecord)}
                 settings={settings}
                 copyLabel="LEMBAR 1: ARSIP GUDANG"
+                verifyUrl={buildVerifyUrl(previewRecord)}
               />
               <div className="border-t border-dashed border-slate-400" />
               <SuratJalanA5Copy
                 data={withNoAju(previewRecord)}
                 settings={settings}
                 copyLabel="LEMBAR 2: ARSIP PERUSAHAAN (DIKEMBALIKAN)"
+                verifyUrl={buildVerifyUrl(previewRecord)}
               />
             </div>
           </div>
@@ -1026,12 +1149,14 @@ export const SuratJalanView: React.FC<SuratJalanViewProps> = ({
             data={withNoAju(activePrintDoc)}
             settings={settings}
             copyLabel="LEMBAR 1: ARSIP GUDANG"
+            verifyUrl={buildVerifyUrl(activePrintDoc)}
           />
           <div className="border-t border-dashed border-slate-500 my-1" />
           <SuratJalanA5Copy
             data={withNoAju(activePrintDoc)}
             settings={settings}
             copyLabel="LEMBAR 2: ARSIP PERUSAHAAN (DIKEMBALIKAN)"
+            verifyUrl={buildVerifyUrl(activePrintDoc)}
           />
         </div>
       </div>

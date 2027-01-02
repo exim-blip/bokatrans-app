@@ -27,6 +27,8 @@ import {
 } from 'lucide-react';
 import { LoginScreen } from './components/LoginScreen.tsx';
 import { ExcelDataActions } from './components/ExcelDataActions.tsx';
+import { VerifyDocumentView } from './components/VerifyDocumentView.tsx';
+import { parseDocVerifyPath } from './utils/docQr.ts';
 
 // Lazy-loaded module views: each chunk is only fetched when its page is opened.
 const AccountingDashboardView = lazy(() =>
@@ -734,6 +736,12 @@ export default function App() {
     checkAuthStatus();
   }, [checkAuthStatus]);
 
+  // QR dokumen (Surat Jalan & Invoice) membuka halaman verifikasi publik tanpa login.
+  const verifyToken = useMemo(
+    () => parseDocVerifyPath(typeof window === 'undefined' ? '' : window.location.pathname),
+    []
+  );
+
   const handleSessionExpired = useCallback((message?: string) => {
     sessionStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
     setAuthToken('');
@@ -986,6 +994,15 @@ export default function App() {
       setActionError(msg);
       throw new Error(msg);
     }
+    // Token QR dokumen selalu disegarkan bersama datanya supaya QR yang dicetak
+    // cocok dengan arsip terbaru.
+    const docQrTokens = data.docQrTokens;
+    if (docQrTokens && typeof docQrTokens === 'object') {
+      setSnapshot((prev) => ({
+        ...prev,
+        docQrTokens: docQrTokens as Record<string, string>,
+      }));
+    }
     onSuccess(data as T);
   }
 
@@ -1121,6 +1138,16 @@ export default function App() {
     if (filterStatus) setShipmentStatusShortcut(filterStatus);
     else if (page !== 'data_shipment') setShipmentStatusShortcut('ALL');
     setActivePage(page);
+  }
+
+  if (verifyToken) {
+    return (
+      <VerifyDocumentView
+        token={verifyToken}
+        appTitle={snapshot.settings.appTitle}
+        appLogoUrl={snapshot.settings.appLogoUrl}
+      />
+    );
   }
 
   if (!authChecked || sessionRestoring) {
@@ -2508,6 +2535,7 @@ export default function App() {
                     alamatGudang={snapshot.alamatGudang}
                     suratJalanList={snapshot.suratJalanList}
                     kepabeanan={snapshot.kepabeanan}
+                    docQrTokens={snapshot.docQrTokens}
                     currentUserName={currentUser.name}
                     generatorCrud={getModuleCrud(currentUser, 'generator_surat_jalan')}
                     listCrud={getModuleCrud(currentUser, 'list_surat_jalan')}
@@ -2539,6 +2567,7 @@ export default function App() {
                     customers={accountingConfig.customers}
                     alamatGudang={snapshot.alamatGudang}
                     invoices={snapshot.invoices}
+                    docQrTokens={snapshot.docQrTokens}
                     currentUserName={currentUser.name}
                     generatorCrud={getModuleCrud(currentUser, 'penjualan')}
                     listCrud={getModuleCrud(currentUser, 'rekap_penjualan')}
@@ -2627,6 +2656,7 @@ export default function App() {
                     vendors={accountingConfig.vendors}
                     alamatGudang={snapshot.alamatGudang}
                     invoices={snapshot.invoices}
+                    docQrTokens={snapshot.docQrTokens}
                     currentUserName={currentUser.name}
                     generatorCrud={getModuleCrud(currentUser, 'pembelian')}
                     listCrud={getModuleCrud(currentUser, 'rekap_pembelian')}

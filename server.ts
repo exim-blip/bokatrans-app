@@ -16,6 +16,7 @@ import {
   getDatabaseStatus,
   initStorage,
   persistDatabase,
+  resolveStorageDocSigningSecret,
   resolveStorageSessionSecret,
   testMysqlConnection,
   type StoredDatabase,
@@ -50,6 +51,12 @@ import type {
 } from './src/types.ts';
 import { buildMysqlDumpSql, type StoredUserForDump } from './src/utils/mysqlSchema.ts';
 import { resolveInvoiceRecordKind } from './src/utils/formatters.ts';
+import { resolveDocQrToken, verifyDocQrToken } from './src/utils/docQrToken.ts';
+import {
+  DOC_VERIFY_PATH,
+  buildInvoiceQrPayload,
+  buildSuratJalanQrPayload,
+} from './src/utils/docQr.ts';
 import { ACCOUNTING_MODULE_KEYS } from './src/utils/accounting.ts';
 import { buildAccountingConfig } from './server/storage.ts';
 import {
@@ -131,6 +138,54 @@ const USER_DEFAULT_PERMISSIONS: ModulePermission[] = [
 const revokedTokenIds = new Set<string>();
 
 let SESSION_SECRET = crypto.randomBytes(32).toString('hex');
+
+/** Kunci HMAC token QR verifikasi dokumen; hanya hidup di memori server. */
+let docSigningSecret = crypto.randomBytes(32).toString('hex');
+
+/**
+ * Menyiapkan (atau memakai ulang) kunci HMAC QR dokumen. Kunci disimpan di
+ * `cms_app_meta` (atau berkas `<dataDir>/.doc_signing_secret`) supaya QR yang
+ * sudah tercetak tetap valid setelah server restart.
+ */
+async function ensureDocSigningSecret(): Promise<void> {
+  docSigningSecret = await resolveStorageDocSigningSecret();
+}
+
+/**
+ * Kunci HMAC QR dokumen hanya boleh dipakai server, jadi setiap respons API
+ * yang memuat `settings` dibersihkan di satu tempat ini.
+ */
+function sanitizeSettingsForClient(settings: CmsSettings): CmsSettings {
+  const { docSigningSecret: _secret, ...rest } = settings;
+  return rest as CmsSettings;
+}
+
+/**
+ * Token QR untuk seluruh dokumen, dipetakan per id. Token yang sudah pernah
+ * dibuat dipakai ulang supaya QR pada dokumen yang sudah dicetak tetap sama.
+ */
+function buildDocQrTokenMap(): Record<string, string> {
+  const tokens: Record<string, string> = {};
+  const companyName = db.settings.companyName || '';
+  const now = new Date().toISOString();
+  for (const sj of db.suratJalanList) {
+    tokens[sj.id] = resolveDocQrToken(
+      sj,
+      buildSuratJalanQrPayload(sj, companyName),
+      docSigningSecret,
+      now
+    ).qrToken;
+  }
+  for (const inv of db.invoices) {
+    tokens[inv.id] = resolveDocQrToken(
+      inv,
+      buildInvoiceQrPayload(inv, companyName),
+      docSigningSecret,
+      now
+    ).qrToken;
+  }
+  return tokens;
+}
 
 function issueSessionToken(userId: string): string {
   const payload = {
@@ -522,6 +577,31 @@ app.use('/api', (_req, res, next) => {
   next();
 });
 
+/**
+ * Kunci HMAC QR dokumen hanya boleh dipakai server. Setiap respons API yang
+ * memuat `settings` dibersihkan otomatis di satu tempat ini, dan token QR
+ * dokumen ikut disegarkan karena isinya memuat nama perusahaan.
+ */
+app.use((_req, res, next) => {
+  const originalJson = res.json.bind(res);
+  res.json = ((body: unknown) => {
+    if (body && typeof body === 'object') {
+      const payload = body as Record<string, unknown>;
+      const settings = payload.settings;
+      if (settings && typeof settings === 'object') {
+        if ('docSigningSecret' in settings) {
+          payload.settings = sanitizeSettingsForClient(settings as CmsSettings);
+        }
+        if (!payload.docQrTokens && storageReady) {
+          payload.docQrTokens = buildDocQrTokenMap();
+        }
+      }
+    }
+    return originalJson(body);
+  }) as typeof res.json;
+  next();
+});
+
 // 1. Auth Status (public)
 app.get('/api/auth/status', (_req, res) => {
   const hasSuperAdmin = db.users.some((u) => u.role === 'super_admin');
@@ -529,6 +609,17 @@ app.get('/api/auth/status', (_req, res) => {
     needsBootstrap: !hasSuperAdmin,
     envControlled: Boolean((process.env.SUPER_ADMIN_PASSWORD || '').trim()),
   });
+});
+
+// 1b. Verifikasi QR dokumen (PUBLIC — hanya memeriksa token, tanpa data sensitif)
+app.get('/api/verify/:token', (req, res) => {
+  const result = verifyDocQrToken(req.params.token, docSigningSecret);
+  if (!result.ok) {
+    res.status(404).json({ valid: false, reason: result.reason });
+    return;
+  }
+  res.setHeader('Cache-Control', 'no-store');
+  res.json({ valid: true, payload: result.payload });
 });
 
 // 2. First-run Bootstrap Super Admin (atomic one-time setup)
@@ -683,6 +774,7 @@ app.get('/api/snapshot', requireAuth, (req: AuthedRequest, res) => {
     accounting: canReadAccounting ? db.accounting : undefined,
     activityLogs: db.activityLogs,
     notifStatus: user.role === 'super_admin' ? buildNotifStatus() : undefined,
+    docQrTokens: buildDocQrTokenMap(),
   };
   res.json({
     user: sanitizeUser(user),
@@ -1907,6 +1999,7 @@ app.use('/api', (err: Error, _req: Request, res: Response, _next: NextFunction) 
 async function initializeStorage(): Promise<void> {
   db = await initStorage();
   SESSION_SECRET = await resolveStorageSessionSecret();
+  await ensureDocSigningSecret();
   await syncEnvSuperAdmin();
   storageReady = true;
   startMysqlReconnectWatcher();
@@ -2014,6 +2107,13 @@ async function startServer() {
     app.get('*', (req, res) => {
       if (req.path.startsWith('/api/')) {
         res.status(404).json({ error: 'Endpoint API tidak ditemukan.' });
+        return;
+      }
+      // Halaman verifikasi QR memakai token bertitik (`<body>.<signature>`),
+      // jadi rute ini harus dilayani sebelum pemeriksaan ekstensi berkas.
+      if (req.path.startsWith(DOC_VERIFY_PATH)) {
+        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+        res.sendFile(path.join(distDir, 'index.html'));
         return;
       }
       // Asset yang sudah tidak ada (hash lama) jangan dibalas index.html,

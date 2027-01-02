@@ -42,6 +42,8 @@ import {
   summarizeContainers,
   terbilangIdr,
 } from '../utils/formatters.ts';
+import { QRCodeSVG } from 'qrcode.react';
+import { buildDocVerifyUrl, buildInvoiceQrPayload } from '../utils/docQr.ts';
 
 interface FinanceInvoiceViewProps {
   mode: 'generator' | 'list';
@@ -53,6 +55,7 @@ interface FinanceInvoiceViewProps {
   vendors?: AccountingParty[];
   alamatGudang?: AlamatGudang[];
   invoices: InvoiceRecord[];
+  docQrTokens?: Record<string, string>;
   currentUserName: string;
   generatorCrud: CrudPermission;
   listCrud: CrudPermission;
@@ -171,6 +174,8 @@ interface InvoiceDocumentSheetProps {
   printRef?: React.Ref<HTMLDivElement>;
   printScale?: number;
   isPreparingPrint?: boolean;
+  /** Tautan verifikasi QR; kosong berarti QR tidak dicetak. */
+  verifyUrl?: string;
 }
 
 /** Baris tabel dokumen: minimal `minRows` baris; baris tanpa uraian dibiarkan kosong. */
@@ -193,6 +198,7 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
   printRef,
   printScale = 1,
   isPreparingPrint = false,
+  verifyUrl,
 }) => {
   const isPrint = variant === 'print';
   const docType = resolveInvoiceDocType(doc);
@@ -530,6 +536,23 @@ const InvoiceDocumentSheet: React.FC<InvoiceDocumentSheetProps> = ({
             )}
           </div>
 
+          {verifyUrl && (
+            <div className="flex flex-col items-center gap-0.5 mb-1">
+              <QRCodeSVG
+                value={verifyUrl}
+                size={52}
+                level="M"
+                marginSize={0}
+                bgColor="#ffffff"
+                fgColor="#000000"
+                title="Verifikasi dokumen"
+              />
+              <span className="text-[7px] leading-tight text-slate-600">
+                Pindai QR untuk verifikasi dokumen
+              </span>
+            </div>
+          )}
+
           <div>
             <div className="font-semibold text-slate-900 border-b border-slate-400 pb-0.5 mx-4">
               {makerName}
@@ -556,6 +579,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   vendors = [],
   alamatGudang = [],
   invoices,
+  docQrTokens,
   currentUserName,
   generatorCrud,
   listCrud,
@@ -572,6 +596,18 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
   const canCreate = generatorCrud.create || listCrud.create;
   const canUpdate = generatorCrud.update || listCrud.update;
   const canDelete = generatorCrud.delete || listCrud.delete;
+
+  /**
+   * Tautan verifikasi QR hanya bisa dibentuk bila dokumen sudah punya token
+   * dari server (invoice baru/tanpa token tetap dicetak tanpa QR).
+   */
+  const buildVerifyUrl = (record: InvoiceRecord): string | undefined => {
+    const token = record.qrToken || docQrTokens?.[record.id];
+    if (!token) return undefined;
+    const origin = typeof window === 'undefined' ? '' : window.location.origin;
+    if (!origin) return undefined;
+    return buildDocVerifyUrl(token, origin);
+  };
   const canManageTaxOptions = canCreate || canUpdate;
   const today = new Date().toISOString().slice(0, 10);
 
@@ -2176,6 +2212,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
               planShipments={planShipments}
               variant="preview"
               partyLabel={partyLabel}
+              verifyUrl={buildVerifyUrl(form)}
             />
           </div>
         </div>
@@ -2939,6 +2976,7 @@ export const FinanceInvoiceView: React.FC<FinanceInvoiceViewProps> = ({
         printRef={printSheetRef}
         printScale={printScale}
         isPreparingPrint={isPreparingPrint}
+        verifyUrl={buildVerifyUrl(activeDoc)}
       />
     </div>
   );

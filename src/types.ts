@@ -176,6 +176,11 @@ export interface CmsSettings {
   bankAccountNumber?: string;
   companyStampUrl?: string;
   defaultSignatureUrl?: string;
+  /**
+   * Kunci HMAC untuk token QR verifikasi dokumen (Surat Jalan & Invoice).
+   * Hanya dipakai di server dan sengaja tidak pernah dikirim ke klien.
+   */
+  docSigningSecret?: string;
   customShipmentColumns: CustomColumnDef[];
   shipmentFieldOptions?: ShipmentFieldOptions;
   invoiceTaxOptions?: InvoiceTaxOptions;
@@ -336,6 +341,11 @@ export interface SuratJalan {
   pengirim: string;
   supirTruck: string;
   penerima: string;
+  /** Gambar gabungan tanda tangan + stempel yang dipindai, tampil di kolom Pengirim. */
+  pengirimSignatureStampUrl?: string;
+  /** Token QR verifikasi dokumen (dibuat sekali, dipakai ulang saat cetak ulang). */
+  qrToken?: string;
+  qrIssuedAt?: string;
   createdBy: string;
   createdAt: string;
 }
@@ -398,6 +408,9 @@ export interface InvoiceRecord {
   makerName?: string;
   signatureUrl?: string;
   stampUrl?: string;
+  /** Token QR verifikasi dokumen (dibuat sekali, dipakai ulang saat cetak ulang). */
+  qrToken?: string;
+  qrIssuedAt?: string;
   billingNote?: string;
   catatan: string;
   createdBy: string;
@@ -639,6 +652,11 @@ export interface CmsDatabaseSnapshot {
   activityLogs: ActivityLog[];
   /** Ringkasan status integrasi notifikasi (tidak berisi token rahasia). */
   notifStatus?: NotifIntegrationStatus;
+  /**
+   * Token QR dokumen, dipetakan per id dokumen. Dihitung server karena kunci
+   * HMAC-nya rahasia; klien hanya merender QR-nya saat mencetak.
+   */
+  docQrTokens?: Record<string, string>;
 }
 
 export interface NotifIntegrationStatus {
